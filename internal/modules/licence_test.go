@@ -46,8 +46,10 @@ func TestPerpetualReceiptOnlyForAssistant(t *testing.T) {
 	other.Workspace = uuid.NewString()
 	_, err = Verify(pub, receipt, other)
 	require.Error(t, err, "wrong scope")
-	body, sig, _ := strings.Cut(receipt, ".")
-	_, err = Verify(pub, body+"."+sig[:len(sig)-2]+"AA", assistant)
+	// Tampered: a revision-2 body under the revision-1 signature.
+	_, sig, _ := strings.Cut(receipt, ".")
+	body, _, _ := strings.Cut(sign(Grant{assistant, true, 2, issued, 0, true}), ".")
+	_, err = Verify(pub, body+"."+sig, assistant)
 	require.Error(t, err, "tampered")
 
 	finance := Scope{assistant.Installation, assistant.Workspace, "finance"}
