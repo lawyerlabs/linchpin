@@ -90,3 +90,6 @@ auth_coverage.html
 # Binaries built at the repository root by go build ./cmd/oa
 /oa
 /oli
+
+# Local intent notes (interview-me output)
+docs/intent/

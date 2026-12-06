@@ -1,6 +1,6 @@
 # ADR-012: AI assistant module, free Workspace Guide and AI off switch
 
-**Status:** Proposed
+**Status:** Accepted, amended 2026-12-06 (see [Amendment: email unlock](#amendment-2026-12-06-email-unlock-replaces-paid-entitlement))
 **Date:** 2026-12-05
 **Related:** [ADR-005](adr-005-module-contract.md), [ADR-004](adr-004-practice-core.md), [ADR-010](adr-010-agent-runner-access.md)
 **Plan:** [AI module stacked PRs](plans/2026-12-05-ai-module.md)
@@ -111,3 +111,46 @@ host service, so moving one is a relocation, not a rewrite. This ADR ships no fr
   core is decided in PR 3 of the plan.
 - **Pricing and the entitlement source** for hosted workspaces follow ADR-005 phase 1 (operator-set). Self-host
   licences wait for ADR-005 phase 2.
+
+## Amendment 2026-12-06: email unlock replaces paid entitlement
+
+No workspace uses the assistant yet. The assistant is no longer sold. It is a free lead-generation unlock for
+self-hosted installs. This amendment supersedes the paid-entitlement parts of the decision above.
+
+### Changed
+
+- **Unlock, not purchase.** On a self-hosted install, an owner or admin chooses **Unlock AI** and enters an email
+  address. The licensing authority sends a 6-digit code. When the code is confirmed, the authority records the email as
+  a lead and returns a signed receipt for the `assistant` module scope.
+- **Receipt never expires.** The unlock receipt does not need check-ins and works offline. It is separate from ADR-005's
+  short-lived paid receipts, so lapsed-licence rules do not apply to it.
+- **Draft generation moves into the module.** ADR-010 agent draft generation is unlocked with the rest of the
+  assistant. This settles the open question above.
+- **The module owns the chat tables.** `chat_conversations` and `chat_turns` move out of core `001_core` into the
+  module's first migration. No production database exists, so the public demo is reset instead of migrated.
+- **No backfill.** There are no existing workspaces to grant.
+
+### Unchanged
+
+- The AI off switch (`ai_enabled`) blocks every AI call, including module routes, in every build.
+- Per-agent switches (`settings.chat_agents`) still apply after unlock. The unlock does not replace them.
+- The Workspace Guide stays free in core, and no email is needed for it.
+- Module code imports only `pkg/moduleapi`.
+
+### Security rules for the module host
+
+- Module chat requires an interactive signed-in session. API tokens are rejected, as they are on core `/ai/chat`.
+- On the public demo, module chat-history routes are refused, as they are in core.
+
+### Out of scope
+
+Payment and billing, email unlock on hosted, expiry or check-ins for the unlock, and new AI features.
+
+### Consequences of the amendment
+
+- The licensing authority stores personal data (lead emails) and sends email. It needs a retention rule and abuse limits
+  on code requests.
+- A forwarded or shared receipt is bound to one installation and workspace scope, so copying it to another install does
+  not work.
+- Anyone who edits a self-hosted binary can bypass the unlock. This is accepted: the unlock is for lead capture, not
+  enforcement.
