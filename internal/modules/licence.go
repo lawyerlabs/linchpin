@@ -45,6 +45,9 @@ type Grant struct {
 	Perpetual bool  `json:"perpetual,omitempty"`
 }
 
+// Current reports whether the grant allows writes at now. A perpetual grant never lapses.
+func (g Grant) Current(now int64) bool { return g.Active && (g.Perpetual || g.Expires > now) }
+
 // PerpetualModule is the only module whose receipts may never expire.
 const PerpetualModule = "assistant"
 
@@ -146,7 +149,7 @@ func (l *Licensing) ReceiptAccess(workspace, id string, enabled bool, receipt st
 	if err != nil {
 		return Access{}, err
 	}
-	return Access{true, true, g.Active && g.Expires > time.Now().Unix()}, nil
+	return Access{true, true, g.Current(time.Now().Unix())}, nil
 }
 
 func (l *Licensing) Refresh(ctx context.Context, workspace, id string) error {
@@ -181,7 +184,7 @@ func (l *Licensing) Refresh(ctx context.Context, workspace, id string) error {
 	if err != nil {
 		return err
 	}
-	if g.Expires <= time.Now().Unix() {
+	if !g.Perpetual && g.Expires <= time.Now().Unix() {
 		return errors.New("expired licensing response")
 	}
 	return database.SaveModuleReceipt(ctx, l.pool, workspace, id, g.Revision, g.Issued, receipt)
@@ -205,7 +208,7 @@ func (l *Licensing) Enable(ctx context.Context, workspace, id, actor string, on 
 		if err != nil {
 			return err
 		}
-		if !g.Active || g.Expires <= time.Now().Unix() {
+		if !g.Current(time.Now().Unix()) {
 			return ErrNoEntitlement
 		}
 		return nil
@@ -219,11 +222,24 @@ func (l *Licensing) RefreshEnabled(ctx context.Context) error {
 	}
 	var first error
 	for _, s := range scopes {
+		if l.perpetual(ctx, s.Workspace, s.Module) {
+			continue
+		}
 		if err := l.Refresh(ctx, s.Workspace, s.Module); err != nil && first == nil {
 			first = err
 		}
 	}
 	return first
+}
+
+// perpetual reports whether the stored receipt never expires, so the heartbeat has nothing to renew.
+func (l *Licensing) perpetual(ctx context.Context, workspace, id string) bool {
+	_, receipt, err := database.ModuleReceipt(ctx, l.pool, workspace, id)
+	if err != nil {
+		return false
+	}
+	g, err := Verify(l.key, receipt, l.scope(workspace, id))
+	return err == nil && g.Perpetual
 }
 
 type accessKey struct{}

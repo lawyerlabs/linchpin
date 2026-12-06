@@ -60,3 +60,23 @@ func TestPerpetualReceiptOnlyForAssistant(t *testing.T) {
 	_, err = Verify(pub, sign(Grant{assistant, true, 1, issued, issued + 60, true}), assistant)
 	require.Error(t, err, "marker with an expiry")
 }
+
+func TestReceiptAccessWritesWithPerpetualReceipt(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	l := &Licensing{installation: uuid.NewString(), key: pub}
+	workspace := uuid.NewString()
+	issued := time.Now().Add(-2 * time.Hour).Unix()
+	receipt, err := Sign(priv, Grant{l.scope(workspace, PerpetualModule), true, 1, issued, 0, true})
+	require.NoError(t, err)
+	a, err := l.ReceiptAccess(workspace, PerpetualModule, true, receipt)
+	require.NoError(t, err)
+	require.True(t, a.Write)
+
+	expired, err := Sign(priv, Grant{l.scope(workspace, "finance"), true, 1, issued, issued + 60, false})
+	require.NoError(t, err)
+	a, err = l.ReceiptAccess(workspace, "finance", true, expired)
+	require.NoError(t, err)
+	require.True(t, a.Read)
+	require.False(t, a.Write)
+}
