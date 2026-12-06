@@ -115,7 +115,7 @@ func (h *Handlers) AIChat(w http.ResponseWriter, r *http.Request) {
 				respondError(w, 404, "Conversation unavailable")
 				return
 			}
-			err := h.chatHistory.Check(r.Context(), &req)
+			err := h.chatHistory.Check(r.Context(), req.TenantID, req.UserID, req.ConversationID, []string{req.Agent})
 			if errors.Is(err, pgx.ErrNoRows) {
 				respondError(w, 404, "Conversation expired or deleted")
 				return

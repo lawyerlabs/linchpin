@@ -8,6 +8,7 @@ import (
 	"github.com/lawyerlabs/linchpin/internal/auth"
 	"github.com/lawyerlabs/linchpin/internal/modules"
 	"github.com/lawyerlabs/linchpin/internal/tenant"
+	"github.com/lawyerlabs/linchpin/pkg/moduleapi"
 )
 
 func registerModuleRoutes(r chi.Router, h *Handlers) {
@@ -15,7 +16,14 @@ func registerModuleRoutes(r chi.Router, h *Handlers) {
 	for id, m := range modules.Installed {
 		for _, route := range m.Routes {
 			host := moduleHost{h, id}
-			handler := route.Handler(host)
+			var handler http.Handler = route.Handler(host)
+			if route.Permission != "" {
+				check, ok := modulePermissions[route.Permission]
+				if !ok {
+					panic("module " + id + " route " + route.Path + ": unknown permission " + string(route.Permission))
+				}
+				handler = h.RequireTenantPermission(check)(handler)
+			}
 			r.Method(route.Method, "/modules/"+id+route.Path, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				a, err := h.licensing.Access(r.Context(), chi.URLParam(r, "tenantID"), id)
 				if err != nil {
@@ -99,3 +107,12 @@ func (h *Handlers) setModule(w http.ResponseWriter, r *http.Request) {
 }
 
 func canManageSettings(p tenant.RolePermissions) bool { return p.CanManageSettings }
+
+// modulePermissions holds the values allowed in moduleapi.Route.Permission.
+var modulePermissions = map[moduleapi.Permission]func(tenant.RolePermissions) bool{
+	moduleapi.PermManageUsers:    func(p tenant.RolePermissions) bool { return p.CanManageUsers },
+	moduleapi.PermManageSettings: canManageSettings,
+	moduleapi.PermCreateEntries:  canCreateEntriesRule,
+	moduleapi.PermViewReports:    canViewReportsRule,
+	moduleapi.PermManageContacts: func(p tenant.RolePermissions) bool { return p.CanManageContacts },
+}

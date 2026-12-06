@@ -69,7 +69,8 @@ func (h *Handlers) chatHistoryRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case r.Method == http.MethodDelete:
-		err = h.chatHistory.Delete(r.Context(), workspace, claims.UserID, id)
+		// nil: the user may delete their own conversation under any agent, including retired ones.
+		_, err = h.chatHistory.Delete(r.Context(), workspace, claims.UserID, id, nil)
 		data = map[string]bool{"success": true}
 	case id != "":
 		data, err = h.chatHistory.Messages(r.Context(), workspace, claims.UserID, id, agents)

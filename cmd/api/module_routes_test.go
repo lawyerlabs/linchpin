@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/lawyerlabs/linchpin/internal/modules"
+	"github.com/lawyerlabs/linchpin/internal/tenant"
 	"github.com/lawyerlabs/linchpin/pkg/moduleapi"
 	"github.com/stretchr/testify/require"
 )
@@ -55,4 +56,40 @@ func TestModuleRoutesServeOnlyInstalledModules(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Contains(t, w.Body.String(), `"id":"sample"`)
 	require.NotContains(t, w.Body.String(), `"id":"finance"`)
+}
+
+func TestModuleRoutePermission(t *testing.T) {
+	ok := func(moduleapi.Services) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }
+	}
+	modules.Installed.Register(moduleapi.Module{
+		ID: "gated", Version: "1", Migrations: fstest.MapFS{},
+		Routes: []moduleapi.Route{{Method: http.MethodGet, Path: "/settings", Permission: moduleapi.PermManageSettings, Handler: ok}},
+	})
+	defer delete(modules.Installed, "gated")
+	repo := newMockTenantRepository()
+	repo.addTestTenant("t1", "Workspace", "workspace")
+	repo.tenantUsers["t1"] = []tenant.TenantUser{
+		{TenantID: "t1", UserID: "owner", Role: tenant.RoleOwner, IsActive: true},
+		{TenantID: "t1", UserID: "member", Role: tenant.RoleViewer, IsActive: true},
+	}
+	r := chi.NewRouter()
+	registerModuleRoutes(r, &Handlers{tenantService: newTestTenantService(repo)})
+
+	for user, want := range map[string]int{"member": http.StatusForbidden, "owner": http.StatusNoContent} {
+		req := httptest.NewRequest("GET", "/modules/gated/settings", nil)
+		req = req.WithContext(contextWithClaims(req.Context(), createTestClaims(user, "", "t1", "")))
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		require.Equal(t, want, w.Code, user)
+	}
+}
+
+func TestModuleRouteUnknownPermissionPanics(t *testing.T) {
+	modules.Installed.Register(moduleapi.Module{
+		ID: "typo", Version: "1", Migrations: fstest.MapFS{},
+		Routes: []moduleapi.Route{{Method: http.MethodGet, Path: "/x", Permission: "admin", Handler: func(moduleapi.Services) http.HandlerFunc { return nil }}},
+	})
+	defer delete(modules.Installed, "typo")
+	require.Panics(t, func() { registerModuleRoutes(chi.NewRouter(), &Handlers{}) })
 }

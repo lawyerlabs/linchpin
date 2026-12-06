@@ -2,17 +2,34 @@ package moduleapi
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
+// Host service errors. Host methods return or wrap these, so callers can use errors.Is.
+var (
+	// ErrNotFound means the record is missing or hidden from the signed-in user.
+	ErrNotFound = errors.New("not found")
+	// ErrAIOff means the workspace AI switch is off.
+	ErrAIOff = errors.New("AI is turned off for this workspace")
+	// ErrSessionRequired means the call needs an interactive signed-in session, not an API
+	// token. It is also wrapped when private data is refused on the public demo.
+	ErrSessionRequired = errors.New("signed-in session required")
+	// ErrWorkspaceRequired means ctx carries no authenticated workspace and user.
+	ErrWorkspaceRequired = errors.New("authenticated workspace required")
+	// ErrInvalid means the host rejected the arguments.
+	ErrInvalid = errors.New("invalid request")
+)
+
 // AIServices exposes the narrow host services an assistant module needs. Every
-// method binds to the authenticated workspace and user in ctx and returns an
-// error when ctx has none. It is separate from Services so existing modules
-// keep their current surface.
+// method binds to the authenticated workspace and user in ctx and returns
+// ErrWorkspaceRequired when ctx has none. Route handlers reach it through
+// Services.AI().
 type AIServices interface {
 	Matters() Matters
 	ChatHistory() ChatHistory
 	ChatModel() ChatModel
+	Tasks() Tasks
 }
 
 // MatterSummary is a matter visible to the signed-in user. ClientName is set by
@@ -50,12 +67,47 @@ type ChatMessage struct {
 	Attachments []Attachment
 }
 
-// ChatHistory lists and reads the signed-in user's saved conversations.
-// agents limits results to the given agent IDs.
+// ChatHistory lists, reads and writes the signed-in user's saved conversations.
+// agents limits results to the given agent IDs. A missing, expired, deleted or
+// filtered-out conversation returns ErrNotFound.
 type ChatHistory interface {
 	List(ctx context.Context, agents []string) ([]ConversationSummary, error)
 	Messages(ctx context.Context, id string, agents []string) ([]ChatMessage, error)
-	Delete(ctx context.Context, id string) error
+	// Check reports whether the conversation can still be continued.
+	Check(ctx context.Context, id string, agents []string) error
+	// Append saves one completed turn and returns the conversation ID. An empty
+	// conversationID starts a new conversation. An expired or deleted one is not recreated.
+	// An empty agent or question, or one over the host's size limits, returns ErrInvalid.
+	Append(ctx context.Context, conversationID, agent, question, answer string, attachments []Attachment) (string, error)
+	// Delete removes the conversation only when its agent is in agents. nil or
+	// empty agents deletes nothing.
+	Delete(ctx context.Context, id string, agents []string) error
+}
+
+// Task is a task the signed-in user may see. AssigneeUserID and DueDate
+// (YYYY-MM-DD) are empty when unset.
+type Task struct {
+	ID, MatterID, BoardID, ColumnID string
+	Title, Description              string
+	AssigneeUserID, DueDate         string
+	WholeMatter, HighPriority       bool
+}
+
+// TaskPage is one page of tasks and the filtered total.
+type TaskPage struct {
+	Items []Task
+	Total int64
+}
+
+// Tasks reads tasks with the signed-in user's matter visibility. limit 0 means
+// the host default (50); the maximum is 200.
+type Tasks interface {
+	ListMatter(ctx context.Context, matterID string, limit, offset int) (TaskPage, error)
+	// MyDeadlines lists the user's incomplete assigned tasks. period is "overdue"
+	// or "upcoming"; upcoming includes today in the workspace timezone. Any other
+	// period or a bad limit returns ErrInvalid.
+	MyDeadlines(ctx context.Context, period string, limit, offset int) (TaskPage, error)
+	Get(ctx context.Context, id string) (*Task, error)
 }
 
 // ToolFunction describes a callable tool to the model.

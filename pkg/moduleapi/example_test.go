@@ -3,12 +3,13 @@ package moduleapi_test
 import (
 	"context"
 	"fmt"
+	"net/http"
 
 	"github.com/lawyerlabs/linchpin/pkg/moduleapi"
 )
 
-// assistantSketch shows a module reaching host AI services through pkg/moduleapi only.
-func assistantSketch(ctx context.Context, host moduleapi.AIServices) error {
+func assistantSketch(ctx context.Context, services moduleapi.Services) error {
+	host := services.AI()
 	matters, err := host.Matters().Search(ctx, "lease")
 	if err != nil {
 		return err
@@ -22,8 +23,9 @@ func assistantSketch(ctx context.Context, host moduleapi.AIServices) error {
 }
 
 func ExampleAIServices() {
-	// Compile-only: the signature check above is what this example guarantees.
-	var _ = assistantSketch
+	var _ = moduleapi.Route{Method: http.MethodGet, Path: "/conversations", Permission: moduleapi.PermViewReports, Handler: func(s moduleapi.Services) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) { _ = assistantSketch(r.Context(), s) }
+	}}
 	fmt.Println("ok")
 	// Output: ok
 }

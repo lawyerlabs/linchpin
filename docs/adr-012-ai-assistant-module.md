@@ -141,6 +141,10 @@ self-hosted installs. This amendment supersedes the paid-entitlement parts of th
 
 - Module chat requires an interactive signed-in session. API tokens are rejected, as they are on core `/ai/chat`.
 - On the public demo, module chat-history routes are refused, as they are in core.
+- Host data reads (matters, tasks) follow core route rules and are not gated by the AI switch. Every model call and
+  chat-history access is.
+- Only the `assistant` module receives AI services: `Services.AI()` returns nil for every other module. Widening
+  access is a deliberate core change.
 
 ### Out of scope
 

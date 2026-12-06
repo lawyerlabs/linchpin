@@ -59,9 +59,9 @@ func (h History) Messages(ctx context.Context, tenant, user, id string, agents [
 	return messages, nil
 }
 
-func (h History) Check(ctx context.Context, req *ChatRequest) error {
+func (h History) Check(ctx context.Context, tenant, user, id string, agents []string) error {
 	var count int64
-	err := h.visible(ctx, req.TenantID, req.UserID, []string{req.Agent}).Where("c.id = ?", req.ConversationID).Count(&count).Error
+	err := h.visible(ctx, tenant, user, agents).Where("c.id = ?", id).Count(&count).Error
 	if err == nil && count == 0 {
 		return pgx.ErrNoRows
 	}
@@ -109,8 +109,15 @@ func (h History) Append(ctx context.Context, req *ChatRequest, reply *ChatReply)
 	return id, err
 }
 
-func (h History) Delete(ctx context.Context, tenant, user, id string) error {
-	return h.DB.WithContext(ctx).Table("public.chat_conversations").Where("tenant_id = ? AND user_id = ? AND id = ?", tenant, user, id).Delete(nil).Error
+// Delete reports whether a conversation was removed. nil agents removes it under any
+// agent, including IDs no longer in Profiles; an empty non-nil slice removes nothing.
+func (h History) Delete(ctx context.Context, tenant, user, id string, agents []string) (bool, error) {
+	q := h.DB.WithContext(ctx).Table("public.chat_conversations").Where("tenant_id = ? AND user_id = ? AND id = ?", tenant, user, id)
+	if agents != nil {
+		q = q.Where("agent IN ?", agents)
+	}
+	deleted := q.Delete(nil)
+	return deleted.RowsAffected > 0, deleted.Error
 }
 
 func (h History) SetRetention(ctx context.Context, tenant string, days int) error {
