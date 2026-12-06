@@ -962,8 +962,41 @@ class ApiClient {
     data: AIChatRequest,
     options: { onDelta: (text: string) => void; signal?: AbortSignal },
   ): Promise<AIChatReply> {
+    return this.streamChat(`/api/v1/tenants/${tenantId}/ai/chat`, data, options);
+  }
+
+  /** Streams a turn from the assistant module's chat endpoint. */
+  async streamAssistantChat(
+    tenantId: string,
+    data: AIChatRequest,
+    options: { onDelta: (text: string) => void; signal?: AbortSignal },
+  ): Promise<AIChatReply> {
+    return this.streamChat(`/api/v1/tenants/${tenantId}/modules/assistant/chat`, data, options);
+  }
+
+  /** Assistant module conversation history. */
+  async listAssistantConversations(tenantId: string) {
+    return this.request<AssistantConversation[]>(
+      "GET", `/api/v1/tenants/${tenantId}/modules/assistant/conversations`);
+  }
+
+  async getAssistantConversation(tenantId: string, id: string) {
+    return this.request<AssistantMessage[]>(
+      "GET", `/api/v1/tenants/${tenantId}/modules/assistant/conversations/${id}`);
+  }
+
+  async deleteAssistantConversation(tenantId: string, id: string) {
+    return this.request<void>(
+      "DELETE", `/api/v1/tenants/${tenantId}/modules/assistant/conversations/${id}`);
+  }
+
+  private async streamChat(
+    path: string,
+    data: AIChatRequest,
+    options: { onDelta: (text: string) => void; signal?: AbortSignal },
+  ): Promise<AIChatReply> {
     const response = await this.fetchWithAuth(
-      `/api/v1/tenants/${tenantId}/ai/chat`,
+      path,
       {
         method: "POST",
         headers: {
@@ -1908,6 +1941,23 @@ export interface AgentModelAssignment {
 export interface AIChatReply {
   text: string;
   navigate?: { path: string; label: string };
+  conversation_id?: string;
+  history_save_failed?: boolean;
+  feedback_id?: string;
+  feedback_preview?: string;
+}
+
+export interface AssistantConversation {
+  id: string;
+  agent: string;
+  title: string;
+  updated_at: string;
+}
+
+export interface AssistantMessage {
+  role: "user" | "assistant";
+  content?: string;
+  attachments?: { type: "matter" | "task"; id: string }[];
 }
 
 export interface TenantMembership {
