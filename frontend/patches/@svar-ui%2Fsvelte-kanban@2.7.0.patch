@@ -1,0 +1,14 @@
+diff --git a/dist/components/CardWrapper.svelte b/dist/components/CardWrapper.svelte
+index 22d4117f7f1ba02dca5219bdb62e20a4357b9b8a..0dbd2b9f162602d8e1a2f5046c40207dc593ee62 100644
+--- a/dist/components/CardWrapper.svelte
++++ b/dist/components/CardWrapper.svelte
+@@ -19,6 +19,9 @@ const _ = getContext("wx-i18n").getGroup("kanban");
+ 		<Card {card} {cardShape} />
+ 	{/if}
+ </article>
++{#if card.cardFooter}
++	<card.cardFooter {card} />
++{/if}
+ 
+ <style>
+ 	.wx-card {

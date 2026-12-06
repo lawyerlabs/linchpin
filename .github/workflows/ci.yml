@@ -1,0 +1,299 @@
+name: CI
+
+# The checks every change must pass before it is merged. Dependency and vulnerability reports run
+# in security.yml and the Playwright end-to-end suites in e2e.yml (by hand); see MAINTAINING.md.
+
+on:
+  push:
+    branches: [dev, main, core]
+  pull_request:
+    branches: [dev, main, core]
+  workflow_dispatch:
+
+env:
+  BUN_VERSION: "1.3.5"
+
+# Cancel redundant runs when new commits arrive
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  promotion:
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    runs-on: [self-hosted, linux, local-ci]
+    permissions:
+      contents: read
+      statuses: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Verify frozen demo candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_BRANCH: ${{ github.head_ref }}
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+          SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          source scripts/release-policy
+          [[ $SOURCE_REPO == "$repo" && $SOURCE_BRANCH == release/* ]]
+          rc=${SOURCE_BRANCH#release/}
+          [[ $(candidate_commit "$rc") == "$SOURCE_SHA" ]]
+          [[ $(git rev-parse 'HEAD^{tree}') == "$(git rev-parse "$SOURCE_SHA^{tree}")" ]]
+          github "commits/$SOURCE_SHA/status?per_page=100" |
+            jq -e --arg ctx "linchpin/demo/$rc" 'any(.statuses[]; .context == $ctx and .state == "success")'
+
+  contributor-attribution:
+    runs-on: [self-hosted, linux, local-ci]
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Test release promotion rules
+        run: scripts/test-release-policy
+
+      - name: Test core Finance boundary guard
+        run: scripts/test-core-finance-boundary
+
+      # Only core PRs: dev and main still carry the Finance code that the split removes.
+      - name: Verify core has no Finance source or schema
+        if: github.event_name == 'pull_request' && github.base_ref == 'core'
+        run: scripts/check-core-finance-boundary.sh "${{ github.sha }}"
+
+      - name: Verify contributor attribution against ${{ github.event.pull_request.base.sha }}
+        if: github.event_name == 'pull_request'
+        run: scripts/verify-contributor-attribution.sh "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}"
+
+      - name: Verify contributor attribution on branch head
+        if: github.event_name != 'pull_request'
+        run: scripts/verify-contributor-attribution.sh
+
+  backend:
+    runs-on: [self-hosted, linux, local-ci]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # run-affected-tests.sh needs history for git merge-base origin/main
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Build
+        run: go build ./...
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Install Bun for internal chat MCP
+        run: bash scripts/install-bun.sh "${{ env.BUN_VERSION }}"
+
+      - name: Verify internal chat MCP
+        run: |
+          bun install --cwd mcp-server --frozen-lockfile
+          (cd mcp-server && bun test && bun run build)
+          go test -race -tags=chatmcp ./internal/ai
+          # -v plus grep: a -run pattern that matches nothing exits 0, so require the test to report PASS.
+          out=$(go test -race -tags=chatmcp ./cmd/api -run "^TestMatterAssistantTaskToolsByRole$" -v)
+          printf '%s\n' "$out"
+          grep -q -- "--- PASS: TestMatterAssistantTaskToolsByRole" <<<"$out"
+
+      - name: Unit tests
+        run: go test -race ./...
+
+  integration-test:
+    runs-on: [self-hosted, linux, local-ci]
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+        total-shards: [4]
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: linchpin_test
+        ports:
+          - 5432
+        options: >-
+          --tmpfs /var/lib/postgresql/data
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Build migration tool
+        run: go build -o migrate ./cmd/migrate
+
+      - name: Run migrations
+        run: ./migrate -db "postgres://test:test@localhost:${{ job.services.postgres.ports['5432'] }}/linchpin_test?sslmode=disable"
+
+      - name: Run integration tests
+        env:
+          DATABASE_URL: postgres://test:test@localhost:${{ job.services.postgres.ports['5432'] }}/linchpin_test?sslmode=disable
+          INTEGRATION_SHARD: ${{ matrix.shard }}
+          INTEGRATION_SHARDS: ${{ matrix.total-shards }}
+        run: make test-integration-coverage
+
+  lint:
+    runs-on: [self-hosted, linux, local-ci]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Check jurisdiction terms
+        run: scripts/check-jurisdiction-terms.sh
+
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: latest
+          # The pool keeps its own Go caches; the Actions cache round trip is slower here.
+          skip-cache: true
+
+  frontend:
+    runs-on: [self-hosted, linux, local-ci]
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install Bun
+        run: bash scripts/install-bun.sh "${{ env.BUN_VERSION }}"
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: bun install --frozen-lockfile
+
+      - name: Lint
+        working-directory: frontend
+        run: bun run lint
+
+      - name: Generate frontend localization
+        working-directory: frontend
+        run: bun run paraglide
+
+      - name: Type check
+        working-directory: frontend
+        run: bun run check:prepared
+
+      # Dates are shown in the viewer's timezone, so the tests run in Ontario time and in UTC.
+      - name: Unit tests (America/Toronto)
+        working-directory: frontend
+        env:
+          TZ: America/Toronto
+        run: bun run test:prepared
+
+      # Only tests that touch dates or clocks can behave differently in UTC.
+      - name: Unit tests (UTC, date-related)
+        working-directory: frontend
+        env:
+          TZ: UTC
+        run: |
+          files=$(grep -rlE 'Date|timeZone|timezone|toLocale|formatDate|setSystemTime|useFakeTimers' src \
+            --include='*.test.ts' --include='*.spec.ts' --include='*.test.js' --include='*.spec.js')
+          echo "$files"
+          bun run test:prepared $files
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      - name: Build
+        working-directory: frontend
+        run: |
+          node node_modules/vite/bin/vite.js build
+          # Fail if the build stopped early: adapter-node writes the server handler and the client last.
+          test -f build/handler.js
+          test -f build/client/_app/version.json
+
+  docker:
+    runs-on: [self-hosted, linux, local-ci]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # A pull request checks out its merge commit; HEAD^1 is the base branch.
+          fetch-depth: 2
+
+      # The image builds take most of a CI run and start cold each time, while the backend and
+      # frontend jobs already compile the same code. On pull requests, build the images only
+      # when a Dockerfile, a dependency manifest or this workflow changes; main always builds them.
+      - name: Check whether the images could change
+        id: changes
+        run: |
+          if [ "${{ github.event_name }}" != pull_request ] || git diff --name-only HEAD^1 HEAD |
+            grep -qE '^(Dockerfile|frontend/(Dockerfile|\.dockerignore|package\.json|bun\.lock|bunfig\.toml|patches/)|go\.(mod|sum)$|\.github/workflows/ci\.yml$)'; then
+            echo build=true >> "$GITHUB_OUTPUT"
+          else
+            echo "No Dockerfile, dependency or workflow changes; skipping the image builds."
+          fi
+
+      # The local-ci VM's Docker has no buildx plugin, and neither Dockerfile needs BuildKit.
+      # Tag per run and remove the images afterwards: the pool VM shares one Docker daemon and
+      # disk, and images left from each run filled it within hours.
+      - name: Build API image
+        if: steps.changes.outputs.build == 'true'
+        run: docker build -t linchpin/api:ci-${{ github.run_id }}-${{ github.run_attempt }} .
+
+      - name: Build frontend image
+        if: steps.changes.outputs.build == 'true'
+        run: docker build -t linchpin/frontend:ci-${{ github.run_id }}-${{ github.run_attempt }} frontend
+
+      # Every self-hosted install and update downloads this image. It was 1 GB when build tools and Bun ended up in
+      # it. Check what caused that, inside the image, rather than the image size: docker image inspect reports
+      # compressed or unpacked sizes depending on the Docker version, so a size limit passes or fails by host.
+      # node_modules holds only what the built server imports (about 40 MB; it was 443 MB). Packages the built
+      # server does not import belong in devDependencies (see frontend/Dockerfile).
+      - name: Check frontend runtime contents
+        if: steps.changes.outputs.build == 'true'
+        run: |
+          image=linchpin/frontend:ci-${{ github.run_id }}-${{ github.run_attempt }}
+          modules_kb=$(docker run --rm --entrypoint du "$image" -sk /app/node_modules | cut -f1)
+          limit_kb=100000
+          echo "Frontend node_modules: $((modules_kb / 1000)) MB (limit $((limit_kb / 1000)) MB)"
+          if [ "$modules_kb" -gt "$limit_kb" ]; then
+            echo "::error::The frontend image's node_modules is $((modules_kb / 1000)) MB, over the $((limit_kb / 1000)) MB limit. A build-only package is probably in package.json dependencies."
+            exit 1
+          fi
+          if docker run --rm --entrypoint sh "$image" -c 'command -v bun'; then
+            echo "::error::The frontend image contains Bun. The server runs under Node; keep Bun in the build stages of frontend/Dockerfile."
+            exit 1
+          fi
+
+      - name: Remove built images
+        if: always() && steps.changes.outputs.build == 'true'
+        run: >-
+          docker rmi --force
+          linchpin/api:ci-${{ github.run_id }}-${{ github.run_attempt }}
+          linchpin/frontend:ci-${{ github.run_id }}-${{ github.run_attempt }}
+          || true

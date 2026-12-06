@@ -1,0 +1,47 @@
+diff --git a/dist/components/editor/Glue.svelte b/dist/components/editor/Glue.svelte
+index a221afdb226278901587a1b1ee8c1d0055d64e8e..31ea23c43d06b96d41bdc953feeb31e1fb72ebd2 100644
+--- a/dist/components/editor/Glue.svelte
++++ b/dist/components/editor/Glue.svelte
+@@ -9,12 +9,13 @@ function toggleGlue() {
+ 
+ <!-- svelte-ignore a11y_click_events_have_key_events -->
+ <!-- svelte-ignore a11y_interactive_supports_focus -->
+-<div class="wx-glue wx-{mode}" role="button" onclick={toggleGlue}>
++<button type="button" class="wx-glue wx-{mode}" onclick={toggleGlue}>
+ 	{_(mode)}
+-</div>
++</button>
+ 
+ <style>
+ 	.wx-glue {
++		border: 0; padding: 0; font: inherit;
+ 		cursor: pointer;
+ 		border-radius: var(--wx-line-height);
+ 		display: inline-block;
+diff --git a/dist/components/editor/Rule.svelte b/dist/components/editor/Rule.svelte
+index 1760c1bed892a4430d2ae9822ba74bb368d102ce..bfbf3639703fb12d6fc10500ce82f588dfd1289f 100644
+--- a/dist/components/editor/Rule.svelte
++++ b/dist/components/editor/Rule.svelte
+@@ -37,11 +37,11 @@ $effect(() => {
+ 			{:else}<span class="wx-value">{_format(filterValue)}</span>{/if}
+ 		{/if}
+ 	</span>
+-	<i
++	<button type="button"
+ 		class="wxi-{action === 'menu' ? 'dots-v' : action} wx-menu-icon"
+-		role="button"
++		aria-label={field.label + " " + (action === "menu" ? "filter menu" : _("Delete"))}
+ 		data-action={action}
+-	></i>
++	></button>
+ </div>
+ 
+ <style>
+@@ -80,6 +80,7 @@ $effect(() => {
+ 	}
+ 
+ 	.wx-menu-icon {
++		border: 0; padding: 0; background: transparent; color: inherit;
+ 		position: absolute;
+ 		right: 8px;
+ 		cursor: pointer;

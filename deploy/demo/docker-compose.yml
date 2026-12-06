@@ -1,0 +1,85 @@
+# Demo served through the host's existing Cloudflare Tunnel (see README.md):
+#   /api/* -> 127.0.0.1:7021, everything else -> 127.0.0.1:7020
+# Isolated from the local books stack: own project name, network, and volume.
+#   cp deploy/demo/.env.example deploy/demo/.env   # fill in secrets
+#   docker compose -f deploy/demo/docker-compose.yml --env-file deploy/demo/.env up -d --build
+name: linchpin-demo
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      - POSTGRES_USER=linchpin
+      - POSTGRES_PASSWORD=${DB_PASSWORD:?}
+      - POSTGRES_DB=linchpin
+    volumes:
+      - demo_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U linchpin -d linchpin"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  migrate:
+    build: { context: ../.., dockerfile: Dockerfile }
+    image: linchpin-demo/api
+    command: ["/app/migrate", "-db", "postgres://linchpin:${DB_PASSWORD}@db:5432/linchpin?sslmode=disable", "-path", "/app/migrations", "-direction", "up"]
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    build: { context: ../.., dockerfile: Dockerfile }
+    image: linchpin-demo/api
+    environment:
+      - DATABASE_URL=postgres://linchpin:${DB_PASSWORD}@db:5432/linchpin?sslmode=disable
+      - APP_ENV=production
+      - JWT_SECRET=${JWT_SECRET:?}
+      - ALLOWED_ORIGINS=https://${DEMO_HOST:?}
+      - DEMO_MODE=true
+      - DEMO_PUBLIC=true
+      - DEMO_RESET_SECRET=${DEMO_RESET_SECRET:?}
+      # Host cloudflared reaches the published port via the bridge gateway; only it may set X-Forwarded-For.
+      - TRUSTED_PROXY_CIDRS=172.31.250.1/32
+    ports:
+      - "127.0.0.1:7021:8080"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  frontend:
+    build: { context: ../../frontend, dockerfile: Dockerfile }
+    environment:
+      - PUBLIC_API_URL=https://${DEMO_HOST}
+      - ORIGIN=https://${DEMO_HOST}
+    ports:
+      - "127.0.0.1:7020:3000"
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+
+  # Seeds on start, then resets all 4 demo tenants hourly. Secret stays in a header.
+  reset:
+    image: curlimages/curl:8.11.1
+    environment:
+      - DEMO_RESET_SECRET=${DEMO_RESET_SECRET}
+    entrypoint: ["/bin/sh", "-c", "while true; do curl -fsS -X POST -H \"X-Demo-Secret: $$DEMO_RESET_SECRET\" http://api:8080/api/demo/reset && echo; sleep 3600; done"]
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24
+
+volumes:
+  demo_pg:

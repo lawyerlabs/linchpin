@@ -1,0 +1,100 @@
+/*
+ * SVAR icons drawn with Lucide (plan Phase 2).
+ *
+ * SVAR widgets render <i class="wxi-NAME">. SVAR's own icon font is only published on its CDN
+ * (cdn.svar.dev) with no licence, so it is not loaded (SvarRoot passes fonts={false}). This file
+ * maps each wxi-* name the pinned widgets use to the matching Lucide icon (ISC, lucide-static,
+ * pinned to the @lucide/svelte version), so SVAR and shadcn share one icon set.
+ *
+ * Scope: as svar-theme.css, `body > .wx-willow-theme` also matches popups SVAR portals to <body>.
+ *
+ * `wxi-empty` is an intentional blank. To add a name: find it with
+ *   grep -rhoE "wxi-[a-z0-9-]+" node_modules/@svar-ui | sort -u
+ */
+:is(.svar-root, body > .wx-willow-theme) [class^='wxi-']::before,
+:is(.svar-root, body > .wx-willow-theme) [class*=' wxi-']::before {
+	content: '';
+	display: inline-block;
+	width: 1em;
+	height: 1em;
+	vertical-align: -0.125em;
+	background-color: currentColor;
+	mask: var(--svar-icon, none) center / contain no-repeat;
+}
+
+:is(.svar-root, body > .wx-willow-theme) .wxi-empty::before {
+	background-color: transparent;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	:is(.svar-root, body > .wx-willow-theme) .wxi-loading::before,
+	:is(.svar-root, body > .wx-willow-theme) .wxi-spin::before {
+		animation: svar-icon-spin 1s linear infinite;
+	}
+}
+
+@keyframes svar-icon-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+:is(.svar-root, body > .wx-willow-theme) .wxi-alert { --svar-icon: url('../../../node_modules/lucide-static/icons/circle-alert.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-angle-dbl-left { --svar-icon: url('../../../node_modules/lucide-static/icons/chevrons-left.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-angle-dbl-right { --svar-icon: url('../../../node_modules/lucide-static/icons/chevrons-right.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-angle-down { --svar-icon: url('../../../node_modules/lucide-static/icons/chevron-down.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-angle-left { --svar-icon: url('../../../node_modules/lucide-static/icons/chevron-left.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-angle-right { --svar-icon: url('../../../node_modules/lucide-static/icons/chevron-right.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-angle-up { --svar-icon: url('../../../node_modules/lucide-static/icons/chevron-up.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-menu-down { --svar-icon: url('../../../node_modules/lucide-static/icons/chevron-down.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-menu-left { --svar-icon: url('../../../node_modules/lucide-static/icons/chevron-left.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-menu-right { --svar-icon: url('../../../node_modules/lucide-static/icons/chevron-right.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-menu-up { --svar-icon: url('../../../node_modules/lucide-static/icons/chevron-up.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-arrow-left { --svar-icon: url('../../../node_modules/lucide-static/icons/arrow-left.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-arrow-right { --svar-icon: url('../../../node_modules/lucide-static/icons/arrow-right.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-arrow-up { --svar-icon: url('../../../node_modules/lucide-static/icons/arrow-up.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-arrow-down { --svar-icon: url('../../../node_modules/lucide-static/icons/arrow-down.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-asc { --svar-icon: url('../../../node_modules/lucide-static/icons/arrow-up.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-desc { --svar-icon: url('../../../node_modules/lucide-static/icons/arrow-down.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-sort { --svar-icon: url('../../../node_modules/lucide-static/icons/arrow-up-down.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-calendar { --svar-icon: url('../../../node_modules/lucide-static/icons/calendar.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-check { --svar-icon: url('../../../node_modules/lucide-static/icons/check.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-clock { --svar-icon: url('../../../node_modules/lucide-static/icons/clock.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-close { --svar-icon: url('../../../node_modules/lucide-static/icons/x.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-content-copy { --svar-icon: url('../../../node_modules/lucide-static/icons/copy.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-content-cut { --svar-icon: url('../../../node_modules/lucide-static/icons/scissors.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-content-paste { --svar-icon: url('../../../node_modules/lucide-static/icons/clipboard-paste.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-delete { --svar-icon: url('../../../node_modules/lucide-static/icons/trash-2.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-delete-outline { --svar-icon: url('../../../node_modules/lucide-static/icons/trash-2.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-dots-h { --svar-icon: url('../../../node_modules/lucide-static/icons/ellipsis.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-dots-v { --svar-icon: url('../../../node_modules/lucide-static/icons/ellipsis-vertical.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-download { --svar-icon: url('../../../node_modules/lucide-static/icons/download.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-drag { --svar-icon: url('../../../node_modules/lucide-static/icons/grip-vertical.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-edit { --svar-icon: url('../../../node_modules/lucide-static/icons/pencil.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-edit-outline { --svar-icon: url('../../../node_modules/lucide-static/icons/pencil.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-eye { --svar-icon: url('../../../node_modules/lucide-static/icons/eye.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-file { --svar-icon: url('../../../node_modules/lucide-static/icons/file.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-filter-multiple-outline { --svar-icon: url('../../../node_modules/lucide-static/icons/list-filter.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-filter-plus-outline { --svar-icon: url('../../../node_modules/lucide-static/icons/list-filter-plus.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-flag { --svar-icon: url('../../../node_modules/lucide-static/icons/flag.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-folder { --svar-icon: url('../../../node_modules/lucide-static/icons/folder.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-indent { --svar-icon: url('../../../node_modules/lucide-static/icons/indent-increase.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-unindent { --svar-icon: url('../../../node_modules/lucide-static/icons/indent-decrease.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-link { --svar-icon: url('../../../node_modules/lucide-static/icons/link.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-loading { --svar-icon: url('../../../node_modules/lucide-static/icons/loader-circle.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-spin { --svar-icon: url('../../../node_modules/lucide-static/icons/loader-circle.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-menu { --svar-icon: url('../../../node_modules/lucide-static/icons/menu.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-message { --svar-icon: url('../../../node_modules/lucide-static/icons/message-square.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-paperclip { --svar-icon: url('../../../node_modules/lucide-static/icons/paperclip.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-plus { --svar-icon: url('../../../node_modules/lucide-static/icons/plus.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-redo { --svar-icon: url('../../../node_modules/lucide-static/icons/redo-2.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-undo { --svar-icon: url('../../../node_modules/lucide-static/icons/undo-2.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-search { --svar-icon: url('../../../node_modules/lucide-static/icons/search.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-swap-horizontal { --svar-icon: url('../../../node_modules/lucide-static/icons/arrow-left-right.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-swap-vertical { --svar-icon: url('../../../node_modules/lucide-static/icons/arrow-up-down.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-table-row-plus-after { --svar-icon: url('../../../node_modules/lucide-static/icons/between-horizontal-end.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-table-row-plus-before { --svar-icon: url('../../../node_modules/lucide-static/icons/between-horizontal-start.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-triangles-out-h { --svar-icon: url('../../../node_modules/lucide-static/icons/chevrons-left-right.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-view-column { --svar-icon: url('../../../node_modules/lucide-static/icons/columns-3.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-view-grid { --svar-icon: url('../../../node_modules/lucide-static/icons/layout-grid.svg'); }
+:is(.svar-root, body > .wx-willow-theme) .wxi-view-sequential { --svar-icon: url('../../../node_modules/lucide-static/icons/list.svg'); }

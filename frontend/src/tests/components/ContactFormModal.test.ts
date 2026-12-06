@@ -1,0 +1,279 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/svelte";
+import { baseLocale, setLocale } from "#lib/paraglide/runtime.js";
+import type { Contact } from "#lib/api.ts";
+
+const { apiMock } = vi.hoisted(() => ({
+  apiMock: {
+    createContact: vi.fn(),
+    updateContact: vi.fn(),
+  },
+}));
+
+vi.mock("#lib/api.ts", async () => {
+  const actual =
+    await vi.importActual<typeof import("#lib/api.ts")>("#lib/api.ts");
+  return {
+    ...actual,
+    api: apiMock,
+  };
+});
+
+import ContactFormModal from "#lib/components/ContactFormModal.svelte";
+
+function createContact(overrides: Partial<Contact> = {}): Contact {
+  return {
+    id: "contact-1",
+    tenant_id: "tenant-1",
+    name: "Baltic Commerce",
+    contact_type: "CUSTOMER",
+    email: "billing@baltic.example",
+    phone: "+372 5551234",
+    address_line1: "Harju 1",
+    city: "Toronto",
+    postal_code: "10111",
+    country_code: "EE",
+    is_active: true,
+    created_at: "2026-06-01T00:00:00Z",
+    updated_at: "2026-06-01T00:00:00Z",
+    ...overrides,
+  };
+}
+
+describe("ContactFormModal", () => {
+  beforeEach(() => {
+    setLocale(baseLocale, { reload: false });
+    vi.clearAllMocks();
+    apiMock.createContact.mockResolvedValue(
+      createContact({ id: "created-contact" }),
+    );
+    apiMock.updateContact.mockResolvedValue(
+      createContact({ id: "updated-contact" }),
+    );
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("creates a contact with optional fields normalized for the API payload", async () => {
+    const onSave = vi.fn();
+
+    render(ContactFormModal, {
+      open: true,
+      tenantId: "tenant-1",
+      onSave,
+      onClose: vi.fn(),
+    });
+
+    await fireEvent.input(screen.getByLabelText(/Name/i), {
+      target: { value: "Nordic Supplies" },
+    });
+    await fireEvent.change(screen.getByLabelText("Type"), {
+      target: { value: "SUPPLIER" },
+    });
+    await fireEvent.input(screen.getByLabelText("Email"), {
+      target: { value: "payables@nordic.example" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Create" }));
+
+    await waitFor(() => {
+      expect(apiMock.createContact).toHaveBeenCalledWith("tenant-1", {
+        name: "Nordic Supplies",
+        email: "payables@nordic.example",
+        phone: undefined,
+        address_line1: undefined,
+        city: undefined,
+        postal_code: undefined,
+        country_code: "CA",
+        contact_type: "SUPPLIER",
+      });
+    });
+    expect(onSave).toHaveBeenCalledWith(
+      createContact({ id: "created-contact" }),
+    );
+  });
+
+  it("updates an existing contact without changing its read-only type", async () => {
+    const onSave = vi.fn();
+
+    render(ContactFormModal, {
+      open: true,
+      tenantId: "tenant-1",
+      contact: createContact({
+        id: "supplier-1",
+        name: "Existing Supplier",
+        contact_type: "SUPPLIER",
+      }),
+      onSave,
+      onClose: vi.fn(),
+    });
+
+    const typeSelect = screen.getByLabelText("Type") as HTMLSelectElement;
+    expect(typeSelect).toBeDisabled();
+    expect(typeSelect.value).toBe("SUPPLIER");
+    expect(
+      screen.getByText(
+        "Create a new contact if the customer/supplier role needs to change.",
+      ),
+    ).toBeInTheDocument();
+
+    await fireEvent.input(screen.getByLabelText(/Name/i), {
+      target: { value: "Updated Supplier" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(apiMock.updateContact).toHaveBeenCalledWith(
+        "tenant-1",
+        "supplier-1",
+        {
+          name: "Updated Supplier",
+          email: "billing@baltic.example",
+          phone: "+372 5551234",
+          address_line1: "Harju 1",
+          city: "Toronto",
+          postal_code: "10111",
+          country_code: "EE",
+        },
+      );
+    });
+    expect(onSave).toHaveBeenCalledWith(
+      createContact({ id: "updated-contact" }),
+    );
+  });
+
+  it("sends empty strings so clearing a field on edit clears it", async () => {
+    render(ContactFormModal, {
+      open: true,
+      tenantId: "tenant-1",
+      contact: createContact({ id: "customer-1" }),
+      onSave: vi.fn(),
+      onClose: vi.fn(),
+    });
+
+    for (const id of [
+      "contact-email",
+      "contact-phone",
+      "contact-address",
+      "contact-city",
+      "contact-postal",
+    ]) {
+      await fireEvent.input(document.getElementById(id)!, {
+        target: { value: "" },
+      });
+    }
+    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(apiMock.updateContact).toHaveBeenCalledWith(
+        "tenant-1",
+        "customer-1",
+        {
+          name: "Baltic Commerce",
+          email: "",
+          phone: "",
+          address_line1: "",
+          city: "",
+          postal_code: "",
+          country_code: "EE",
+        },
+      );
+    });
+  });
+
+  it("omits blank optional fields on create", async () => {
+    render(ContactFormModal, {
+      open: true,
+      tenantId: "tenant-1",
+      onSave: vi.fn(),
+      onClose: vi.fn(),
+    });
+
+    await fireEvent.input(screen.getByLabelText(/Name/i), {
+      target: { value: "New Client" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Create" }));
+
+    await waitFor(() => expect(apiMock.createContact).toHaveBeenCalledTimes(1));
+    const payload = apiMock.createContact.mock.calls[0][1];
+    // undefined keys drop out of the JSON body
+    expect(payload.email).toBeUndefined();
+    expect(payload.address_line1).toBeUndefined();
+  });
+
+  it("does not expose or send fields the backend contact API does not persist", async () => {
+    render(ContactFormModal, {
+      open: true,
+      tenantId: "tenant-1",
+      contact: createContact({ id: "supplier-2" }),
+      onSave: vi.fn(),
+      onClose: vi.fn(),
+    });
+
+    expect(screen.queryByLabelText("GST/HST Number")).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Payment Terms (days)"),
+    ).not.toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(apiMock.updateContact).toHaveBeenCalledTimes(1);
+    });
+    const payload = apiMock.updateContact.mock.calls[0][2];
+    expect(payload).not.toHaveProperty("vat_number");
+    expect(payload).not.toHaveProperty("payment_terms_days");
+    expect(payload).not.toHaveProperty("credit_limit");
+    expect(payload).not.toHaveProperty("default_account_id");
+  });
+
+  it("surfaces API errors and keeps the modal open", async () => {
+    apiMock.createContact.mockRejectedValueOnce(
+      new Error("Duplicate contact code"),
+    );
+
+    render(ContactFormModal, {
+      open: true,
+      tenantId: "tenant-1",
+      onSave: vi.fn(),
+      onClose: vi.fn(),
+    });
+
+    await fireEvent.input(screen.getByLabelText(/Name/i), {
+      target: { value: "Duplicate Customer" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Create" }));
+
+    expect(
+      await screen.findByText("Duplicate contact code"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: "New Contact" }),
+    ).toBeInTheDocument();
+  });
+
+  it("resets form state before closing from cancel", async () => {
+    const onClose = vi.fn();
+
+    render(ContactFormModal, {
+      open: true,
+      tenantId: "tenant-1",
+      onSave: vi.fn(),
+      onClose,
+    });
+
+    await fireEvent.input(screen.getByLabelText(/Name/i), {
+      target: { value: "Draft Contact" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});

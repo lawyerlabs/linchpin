@@ -1,0 +1,547 @@
+[
+ {
+  "key": "contract-review",
+  "name": "Contract review",
+  "description": "Generic commercial review, either side of the deal.",
+  "version": 1,
+  "reviewed": false,
+  "practice_areas": [
+   "10"
+  ],
+  "stages": [
+   "Intake",
+   "Strategy session",
+   "Draft",
+   "Review with client",
+   "Complete"
+  ],
+  "tasks": [
+   {
+    "stage": "Intake",
+    "title": "Conflict check"
+   },
+   {
+    "stage": "Intake",
+    "title": "Collect agreement and background"
+   },
+   {
+    "stage": "Strategy session",
+    "title": "Identify key risks with client"
+   },
+   {
+    "stage": "Draft",
+    "title": "Redline and issues list"
+   },
+   {
+    "stage": "Review with client",
+    "title": "Walk through redline"
+   },
+   {
+    "stage": "Review with client",
+    "title": "Negotiate open points"
+   },
+   {
+    "stage": "Complete",
+    "title": "File execution copy"
+   }
+  ]
+ },
+ {
+  "key": "incorporation",
+  "name": "Incorporation",
+  "description": "Ontario filing and organization.",
+  "version": 1,
+  "reviewed": false,
+  "practice_areas": [
+   "10"
+  ],
+  "stages": [
+   "Intake",
+   "Strategy session",
+   "Draft",
+   "Review with client",
+   "Complete"
+  ],
+  "tasks": [
+   {
+    "stage": "Intake",
+    "title": "Conflict check"
+   },
+   {
+    "stage": "Intake",
+    "title": "NUANS name search"
+   },
+   {
+    "stage": "Strategy session",
+    "title": "Agree share structure and directors"
+   },
+   {
+    "stage": "Draft",
+    "title": "Articles of incorporation"
+   },
+   {
+    "stage": "Draft",
+    "title": "By-laws and organizational resolutions"
+   },
+   {
+    "stage": "Review with client",
+    "title": "Sign organizational documents"
+   },
+   {
+    "stage": "Complete",
+    "title": "Deliver minute book"
+   }
+  ]
+ },
+ {
+  "key": "startup-package",
+  "name": "Startup package",
+  "description": "Incorporation, one key agreement and an NDA.",
+  "version": 1,
+  "reviewed": false,
+  "practice_areas": [
+   "10"
+  ],
+  "stages": [
+   "Intake",
+   "Strategy session",
+   "Draft",
+   "Review with client",
+   "Complete"
+  ],
+  "tasks": [
+   {
+    "stage": "Intake",
+    "title": "Conflict check"
+   },
+   {
+    "stage": "Intake",
+    "title": "NUANS name search"
+   },
+   {
+    "stage": "Strategy session",
+    "title": "Choose the key agreement with client"
+   },
+   {
+    "stage": "Strategy session",
+    "title": "Agree share structure and directors"
+   },
+   {
+    "stage": "Draft",
+    "title": "Articles of incorporation"
+   },
+   {
+    "stage": "Draft",
+    "title": "By-laws and organizational resolutions"
+   },
+   {
+    "stage": "Draft",
+    "title": "Key agreement (rename to the agreement chosen)"
+   },
+   {
+    "stage": "Draft",
+    "title": "Mutual NDA"
+   },
+   {
+    "stage": "Review with client",
+    "title": "Review and sign package"
+   },
+   {
+    "stage": "Complete",
+    "title": "Deliver minute book"
+   }
+  ]
+ },
+ {
+  "key": "residential-purchase",
+  "name": "Residential purchase",
+  "description": "Ontario purchase from signed offer to closing.",
+  "version": 1,
+  "reviewed": false,
+  "practice_areas": [
+   "70"
+  ],
+  "stages": [
+   "Intake",
+   "Agreement review",
+   "Title search & requisitions",
+   "Closing prep",
+   "Closing",
+   "Post-closing"
+  ],
+  "tasks": [
+   {
+    "stage": "Intake",
+    "title": "Conflict check"
+   },
+   {
+    "stage": "Intake",
+    "title": "Verify client identity"
+   },
+   {
+    "stage": "Intake",
+    "title": "Engagement letter"
+   },
+   {
+    "stage": "Intake",
+    "title": "Obtain agreement of purchase and sale"
+   },
+   {
+    "stage": "Agreement review",
+    "title": "Diarize requisition and closing dates"
+   },
+   {
+    "stage": "Agreement review",
+    "title": "Review conditions and deposit"
+   },
+   {
+    "stage": "Title search & requisitions",
+    "title": "Title and execution searches"
+   },
+   {
+    "stage": "Title search & requisitions",
+    "title": "Off-title searches (taxes, work orders, utilities)"
+   },
+   {
+    "stage": "Title search & requisitions",
+    "title": "Status certificate (condo)"
+   },
+   {
+    "stage": "Title search & requisitions",
+    "title": "Order title insurance"
+   },
+   {
+    "stage": "Title search & requisitions",
+    "title": "Send requisition letter"
+   },
+   {
+    "stage": "Title search & requisitions",
+    "title": "Review answers to requisitions"
+   },
+   {
+    "stage": "Closing prep",
+    "title": "Mortgage instructions"
+   },
+   {
+    "stage": "Closing prep",
+    "title": "Review statement of adjustments"
+   },
+   {
+    "stage": "Closing prep",
+    "title": "Calculate land transfer tax"
+   },
+   {
+    "stage": "Closing prep",
+    "title": "Confirm home insurance"
+   },
+   {
+    "stage": "Closing prep",
+    "title": "Signing meeting with client"
+   },
+   {
+    "stage": "Closing prep",
+    "title": "Collect closing funds"
+   },
+   {
+    "stage": "Closing",
+    "title": "Register transfer and mortgage"
+   },
+   {
+    "stage": "Closing",
+    "title": "Release funds and exchange keys"
+   },
+   {
+    "stage": "Post-closing",
+    "title": "Confirm vendor mortgage discharge"
+   },
+   {
+    "stage": "Post-closing",
+    "title": "Final report to lender"
+   },
+   {
+    "stage": "Post-closing",
+    "title": "Reporting letter and close file"
+   }
+  ]
+ },
+ {
+  "key": "litigation",
+  "name": "Litigation",
+  "description": "Ontario civil claim from intake to resolution.",
+  "version": 1,
+  "reviewed": false,
+  "practice_areas": [
+   "20"
+  ],
+  "stages": [
+   "Intake",
+   "Pleadings",
+   "Discovery",
+   "Mediation",
+   "Pre-trial",
+   "Resolution"
+  ],
+  "tasks": [
+   {
+    "stage": "Intake",
+    "title": "Conflict check"
+   },
+   {
+    "stage": "Intake",
+    "title": "Engagement letter"
+   },
+   {
+    "stage": "Intake",
+    "title": "Calculate limitation date"
+   },
+   {
+    "stage": "Intake",
+    "title": "Litigation hold letter to client"
+   },
+   {
+    "stage": "Pleadings",
+    "title": "Draft and issue statement of claim or defence"
+   },
+   {
+    "stage": "Pleadings",
+    "title": "Serve claim within six months of issuing"
+   },
+   {
+    "stage": "Pleadings",
+    "title": "Calendar defence and reply deadlines"
+   },
+   {
+    "stage": "Discovery",
+    "title": "Agree discovery plan"
+   },
+   {
+    "stage": "Discovery",
+    "title": "Serve affidavit of documents"
+   },
+   {
+    "stage": "Discovery",
+    "title": "Examinations for discovery"
+   },
+   {
+    "stage": "Discovery",
+    "title": "Answer undertakings"
+   },
+   {
+    "stage": "Mediation",
+    "title": "Schedule mediation"
+   },
+   {
+    "stage": "Mediation",
+    "title": "Mediation brief"
+   },
+   {
+    "stage": "Pre-trial",
+    "title": "Set action down for trial"
+   },
+   {
+    "stage": "Pre-trial",
+    "title": "Serve expert reports"
+   },
+   {
+    "stage": "Pre-trial",
+    "title": "Pre-trial conference brief"
+   },
+   {
+    "stage": "Pre-trial",
+    "title": "Diarize five-year dismissal date"
+   },
+   {
+    "stage": "Resolution",
+    "title": "Settlement minutes or trial"
+   },
+   {
+    "stage": "Resolution",
+    "title": "Release and dismissal order"
+   },
+   {
+    "stage": "Resolution",
+    "title": "Reporting letter and close file"
+   }
+  ]
+ },
+ {
+  "key": "wills",
+  "name": "Wills",
+  "description": "Wills and powers of attorney.",
+  "version": 1,
+  "reviewed": false,
+  "practice_areas": [
+   "50"
+  ],
+  "stages": [
+   "Intake",
+   "Strategy session",
+   "Draft",
+   "Review with client",
+   "Complete"
+  ],
+  "tasks": [
+   {
+    "stage": "Intake",
+    "title": "Conflict check"
+   },
+   {
+    "stage": "Intake",
+    "title": "Estate questionnaire"
+   },
+   {
+    "stage": "Strategy session",
+    "title": "Plan executors and beneficiaries"
+   },
+   {
+    "stage": "Draft",
+    "title": "Will"
+   },
+   {
+    "stage": "Draft",
+    "title": "Powers of attorney for property and personal care"
+   },
+   {
+    "stage": "Review with client",
+    "title": "Signing meeting with witnesses"
+   },
+   {
+    "stage": "Complete",
+    "title": "Store originals"
+   }
+  ]
+ },
+ {
+  "key": "family",
+  "name": "Family",
+  "description": "Ontario separation, support and parenting.",
+  "version": 1,
+  "reviewed": false,
+  "practice_areas": [
+   "40"
+  ],
+  "stages": [
+   "Intake",
+   "Financial disclosure",
+   "Case conference",
+   "Negotiation",
+   "Order / agreement",
+   "Closed"
+  ],
+  "tasks": [
+   {
+    "stage": "Intake",
+    "title": "Conflict check"
+   },
+   {
+    "stage": "Intake",
+    "title": "Engagement letter"
+   },
+   {
+    "stage": "Intake",
+    "title": "Confirm separation date"
+   },
+   {
+    "stage": "Intake",
+    "title": "Family violence screening"
+   },
+   {
+    "stage": "Intake",
+    "title": "Collect existing orders and agreements"
+   },
+   {
+    "stage": "Financial disclosure",
+    "title": "Financial statement (Form 13.1)"
+   },
+   {
+    "stage": "Financial disclosure",
+    "title": "Collect three years of tax returns and notices"
+   },
+   {
+    "stage": "Financial disclosure",
+    "title": "Net family property statement"
+   },
+   {
+    "stage": "Financial disclosure",
+    "title": "Child and spousal support calculations"
+   },
+   {
+    "stage": "Case conference",
+    "title": "Application or answer"
+   },
+   {
+    "stage": "Case conference",
+    "title": "Mandatory Information Program"
+   },
+   {
+    "stage": "Case conference",
+    "title": "Case conference brief"
+   },
+   {
+    "stage": "Negotiation",
+    "title": "Offer to settle"
+   },
+   {
+    "stage": "Negotiation",
+    "title": "Draft separation agreement"
+   },
+   {
+    "stage": "Negotiation",
+    "title": "Independent legal advice for other party"
+   },
+   {
+    "stage": "Order / agreement",
+    "title": "Sign agreement or take out order"
+   },
+   {
+    "stage": "Order / agreement",
+    "title": "Support deduction order to FRO"
+   },
+   {
+    "stage": "Closed",
+    "title": "Reporting letter and close file"
+   }
+  ]
+ },
+ {
+  "key": "blank",
+  "name": "Five-stage board",
+  "description": "Start blank with the default stages.",
+  "version": 1,
+  "reviewed": false,
+  "practice_areas": [],
+  "stages": [
+   "Intake",
+   "Strategy session",
+   "Draft",
+   "Review with client",
+   "Complete"
+  ],
+  "tasks": [
+   {
+    "stage": "Intake",
+    "title": "Conflict check"
+   },
+   {
+    "stage": "Intake",
+    "title": "Engagement letter"
+   },
+   {
+    "stage": "Strategy session",
+    "title": "Plan the work"
+   },
+   {
+    "stage": "Draft",
+    "title": "Prepare deliverable"
+   },
+   {
+    "stage": "Review with client",
+    "title": "Client review"
+   },
+   {
+    "stage": "Complete",
+    "title": "Close file"
+   }
+  ]
+ }
+]

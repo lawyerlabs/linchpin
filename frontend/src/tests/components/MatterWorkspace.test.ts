@@ -1,0 +1,121 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { invalidate } from '$app/navigation';
+import { HttpError } from '#lib/errors.ts';
+import { api, type MatterWorkspaceRow } from '#lib/api.ts';
+import MatterWorkspace from '../../routes/matters/+page.svelte';
+
+vi.mock('$app/state', async () => ({
+	page: { url: new URL('https://example.com/matters?tenant=firm') },
+}));
+vi.mock('$app/navigation', () => ({ invalidate: vi.fn() }));
+
+const matter: MatterWorkspaceRow = {
+	id: 'm1',
+	tenant_id: 'firm',
+	contact_id: 'c1',
+	name: 'Lease',
+	reference: 'MAT-00001',
+	stage: 'Intake',
+	next_key_date: null,
+	responsible_lawyer_id: null,
+	practice_area: null,
+	responsible_lawyer_name: null,
+	client_name: 'Example Co.',
+	outstanding_reviews: 2,
+};
+const data = {
+	tenantId: 'firm',
+	labels: { singular: 'Case', plural: 'Cases' },
+	canManage: false,
+	matters: [matter, { ...matter, id: 'm2', name: 'Closing', reference: 'MAT-00002', outstanding_reviews: 0 }],
+};
+
+afterEach(() => {
+	cleanup();
+	vi.restoreAllMocks();
+});
+
+describe('firm-wide workspace', () => {
+	it('shows each matter for the client and keeps board and review links scoped', () => {
+		render(MatterWorkspace, { data });
+		expect(screen.getByRole('heading', { name: 'Cases' })).toBeVisible();
+		expect(screen.getAllByText('Example Co.')).toHaveLength(2);
+		expect(screen.getAllByText('None')).toHaveLength(2);
+		expect(screen.getByRole('link', { name: 'Tasks for Closing' })).toHaveAttribute(
+			'href',
+			'/boards?tenant=firm&matter=m2',
+		);
+		expect(screen.getByRole('link', { name: '2 outstanding reviews for Lease' })).toHaveAttribute(
+			'href',
+			'/boards?tenant=firm&matter=m1&pending_review=true',
+		);
+		expect(screen.queryByRole('button', { name: 'Edit Lease' })).toBeNull();
+	});
+
+	it('offers eligible members and sends the edited metadata for the selected matter', async () => {
+		vi.spyOn(api, 'getMatterAccess').mockResolvedValue({ restricted: true, user_ids: ['eligible', 'agent-1'] });
+		const membership = {
+			tenant_id: 'firm',
+			role: 'accountant' as const,
+			is_active: true,
+			is_default: false,
+			created_at: '',
+		};
+		vi.spyOn(api, 'listTenantUsers').mockResolvedValue([
+			{ ...membership, user_id: 'eligible', name: 'Alex' },
+			{ ...membership, user_id: 'hidden', name: 'Other member' },
+			{ ...membership, user_id: 'agent-1', role: 'agent', name: 'Drafting agent' },
+		]);
+		const update = vi.spyOn(api, 'setMatterMetadata').mockResolvedValue(undefined);
+		render(MatterWorkspace, { data: { ...data, canManage: true } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit Lease' }));
+		await screen.findByRole('option', { name: 'Alex' });
+		expect(screen.queryByRole('option', { name: 'Other member' })).toBeNull();
+		expect(screen.queryByRole('option', { name: 'Drafting agent' })).toBeNull();
+		await fireEvent.change(screen.getByLabelText('Responsible lawyer'), { target: { value: 'eligible' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await waitFor(() =>
+			expect(update).toHaveBeenCalledWith('firm', 'm1', {
+				reference: 'MAT-00001',
+				next_key_date: null,
+				responsible_lawyer_id: 'eligible',
+				practice_area: null,
+				expected: { reference: 'MAT-00001', next_key_date: null, responsible_lawyer_id: null, practice_area: null },
+			}),
+		);
+	});
+	it('refreshes an outdated form after reviewer reassignment and requires a fresh save', async () => {
+		vi.spyOn(api, 'getMatterAccess').mockResolvedValue({ restricted: false, user_ids: [] });
+		vi.spyOn(api, 'listTenantUsers').mockResolvedValue([
+			{
+				tenant_id: 'firm',
+				user_id: 'other',
+				name: 'New reviewer',
+				role: 'accountant',
+				is_active: true,
+				is_default: false,
+				created_at: '',
+			},
+		]);
+		const update = vi
+			.spyOn(api, 'setMatterMetadata')
+			.mockRejectedValueOnce(new HttpError('Matter changed', 409));
+		const view = render(MatterWorkspace, { data: { ...data, canManage: true } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit Lease' }));
+		await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
+		vi.mocked(invalidate).mockImplementationOnce(async () => {
+			await view.rerender({
+				data: {
+					...data,
+					canManage: true,
+					matters: [{ ...matter, responsible_lawyer_id: 'other', responsible_lawyer_name: 'New reviewer' }],
+				},
+			});
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		expect(await screen.findByRole('alert')).toHaveTextContent('Matter changed');
+		expect(screen.getByLabelText('Responsible lawyer')).toHaveValue('other');
+		expect(update).toHaveBeenCalledTimes(1);
+	});
+});

@@ -1,0 +1,152 @@
+# Linchpin self-hosted stack, reachable only over the firm's Tailscale tailnet.
+# Installed to /opt/linchpin by install.sh; see docs/SELF_HOSTING.md.
+#
+#   https://${APP_HOST}       -> frontend
+#   https://${APP_HOST}:8443  -> api
+#
+# No service publishes a host port. Tailscale (userspace mode) terminates HTTPS
+# with a tailnet certificate and proxies into this network.
+name: linchpin
+
+services:
+  tailscale:
+    image: tailscale/tailscale:stable
+    hostname: ${TS_HOSTNAME:-linchpin}
+    environment:
+      - TS_AUTHKEY=${TS_AUTHKEY:-}
+      - TS_AUTH_ONCE=true
+      - TS_USERSPACE=true
+      - TS_STATE_DIR=/var/lib/tailscale
+      - TS_SERVE_CONFIG=/config/serve.json
+    volumes:
+      - tailscale_state:/var/lib/tailscale
+      - ./serve.json:/config/serve.json:ro
+    networks:
+      default:
+        ipv4_address: ${LINCHPIN_NETWORK_PREFIX:-172.30.209}.10
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      - POSTGRES_USER=linchpin
+      - POSTGRES_PASSWORD=${DB_PASSWORD:?run install.sh first}
+      - POSTGRES_DB=linchpin
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U linchpin -d linchpin"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  migrate:
+    image: ${LINCHPIN_API_IMAGE:-ghcr.io/lawyerlabs/linchpin/api:${LINCHPIN_VERSION:?Set a release version}}
+    command: ["/app/migrate", "-db", "postgres://linchpin:${DB_PASSWORD}@db:5432/linchpin?sslmode=disable", "-path", "/app/migrations", "-direction", "up"]
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    image: ${LINCHPIN_API_IMAGE:-ghcr.io/lawyerlabs/linchpin/api:${LINCHPIN_VERSION:?Set a release version}}
+    environment:
+      - DATABASE_URL=postgres://linchpin:${DB_PASSWORD}@db:5432/linchpin?sslmode=disable
+      - APP_ENV=production
+      - LINCHPIN_INSTALLATION_ID=${LINCHPIN_INSTALLATION_ID:-}
+      - LINCHPIN_INSTALLATION_TOKEN=${LINCHPIN_INSTALLATION_TOKEN:-}
+      - LINCHPIN_LICENSING_URL=${LINCHPIN_LICENSING_URL:-}
+      - LINCHPIN_LICENSING_PUBLIC_KEY=${LINCHPIN_LICENSING_PUBLIC_KEY:-}
+      - JWT_SECRET=${JWT_SECRET:?run install.sh first}
+      - ALLOWED_ORIGINS=https://${APP_HOST:-pending}
+      - SIGNUP_FIRST_USER_ONLY=true
+      # Only the Tailscale proxy may supply X-Forwarded-For, so rate limits are per staff device.
+      - TRUSTED_PROXY_CIDRS=${LINCHPIN_NETWORK_PREFIX:-172.30.209}.10/32
+      - DOCUMENTS_DIR=/app/data/documents
+      # Encrypts saved provider keys. install.sh and update.sh generate it; without it the credential store is off.
+      - CREDENTIALS_MASTER_KEY=${CREDENTIALS_MASTER_KEY:-}
+      # Passkeys belong to this address. If APP_HOST ever changes, staff must enroll their passkeys again.
+      - WEBAUTHN_RP_ID=${APP_HOST:-pending}
+      - WEBAUTHN_RP_ORIGINS=https://${APP_HOST:-pending}
+      # Backup health shown to owners and admins; written by the backup service.
+      - BACKUP_STATUS_FILE=/backup-status/status.json
+      # Outgoing email (password resets, invitations, reminders). Off until SMTP_HOST and SMTP_FROM_EMAIL are set;
+      # see "Email" in docs/SELF_HOSTING.md. Port 465 uses TLS from connect (Cloudflare), 587 uses STARTTLS.
+      - PASSWORD_RESET_SMTP_HOST=${SMTP_HOST:-}
+      - PASSWORD_RESET_SMTP_PORT=${SMTP_PORT:-465}
+      - PASSWORD_RESET_SMTP_USERNAME=${SMTP_USERNAME:-}
+      - PASSWORD_RESET_SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - PASSWORD_RESET_SMTP_FROM_EMAIL=${SMTP_FROM_EMAIL:-}
+      - PASSWORD_RESET_SMTP_FROM_NAME=${SMTP_FROM_NAME:-Linchpin}
+      - PASSWORD_RESET_SMTP_USE_TLS=true
+      - PASSWORD_RESET_BASE_URL=https://${APP_HOST:-pending}
+    # Uploaded files must outlive the container, which every update replaces.
+    volumes:
+      - documents:/app/data/documents
+      - backup_status:/backup-status:ro
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  frontend:
+    image: ${LINCHPIN_FRONTEND_IMAGE:-ghcr.io/lawyerlabs/linchpin/frontend:${LINCHPIN_VERSION:?Set a release version}}
+    environment:
+      - PUBLIC_API_URL=https://${APP_HOST:-pending}:8443
+      - ORIGIN=https://${APP_HOST:-pending}
+      # The firm's address opens Linchpin (sign-in or the owner account), not the public landing page.
+      - PUBLIC_LANDING_PAGE=false
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # Nightly backup at BACKUP_TIME (default 03:00, Toronto time): a database copy into ./backups (kept 30 days),
+  # then the copies, the uploaded files and .env go into the encrypted restic repository ./backups/restic, and into
+  # RESTIC_S3_REPOSITORY when it is set. Layout and snapshot paths: backup/README.md in the source repository.
+  backup:
+    image: ${LINCHPIN_BACKUP_IMAGE:-ghcr.io/lawyerlabs/linchpin/backup:${LINCHPIN_VERSION:?Set a release version}}
+    hostname: linchpin-backup
+    environment:
+      - PGHOST=db
+      - PGUSER=linchpin
+      - PGDATABASE=linchpin
+      - PGPASSWORD=${DB_PASSWORD}
+      - RESTIC_PASSWORD=${RESTIC_PASSWORD:-}
+      - RESTIC_S3_REPOSITORY=${RESTIC_S3_REPOSITORY:-}
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-}
+      - AWS_DEFAULT_REGION=${AWS_DEFAULT_REGION:-}
+      - BACKUP_TIME=${BACKUP_TIME:-03:00}
+      - TZ=${BACKUP_TZ:-America/Toronto}
+    volumes:
+      - ./backups:/backups
+      - documents:/documents:ro
+      # Only /settings/.env is backed up; it holds CREDENTIALS_MASTER_KEY, which a restore needs.
+      - .:/settings:ro
+      - backup_status:/status
+      - backup_cache:/cache
+    depends_on:
+      db: { condition: service_healthy }
+    restart: unless-stopped
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${LINCHPIN_NETWORK_PREFIX:-172.30.209}.0/24
+
+volumes:
+  postgres_data:
+  tailscale_state:
+  documents:
+  backup_status:
+  backup_cache:

@@ -1,0 +1,343 @@
+name: E2E
+
+# The Playwright end-to-end suites, run by hand (Actions > E2E > Run workflow).
+#
+# The suites use seeded demo data. Canadian smoke coverage includes tax-code settings.
+# These manual jobs are separate from the blocking checks in ci.yml.
+
+on:
+  workflow_dispatch:
+
+env:
+  GO_VERSION: "1.26.x"
+  BUN_VERSION: "1.3.5"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    # Container jobs otherwise run steps with sh, which has no {1..30} brace expansion.
+    shell: bash
+
+jobs:
+  # E2E tests run against local database with seeded demo data
+  e2e-smoke:
+    runs-on: [self-hosted, linux, local-ci]
+    # The shared local-ci VM has no sudo, browser libraries or fonts. Playwright's image has all
+    # three, and its own network keeps parallel shards off each other's ports. Run as the runner's
+    # uid so files in the workspace stay removable by the next job. Keep the tag on the lockfile's
+    # Playwright version.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --user 1000:1001
+    timeout-minutes: 12
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: linchpin_demo
+        options: >-
+          --tmpfs /var/lib/postgresql/data
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+
+      - name: Install Bun
+        run: bash scripts/install-bun.sh "${{ env.BUN_VERSION }}"
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: bun install --frozen-lockfile
+
+      - name: Build backend
+        run: |
+          CGO_ENABLED=0 go build -o api ./cmd/api
+          CGO_ENABLED=0 go build -o migrate ./cmd/migrate
+
+      - name: Run migrations
+        run: ./migrate -db "postgres://test:test@postgres:5432/linchpin_demo?sslmode=disable"
+
+      - name: Start backend in demo mode
+        run: |
+          # Log to a file: in a container job, stdout is this step's exec pipe, which closes when
+          # the step ends, and the API's next log line would kill it with SIGPIPE.
+          ./api > api.log 2>&1 &
+          API_PID=$!
+          echo "Started API server with PID $API_PID"
+
+          echo "Waiting for API to be ready..."
+          for i in {1..30}; do
+            if bun -e 'process.exit((await fetch("http://localhost:8080/health")).ok ? 0 : 1)' 2>/dev/null; then
+              echo "API is ready after $i seconds"
+              break
+            fi
+            if [ $i -eq 30 ]; then
+              echo "API failed to start after 30 seconds"
+              exit 1
+            fi
+            sleep 1
+          done
+        env:
+          DATABASE_URL: postgres://test:test@postgres:5432/linchpin_demo?sslmode=disable
+          JWT_SECRET: test-secret-key-for-ci
+          PORT: 8080
+          DEMO_MODE: "true"
+          DEMO_RESET_SECRET: test-demo-secret
+          # Test-only key so SMTP passwords can be sealed; never used outside CI.
+          CREDENTIALS_MASTER_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+
+      - name: Seed demo data via API
+        run: |
+          echo "Calling demo reset endpoint to seed all 4 demo users..."
+          http_code=$(bun -e 'const r = await fetch(`http://localhost:8080/api/demo/reset`, { method: "POST", headers: { "Content-Type": "application/json", "X-Demo-Secret": "test-demo-secret" } }); console.error("Response: " + (await r.text())); console.log(r.status)')
+          if [ "$http_code" != "200" ]; then
+            echo "Error: Demo reset failed with status $http_code"
+            exit 1
+          fi
+          echo "Demo data seeded successfully"
+
+      - name: Run smoke E2E tests
+        working-directory: frontend
+        run: bun run test:e2e:smoke
+        env:
+          CI: true
+          BASE_URL: http://localhost:5173
+          PUBLIC_API_URL: http://localhost:8080
+          DEMO_RESET_SECRET: test-demo-secret
+          PLAYWRIGHT_GLOBAL_TIMEOUT_MS: 360000
+
+      - name: Show API log
+        if: failure()
+        run: tail -n 200 api.log || true
+
+      - name: Upload Playwright smoke report
+        uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: playwright-smoke-report
+          path: frontend/playwright-report-demo/
+          retention-days: 7
+
+      - name: Upload Playwright smoke timing data
+        uses: actions/upload-artifact@v6
+        if: always()
+        continue-on-error: true
+        with:
+          name: playwright-smoke-results-${{ github.run_attempt }}
+          path: frontend/demo-test-results.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  # E2E tests run against local database with seeded demo data
+  # Sharded across 4 runners for parallel execution.
+  # This local seeded suite is a required PR gate; only the remote hosted-demo
+  # suite below remains optional.
+  e2e:
+    runs-on: [self-hosted, linux, local-ci]
+    # Container: see e2e-smoke.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --user 1000:1001
+    timeout-minutes: 20
+
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+        total-shards: [4]
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: linchpin_demo
+        options: >-
+          --tmpfs /var/lib/postgresql/data
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+
+      - name: Install Bun
+        run: bash scripts/install-bun.sh "${{ env.BUN_VERSION }}"
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: bun install --frozen-lockfile
+
+      - name: Build backend
+        run: |
+          CGO_ENABLED=0 go build -o api ./cmd/api
+          CGO_ENABLED=0 go build -o migrate ./cmd/migrate
+
+      - name: Run migrations
+        run: ./migrate -db "postgres://test:test@postgres:5432/linchpin_demo?sslmode=disable"
+
+      - name: Start backend in demo mode
+        run: |
+          # Log to a file: in a container job, stdout is this step's exec pipe, which closes when
+          # the step ends, and the API's next log line would kill it with SIGPIPE.
+          ./api > api.log 2>&1 &
+          API_PID=$!
+          echo "Started API server with PID $API_PID"
+
+          # Wait for API to be ready with health check
+          echo "Waiting for API to be ready..."
+          for i in {1..30}; do
+            if bun -e 'process.exit((await fetch("http://localhost:8080/health")).ok ? 0 : 1)' 2>/dev/null; then
+              echo "API is ready after $i seconds"
+              break
+            fi
+            if [ $i -eq 30 ]; then
+              echo "API failed to start after 30 seconds"
+              exit 1
+            fi
+            sleep 1
+          done
+        env:
+          DATABASE_URL: postgres://test:test@postgres:5432/linchpin_demo?sslmode=disable
+          JWT_SECRET: test-secret-key-for-ci
+          PORT: 8080
+          DEMO_MODE: "true"
+          DEMO_RESET_SECRET: test-demo-secret
+          # Test-only key so SMTP passwords can be sealed; never used outside CI.
+          CREDENTIALS_MASTER_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+
+      - name: Seed demo data via API
+        run: |
+          echo "Calling demo reset endpoint to seed all 4 demo users..."
+          http_code=$(bun -e 'const r = await fetch(`http://localhost:8080/api/demo/reset`, { method: "POST", headers: { "Content-Type": "application/json", "X-Demo-Secret": "test-demo-secret" } }); console.error("Response: " + (await r.text())); console.log(r.status)')
+          if [ "$http_code" != "200" ]; then
+            echo "Error: Demo reset failed with status $http_code"
+            exit 1
+          fi
+          echo "Demo data seeded successfully"
+
+      - name: Run Demo E2E tests (Shard ${{ matrix.shard }}/${{ matrix.total-shards }})
+        working-directory: frontend
+        run: bunx playwright test --config=playwright.demo.config.ts --project=demo-chromium --shard=${{ matrix.shard }}/${{ matrix.total-shards }}
+        env:
+          CI: true
+          BASE_URL: http://localhost:5173
+          PUBLIC_API_URL: http://localhost:8080
+          DEMO_RESET_SECRET: test-demo-secret
+          PLAYWRIGHT_GLOBAL_TIMEOUT_MS: 720000
+
+      - name: Show API log
+        if: failure()
+        run: tail -n 200 api.log || true
+
+      - name: Upload Playwright report
+        uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: playwright-report-shard-${{ matrix.shard }}
+          path: frontend/playwright-report-demo/
+          retention-days: 7
+
+      - name: Upload Playwright timing data
+        uses: actions/upload-artifact@v6
+        if: always()
+        continue-on-error: true
+        with:
+          name: playwright-results-shard-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: frontend/demo-test-results.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  # Remote demo E2E tests are optional and only run when explicitly configured.
+  # This keeps main green when no hosted demo environment exists.
+  e2e-demo:
+    runs-on: [self-hosted, linux, local-ci]
+    # Container: see e2e-smoke.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --user 1000:1001
+    timeout-minutes: 35
+    needs: [e2e-smoke]
+    continue-on-error: true # Demo tests are informational - don't block deployment
+    if: |
+      vars.ENABLE_REMOTE_DEMO_E2E == 'true' &&
+      vars.DEMO_E2E_BASE_URL != '' &&
+      vars.DEMO_E2E_API_URL != ''
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install Bun
+        run: bash scripts/install-bun.sh "${{ env.BUN_VERSION }}"
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: bun install --frozen-lockfile
+
+      - name: Reset demo database
+        run: |
+          if [ -n "$DEMO_RESET_SECRET" ]; then
+            echo "Triggering demo database reset..."
+            http_code=$(bun -e 'const r = await fetch(`${process.env.DEMO_E2E_API_URL}/api/demo/reset`, { method: "POST", headers: { "Content-Type": "application/json", "X-Demo-Secret": process.env.DEMO_RESET_SECRET } }); console.error("Response: " + (await r.text())); console.log(r.status)')
+            if [ "$http_code" != "200" ]; then
+              echo "Warning: Demo reset failed with status $http_code"
+            else
+              echo "Demo database reset successfully"
+            fi
+          else
+            echo "DEMO_RESET_SECRET not set, skipping demo reset"
+          fi
+        env:
+          DEMO_E2E_API_URL: ${{ vars.DEMO_E2E_API_URL }}
+          DEMO_RESET_SECRET: ${{ secrets.DEMO_RESET_SECRET }}
+
+      - name: Run Demo E2E tests
+        working-directory: frontend
+        run: bunx playwright test --config=playwright.demo.config.ts --project=demo-chromium
+        env:
+          CI: true
+          TEST_DEMO: "true"
+          BASE_URL: ${{ vars.DEMO_E2E_BASE_URL }}
+          PUBLIC_API_URL: ${{ vars.DEMO_E2E_API_URL }}
+          DEMO_RESET_SECRET: ${{ secrets.DEMO_RESET_SECRET }}
+          PLAYWRIGHT_GLOBAL_TIMEOUT_MS: 1800000
+
+      - name: Upload Playwright report
+        uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: playwright-demo-report
+          path: frontend/playwright-report-demo/
+          retention-days: 7
+
+      - name: Upload Playwright timing data
+        uses: actions/upload-artifact@v6
+        if: always()
+        continue-on-error: true
+        with:
+          name: playwright-demo-results-${{ github.run_attempt }}
+          path: frontend/demo-test-results.json
+          if-no-files-found: warn
+          retention-days: 14

@@ -1,0 +1,202 @@
+package contacts
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/lawyerlabs/linchpin/internal/database"
+)
+
+// Service provides contact management operations
+type Service struct {
+	repo Repository
+}
+
+var newGormDBFromPool = database.NewGormDBFromPool
+
+// NewService creates a new contacts service with an ORM-backed repository.
+func NewService(db *pgxpool.Pool) *Service {
+	if db == nil {
+		return &Service{}
+	}
+	gormDB, err := newGormDBFromPool(context.Background(), db)
+	if err != nil {
+		panic(fmt.Errorf("create contacts GORM repository: %w", err))
+	}
+	return &Service{repo: NewGORMRepository(gormDB)}
+}
+
+// NewServiceWithRepository creates a new contacts service with a custom repository
+func NewServiceWithRepository(repo Repository) *Service {
+	return &Service{repo: repo}
+}
+
+// Create creates a new contact
+func (s *Service) Create(ctx context.Context, tenantID string, schemaName string, req *CreateContactRequest) (*Contact, error) {
+	if err := validateCreateRequest(req); err != nil {
+		return nil, err
+	}
+	tags, err := NormalizeTags(req.Tags)
+	if err != nil {
+		return nil, err
+	}
+
+	contactID := req.ID
+	if contactID == "" {
+		contactID = uuid.New().String()
+	}
+
+	contact := &Contact{
+		ID:           contactID,
+		TenantID:     tenantID,
+		Code:         req.Code,
+		Name:         req.Name,
+		ContactType:  req.ContactType,
+		RegCode:      req.RegCode,
+		Email:        req.Email,
+		Phone:        req.Phone,
+		AddressLine1: req.AddressLine1,
+		AddressLine2: req.AddressLine2,
+		City:         req.City,
+		PostalCode:   req.PostalCode,
+		CountryCode:  req.CountryCode,
+		IsActive:     true,
+		Notes:        req.Notes,
+		Tags:         tags,
+		CreatedAt:    time.Now(),
+		UpdatedAt:    time.Now(),
+	}
+
+	// Apply defaults
+	if contact.CountryCode == "" {
+		contact.CountryCode = "CA"
+	}
+
+	if err := s.repo.Create(ctx, schemaName, contact); err != nil {
+		return nil, fmt.Errorf("create contact: %w", err)
+	}
+
+	return contact, nil
+}
+
+// validateCreateRequest validates the create contact request
+func validateCreateRequest(req *CreateContactRequest) error {
+	if req.ID != "" {
+		if _, err := uuid.Parse(req.ID); err != nil {
+			return fmt.Errorf("id must be a valid UUID")
+		}
+	}
+	if req.Name == "" {
+		return fmt.Errorf("name is required")
+	}
+	if req.ContactType == "" {
+		return fmt.Errorf("contact type is required")
+	}
+	if !isValidContactType(req.ContactType) {
+		return fmt.Errorf("invalid contact type: %s", req.ContactType)
+	}
+	return nil
+}
+
+// isValidContactType checks if the contact type is valid
+func isValidContactType(ct ContactType) bool {
+	switch ct {
+	case ContactTypeCustomer, ContactTypeSupplier, ContactTypeBoth:
+		return true
+	}
+	return false
+}
+
+// GetByID retrieves a contact by ID
+func (s *Service) GetByID(ctx context.Context, tenantID, schemaName, contactID string) (*Contact, error) {
+	contact, err := s.repo.GetByID(ctx, schemaName, tenantID, contactID)
+	if err != nil {
+		return nil, fmt.Errorf("get contact: %w", err)
+	}
+	return contact, nil
+}
+
+// List retrieves contacts with optional filtering
+func (s *Service) List(ctx context.Context, tenantID, schemaName string, filter *ContactFilter) ([]Contact, error) {
+	contacts, err := s.repo.List(ctx, schemaName, tenantID, filter)
+	if err != nil {
+		return nil, fmt.Errorf("list contacts: %w", err)
+	}
+	return contacts, nil
+}
+
+// Update updates a contact
+func (s *Service) Update(ctx context.Context, tenantID, schemaName, contactID string, req *UpdateContactRequest) (*Contact, error) {
+	contact, err := s.repo.GetByID(ctx, schemaName, tenantID, contactID)
+	if err != nil {
+		return nil, err
+	}
+
+	// Apply updates
+	if err := applyUpdates(contact, req); err != nil {
+		return nil, err
+	}
+	contact.UpdatedAt = time.Now()
+
+	if err := s.repo.Update(ctx, schemaName, contact, req.Tags != nil); err != nil {
+		return nil, fmt.Errorf("update contact: %w", err)
+	}
+
+	return contact, nil
+}
+
+// applyUpdates applies update request fields to a contact
+func applyUpdates(contact *Contact, req *UpdateContactRequest) error {
+	if req.Name != nil {
+		contact.Name = *req.Name
+	}
+	if req.RegCode != nil {
+		contact.RegCode = *req.RegCode
+	}
+	if req.Email != nil {
+		contact.Email = *req.Email
+	}
+	if req.Phone != nil {
+		contact.Phone = *req.Phone
+	}
+	if req.AddressLine1 != nil {
+		contact.AddressLine1 = *req.AddressLine1
+	}
+	if req.AddressLine2 != nil {
+		contact.AddressLine2 = *req.AddressLine2
+	}
+	if req.City != nil {
+		contact.City = *req.City
+	}
+	if req.PostalCode != nil {
+		contact.PostalCode = *req.PostalCode
+	}
+	if req.CountryCode != nil {
+		contact.CountryCode = *req.CountryCode
+	}
+	if req.Notes != nil {
+		contact.Notes = *req.Notes
+	}
+	if req.IsActive != nil {
+		contact.IsActive = *req.IsActive
+	}
+	if req.Tags != nil {
+		tags, err := MergeTags(contact.Tags, *req.Tags)
+		if err != nil {
+			return err
+		}
+		contact.Tags = tags
+	}
+	return nil
+}
+
+// Delete deactivates a contact (soft delete)
+func (s *Service) Delete(ctx context.Context, tenantID, schemaName, contactID string) error {
+	if err := s.repo.Delete(ctx, schemaName, tenantID, contactID); err != nil {
+		return fmt.Errorf("delete contact: %w", err)
+	}
+	return nil
+}

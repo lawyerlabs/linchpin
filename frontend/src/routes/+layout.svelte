@@ -1,0 +1,180 @@
+<script lang="ts">
+	import * as m from '#lib/paraglide/messages.js';
+	import { onMount } from 'svelte';
+	import '../tailwind.css';
+	import { page } from '$app/state';
+	import { api } from '#lib/api.ts';
+	import { aiEnabled } from '#lib/stores/ai.ts';
+	import { authStore, isAuthenticated as authState } from '#lib/stores/auth.ts';
+	import { loadTenantRole, resetTenantRole, tenantMatterLabels, tenantRole } from '#lib/stores/role.ts';
+	import BackupHealthBanner from '#lib/components/BackupHealthBanner.svelte';
+	import { pluginManager, type PluginNavigationItem } from '#lib/plugins/index.ts';
+	import ChatBubble from '#lib/components/ChatBubble.svelte';
+	import AppSidebar from '#lib/components/shell/AppSidebar.svelte';
+	import WorkspaceSearch from '#lib/components/shell/WorkspaceSearch.svelte';
+	import { buildNavigation } from '#lib/components/shell/nav.ts';
+	import MobileTopBar from '#lib/components/shell/MobileTopBar.svelte';
+	import * as Sidebar from '#lib/components/ui/sidebar/index.ts';
+	import { Toaster } from '#lib/components/ui/sonner/index.ts';
+
+	let { children } = $props();
+
+	const SIDEBAR_COLLAPSED_KEY = 'sidebar-collapsed';
+
+	let isAuthenticated = $derived($authState);
+	let pluginNavItems = $state<PluginNavigationItem[]>([]);
+	let chatOpen = $state(false);
+	const chatTenant = $derived(page.url.searchParams.get('tenant'));
+	$effect(() => { chatTenant; chatOpen = false; });
+	let search = $state<WorkspaceSearch>();
+	let addons = $state<Awaited<ReturnType<typeof api.listModules>>>([]);
+	const routeModule = $derived(/^\/modules\/([^/]+)/.exec(page.url.pathname)?.[1]);
+	let nav = $derived(buildNavigation(pluginNavItems, () => $tenantMatterLabels.plural, addons));
+	let sidebarOpen = $state(true);
+
+	const tenantParam = $derived(page.url.searchParams.get('tenant'));
+	$effect(() => {
+		const tenantId = tenantParam;
+		addons = [];
+		aiEnabled.set(false);
+		if (!tenantId || !isAuthenticated) return;
+
+		let current = true;
+		let sequence = 0;
+		async function refresh(id: string) {
+			const request = ++sequence;
+			try {
+				const [tenant, installed] = await Promise.all([
+					api.getTenant(id),
+					api.listModules(id).catch(() => [])
+				]);
+				if (current && request === sequence) {
+					addons = installed.filter(module => module.access.read);
+					aiEnabled.set(tenant.ai_enabled !== false);
+				}
+			} catch {
+				if (current && request === sequence) {
+					addons = [];
+					aiEnabled.set(false);
+				}
+			}
+		}
+		const update = () => { void refresh(tenantId); };
+		window.addEventListener('chat-agents-updated', update);
+		update();
+		const timer = window.setInterval(update, 300_000);
+		window.addEventListener('focus', update);
+		return () => {
+			current = false;
+			window.clearInterval(timer);
+			window.removeEventListener('focus', update);
+			window.removeEventListener('chat-agents-updated', update);
+		};
+	});
+
+	// Load plugins when tenant changes
+	$effect(() => {
+		const tenantId = page.url.searchParams.get('tenant');
+		if (tenantId && isAuthenticated) {
+			pluginManager.loadPlugins(tenantId);
+		} else {
+			pluginManager.clear();
+		}
+	});
+
+	// Know the person's role in this tenant so screens can hide changes they may not make
+	$effect(() => {
+		const tenantId = page.url.searchParams.get('tenant');
+		if (isAuthenticated) {
+			loadTenantRole(tenantId);
+		} else {
+			resetTenantRole();
+		}
+	});
+
+	// Subscribe to plugin navigation changes
+	$effect(() => {
+		const unsubscribe = pluginManager.subscribe(() => {
+			pluginNavItems = pluginManager.getNavigation();
+		});
+		return unsubscribe;
+	});
+
+	onMount(() => {
+		try {
+			sidebarOpen = localStorage.getItem(SIDEBAR_COLLAPSED_KEY) !== 'true';
+		} catch {
+			// Storage unavailable: keep the default.
+		}
+	});
+
+	function persistSidebar(open: boolean) {
+		try {
+			localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(!open));
+		} catch {
+			// Storage unavailable: the state still applies for this page.
+		}
+	}
+
+	function handleLogout() {
+		api.logout();
+		pluginManager.clear();
+		resetTenantRole();
+		window.location.href = '/login';
+	}
+</script>
+
+{#if isAuthenticated}
+	<Sidebar.Provider bind:open={sidebarOpen} onOpenChange={persistSidebar} class="app-authenticated">
+		<WorkspaceSearch bind:this={search} {nav} />
+		<AppSidebar {nav} onSearch={() => search?.openSearch()} onLogout={handleLogout} />
+		<Sidebar.Inset class="min-w-0 pb-8 max-[1024px]:pb-[calc(9rem+env(safe-area-inset-bottom))]">
+			<MobileTopBar {nav} askOpen={chatOpen} onAsk={$aiEnabled ? () => (chatOpen = !chatOpen) : undefined} onLogout={handleLogout} onSearch={() => search?.openSearch()} />
+			<div class="pt-8 max-[1024px]:pt-4">
+				{#if chatTenant && ($tenantRole === 'owner' || $tenantRole === 'admin')}
+					{#key chatTenant}<BackupHealthBanner tenantId={chatTenant} />{/key}
+				{/if}
+				{#if routeModule && !addons.some(module => module.id === routeModule)}
+					<p role="status">{m.module_routesUnavailable()}</p>
+				{:else}
+					{@render children()}
+				{/if}
+			</div>
+		</Sidebar.Inset>
+		{#if $aiEnabled}
+			{#key chatTenant}
+				{#key $authStore.refreshToken}
+					<ChatBubble bind:open={chatOpen} />
+				{/key}
+			{/key}
+		{/if}
+	</Sidebar.Provider>
+{:else}
+	<div class="app">
+		<main class="main-content">
+			{@render children()}
+		</main>
+	</div>
+{/if}
+
+<Toaster />
+
+<style>
+	.app {
+		min-height: 100vh;
+		display: flex;
+		flex-direction: column;
+	}
+
+	.main-content {
+		flex: 1;
+		min-width: 0;
+		padding: 2rem 0;
+	}
+
+	@media (max-width: 1024px) {
+		.main-content {
+			padding: 1rem 0;
+		}
+	}
+</style>

@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Exercise promotion with local Git history and recorded API response shapes.
+set -euo pipefail
+scripts=$(cd "$(dirname "$0")" && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cd "$tmp"
+git init -q -b main
+git config user.name test
+git config user.email test@example.invalid
+git commit -qm initial --allow-empty
+git switch -qc dev
+echo candidate > app
+git add app
+git commit -qm candidate
+export RC=v1.2.3-rc.1 HEAD_SHA
+HEAD_SHA=$(git rev-parse HEAD)
+git tag "$RC"
+git switch -q main
+git merge -q --no-ff dev -m release
+export MERGED_SHA RESULT=success PROOF GH_TOKEN=test
+MERGED_SHA=$(git rev-parse HEAD)
+git update-ref refs/remotes/origin/main "$MERGED_SHA"
+
+cat >curl <<'MOCK'
+#!/usr/bin/env bash
+case "${!#}" in
+  */runs\?*) jq -n --arg c "$RESULT" '{workflow_runs:[{id:1,conclusion:$c}]}' ;;
+  */jobs\?*) jq -n --arg runner "${RUNNER_NAME:-local-ci-2}" '
+    ["contributor-attribution","backend","lint","frontend","docker",
+     "integration-test (1, 4)","integration-test (2, 4)","integration-test (3, 4)","integration-test (4, 4)"] |
+    {total_count:length, jobs:map({name:.,runner_name:$runner,steps:[{name:"Verify contributor attribution against base-sha",conclusion:"success"}],status:"completed",conclusion:"success",labels:["self-hosted","Linux","local-ci"]})}' ;;
+  */pulls) jq -n --arg sha "$MERGED_SHA" --arg head "$HEAD_SHA" --arg rc "$RC" \
+    '[{merged_at:"today",merge_commit_sha:$sha,base:{ref:"main"},head:{repo:{full_name:"lawyerlabs/linchpin"},ref:("release/"+$rc),sha:$head}}]' ;;
+  */status\?*) jq -n --arg ctx "linchpin/demo/$RC" --arg proof "$PROOF" '{statuses:[{context:$ctx,state:"success",description:$proof}]}' ;;
+  *) exit 2 ;;
+esac
+MOCK
+chmod +x curl
+export PATH="$tmp:$PATH"
+source "$scripts/release-policy"
+[[ $("$scripts/promotion-source" v1.2.3 "$MERGED_SHA") == "$RC" ]]
+if RUNNER_NAME=other "$scripts/promotion-source" v1.2.3 "$MERGED_SHA"; then exit 1; fi
+shared_ci_jobs 1 false base-sha
+if shared_ci_jobs 1 false stale-base; then exit 1; fi
+if shared_ci_jobs 1 true; then exit 1; fi
+if RESULT=failure "$scripts/promotion-source" v1.2.3 "$MERGED_SHA"; then exit 1; fi
+if "$scripts/promotion-source" v1.2.4 "$MERGED_SHA"; then exit 1; fi
+git switch -q dev
+echo next >> app
+git commit -qam next
+if HEAD_SHA=$(git rev-parse HEAD) "$scripts/promotion-source" v1.2.3 "$MERGED_SHA"; then exit 1; fi
+echo image-pair > pins
+PROOF=$(sha256sum pins | cut -d' ' -f1)
+tested_pair "$RC" "$HEAD_SHA" pins
+echo changed-digest >> pins
+if tested_pair "$RC" "$HEAD_SHA" pins; then exit 1; fi

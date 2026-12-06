@@ -1,0 +1,313 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+env:
+  GO_VERSION: '1.26.x'
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  release:
+    runs-on: [self-hosted, linux, local-ci]
+    timeout-minutes: 90
+    permissions:
+      pull-requests: read
+      actions: read
+      statuses: read
+      contents: write
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Verify the selected release source
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source scripts/release-policy
+          sha=$(git rev-parse HEAD)
+          if [[ $GITHUB_REF_NAME == *-rc.* ]]; then
+            [[ $(candidate_commit "$GITHUB_REF_NAME") == "$sha" ]]
+            git merge-base --is-ancestor "$sha" origin/dev
+            green_push dev "$sha"
+          else
+            rc=$(scripts/promotion-source "$GITHUB_REF_NAME" "$sha")
+            echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+
+      - name: Get version
+        id: version
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Expected a version tag such as v0.1.0 or v0.1.0-rc.1"
+            exit 1
+          fi
+          printf 'VERSION=%s\n' "$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build binaries for multiple platforms
+        run: |
+          mkdir -p dist
+
+          # Linux AMD64
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-linux-amd64 ./cmd/api
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-w -s" -o dist/migrate-linux-amd64 ./cmd/migrate
+
+          # Linux ARM64
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-linux-arm64 ./cmd/api
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-w -s" -o dist/migrate-linux-arm64 ./cmd/migrate
+
+          # macOS AMD64
+          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-darwin-amd64 ./cmd/api
+          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -ldflags="-w -s" -o dist/migrate-darwin-amd64 ./cmd/migrate
+
+          # macOS ARM64
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-darwin-arm64 ./cmd/api
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -ldflags="-w -s" -o dist/migrate-darwin-arm64 ./cmd/migrate
+
+      - name: Create release archives
+        run: |
+          for file in dist/linchpin-*; do
+            platform="${file#dist/linchpin-}"
+            tar -czf "dist/linchpin-$platform.tar.gz" \
+              -C "$PWD/dist" "linchpin-$platform" "migrate-$platform" \
+              -C "$PWD" migrations
+          done
+
+      - name: Log in to Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata for API image
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/api
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+
+      - name: Enable ARM64 builds
+        if: contains(github.ref_name, '-rc.')
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+          cache-image: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push API image
+        if: contains(github.ref_name, '-rc.')
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ steps.version.outputs.VERSION }}
+          platforms: linux/amd64,linux/arm64
+
+      - name: Extract metadata for frontend image
+        id: meta-frontend
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/frontend
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+
+      - name: Build and push frontend image
+        if: contains(github.ref_name, '-rc.')
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          push: true
+          tags: ${{ steps.meta-frontend.outputs.tags }}
+          labels: ${{ steps.meta-frontend.outputs.labels }}
+          build-args: |
+          platforms: linux/amd64,linux/arm64
+
+      # The self-host backup service (deploy/selfhost/backup). It is not part of images.env or the demo proof: release
+      # candidates build it, and a stable release copies the candidate's manifest to the stable tags.
+      - name: Extract metadata for backup image
+        id: meta-backup
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/backup
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+
+      - name: Build and push backup image
+        if: contains(github.ref_name, '-rc.')
+        uses: docker/build-push-action@v6
+        with:
+          context: deploy/selfhost/backup
+          push: true
+          tags: ${{ steps.meta-backup.outputs.tags }}
+          labels: ${{ steps.meta-backup.outputs.labels }}
+          platforms: linux/amd64,linux/arm64
+
+      - name: Promote the tested backup image
+        if: steps.source.outputs.rc != ''
+        env:
+          RC: ${{ steps.source.outputs.rc }}
+          BACKUP_TAGS: ${{ steps.meta-backup.outputs.tags }}
+        run: |
+          source="${REGISTRY}/${IMAGE_NAME}/backup:${RC#v}"
+          while IFS= read -r tag; do
+            docker buildx imagetools create --tag "$tag" "$source"
+          done <<< "$BACKUP_TAGS"
+
+      - name: Promote the tested image manifests
+        if: steps.source.outputs.rc != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RC: ${{ steps.source.outputs.rc }}
+          API_TAGS: ${{ steps.meta.outputs.tags }}
+          FRONTEND_TAGS: ${{ steps.meta-frontend.outputs.tags }}
+        run: |
+          source scripts/release-policy
+          candidate_images "$RC" > dist/images.env
+          tested_pair "$RC" "$(candidate_commit "$RC")" dist/images.env
+          source dist/images.env
+          for service in API FRONTEND; do
+            image_var=LINCHPIN_${service}_IMAGE
+            tags_var=${service}_TAGS
+            while IFS= read -r tag; do
+              docker buildx imagetools create --tag "$tag" "${!image_var}"
+              digest=$(docker buildx imagetools inspect "$tag" | awk '/^Digest:/ {print $2}')
+              [[ $digest == "${!image_var#*@}" ]]
+            done <<< "${!tags_var}"
+          done
+
+      - name: Record candidate image pins
+        if: contains(github.ref_name, '-rc.')
+        run: |
+          source scripts/release-policy
+          candidate_images "$GITHUB_REF_NAME" > dist/images.env
+
+      - name: Verify published architectures
+        shell: bash
+        env:
+          API_TAGS: ${{ steps.meta.outputs.tags }}
+          FRONTEND_TAGS: ${{ steps.meta-frontend.outputs.tags }}
+          BACKUP_TAGS: ${{ steps.meta-backup.outputs.tags }}
+        run: |
+          for image in "${API_TAGS%%$'\n'*}" "${FRONTEND_TAGS%%$'\n'*}" "${BACKUP_TAGS%%$'\n'*}"; do
+            docker buildx imagetools inspect --raw "$image" | jq -e '
+              [.manifests[].platform | select(.os == "linux") | .architecture]
+              | (index("amd64") != null and index("arm64") != null)
+            '
+          done
+
+      # Self-hosted installs fetch these from the release (not from main) and check them against SHA256SUMS.
+      - name: Prepare self-host files
+        shell: bash
+        run: |
+          mkdir -p dist/selfhost
+          cp deploy/selfhost/docker-compose.yml deploy/selfhost/serve.json deploy/selfhost/install.sh deploy/selfhost/update.sh dist/selfhost/
+          sed -i "s/__LINCHPIN_RELEASE__/${GITHUB_REF_NAME}/" dist/selfhost/install.sh
+          grep -q "STAMPED_RELEASE=\"${GITHUB_REF_NAME}\"" dist/selfhost/install.sh
+          (cd dist/selfhost && sha256sum docker-compose.yml serve.json install.sh update.sh > SHA256SUMS)
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.tar.gz
+            dist/images.env
+            dist/selfhost/*
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Updates the owner's own servers to a stable release, one at a time in LINCHPIN_FLEET order, and stops at the first
+  # failure. Candidates are proven on the demo before a stable tag can exist, so they never reach this job.
+  # Setup and the server side: deploy/fleet/README.md.
+  fleet:
+    needs: release
+    if: ${{ !contains(github.ref_name, '-') && vars.LINCHPIN_FLEET != '' }}
+    runs-on: [self-hosted, linux, local-ci]
+    environment: fleet
+    concurrency:
+      group: linchpin-fleet
+      cancel-in-progress: false
+    timeout-minutes: 60
+    permissions:
+      contents: read
+
+    steps:
+      - name: Get the release's image pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern images.env --dir "$RUNNER_TEMP"
+
+      - name: Join the tailnet
+        # Pinned to a commit: this action receives the Tailscale OAuth secret.
+        uses: tailscale/github-action@6cae46e2d796f265265cfcf628b72a32b4d7cade # v3.3.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:linchpin-ci
+
+      - name: Update each server in order
+        env:
+          FLEET: ${{ vars.LINCHPIN_FLEET }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          echo "## Linchpin $version" >> "$GITHUB_STEP_SUMMARY"
+          while read -r host _; do
+            [[ -z $host || $host == \#* ]] && continue
+            echo "::group::$host"
+            # Tailscale SSH authenticates the tailnet identity, so there is no key. WireGuard already proves which node
+            # this is, which makes trusting its SSH host key on first use safe. A hung server times out on its own
+            # instead of using up the whole job.
+            status=0
+            timeout 30m ssh -o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=30 -o ServerAliveCountMax=4 \
+              -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
+              "linchpin-deploy@$host" sudo -n /usr/local/sbin/linchpin-fleet-update "$version" \
+              < "$RUNNER_TEMP/images.env" || status=$?
+            echo "::endgroup::"
+            case $status in
+              0) echo "- $host: updated" >> "$GITHUB_STEP_SUMMARY" ;;
+              10) echo "- $host: already on $version" >> "$GITHUB_STEP_SUMMARY" ;;
+              *)
+                [ "$status" = 124 ] && reason="timed out after 30 minutes" || reason="failed (exit $status)"
+                echo "- $host: **$reason**; servers after it were not touched" >> "$GITHUB_STEP_SUMMARY"
+                echo "::error::$host $reason updating to $version; stopping"
+                exit 1
+                ;;
+            esac
+          done <<< "$FLEET"
+
+      # The runners are shared by every repository in the organization: never leave one on the tailnet.
+      - name: Leave the tailnet
+        if: always()
+        run: sudo tailscale logout || true

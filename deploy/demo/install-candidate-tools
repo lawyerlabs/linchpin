@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Install under the SSH/GitHub-authenticated user that owns the demo Docker stack.
+set -euo pipefail
+checkout=$(realpath "${1:?Usage: install-candidate-tools /path/to/host/checkout}")
+[[ -f "$checkout/deploy/demo/.env" ]]
+dir="$HOME/.local/share/linchpin-promotion"
+src=$(cd "$(dirname "$0")" && pwd)
+install -d -m 700 "$dir"
+install -m 755 "$src/deploy-candidate" "$src/../../scripts/release-policy" "$dir"
+install -m 644 "$src/smoke.cjs" "$dir"
+version=$(jq -r '.devDependencies["@playwright/test"] | ltrimstr("^")' "$src/../../frontend/package.json")
+npm install --prefix "$dir" --no-save --no-package-lock "playwright@$version"
+"$dir/node_modules/.bin/playwright" install chromium
+if systemctl --user is-enabled --quiet linchpin-demo-promotion.timer; then
+  systemctl --user disable --now linchpin-demo-promotion.timer
+fi
+printf 'Select a candidate with LINCHPIN_CHECKOUT=%q %q vX.Y.Z-rc.N\n' "$checkout" "$dir/deploy-candidate"

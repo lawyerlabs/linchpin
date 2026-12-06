@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Tag an explicitly selected green dev commit or a tested promotion merged to main.
+set -euo pipefail
+source "$(dirname "$0")/release-policy"
+tag=${1:?Expected vX.Y.Z-rc.N or vX.Y.Z}
+sha=${2:?Expected full commit SHA}
+[[ $sha =~ ^[a-f0-9]{40}$ ]]
+export GH_TOKEN="${GH_TOKEN:-$(gh auth token)}"
+git fetch --tags origin +refs/heads/dev:refs/remotes/origin/dev +refs/heads/main:refs/remotes/origin/main
+if [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[1-9][0-9]*$ ]]; then
+  git merge-base --is-ancestor "$sha" origin/dev
+  green_push dev "$sha"
+else
+  rc=$("$(dirname "$0")/promotion-source" "$tag" "$sha")
+  pins=$(mktemp)
+  trap 'rm -f "$pins"' EXIT
+  candidate_images "$rc" >"$pins"
+  tested_pair "$rc" "$(candidate_commit "$rc")" "$pins"
+fi
+git push origin "$sha:refs/tags/$tag"

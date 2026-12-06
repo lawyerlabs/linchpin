@@ -1,0 +1,233 @@
+package modules
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/lawyerlabs/linchpin/internal/database"
+)
+
+type Scope struct {
+	Installation string `json:"installation"`
+	Workspace    string `json:"workspace"`
+	Module       string `json:"module"`
+}
+
+var moduleIDPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
+
+func (s Scope) Valid() bool {
+	return uuid.Validate(s.Installation) == nil && uuid.Validate(s.Workspace) == nil && moduleIDPattern.MatchString(s.Module)
+}
+
+type Grant struct {
+	Scope
+	Active   bool  `json:"active"`
+	Revision int64 `json:"revision"`
+	Issued   int64 `json:"issued"`
+	Expires  int64 `json:"expires"`
+}
+
+func Sign(key ed25519.PrivateKey, g Grant) (string, error) {
+	data, err := json.Marshal(g)
+	if err != nil {
+		return "", err
+	}
+	enc := base64.RawURLEncoding
+	return enc.EncodeToString(data) + "." + enc.EncodeToString(ed25519.Sign(key, data)), nil
+}
+
+func Verify(key ed25519.PublicKey, receipt string, scope Scope) (Grant, error) {
+	var g Grant
+	body, sig, ok := strings.Cut(receipt, ".")
+	enc := base64.RawURLEncoding
+	data, e := enc.DecodeString(body)
+	signature, se := enc.DecodeString(sig)
+	if !ok || e != nil || se != nil || len(key) != ed25519.PublicKeySize || !ed25519.Verify(key, data, signature) {
+		return g, errors.New("invalid license signature")
+	}
+	if err := json.Unmarshal(data, &g); err != nil {
+		return g, err
+	}
+	if !scope.Valid() || g.Scope != scope || g.Revision < 1 || g.Issued <= 0 || g.Expires <= g.Issued || g.Issued > time.Now().Add(time.Minute).Unix() {
+		return g, errors.New("invalid license scope or validity period")
+	}
+	return g, nil
+}
+
+var ErrModuleAdminRequired = database.ErrModuleAdminRequired
+var ErrNoEntitlement = errors.New("no current entitlement")
+var ErrUnknownModule = errors.New("module is not installed")
+
+type Access struct {
+	Enabled bool `json:"enabled"`
+	Read    bool `json:"read"`
+	Write   bool `json:"write"`
+}
+type Licensing struct {
+	pool                          *pgxpool.Pool
+	installation, endpoint, token string
+	key                           ed25519.PublicKey
+	client                        *http.Client
+}
+
+func OpenLicensing(ctx context.Context, pool *pgxpool.Pool) (*Licensing, error) {
+	installation := os.Getenv("LINCHPIN_INSTALLATION_ID")
+	bound, err := database.BoundInstallation(ctx, pool)
+	if err != nil {
+		return nil, err
+	}
+	if bound != "" && bound != installation {
+		return nil, errors.New("installation ID must match the existing managed installation")
+	}
+	if installation == "" {
+		if RequireLicence || os.Getenv("LINCHPIN_LICENSING_URL") != "" {
+			return nil, errors.New("managed Finance requires LINCHPIN_INSTALLATION_ID")
+		}
+		return nil, nil
+	}
+	u, err := url.Parse(os.Getenv("LINCHPIN_LICENSING_URL"))
+	key, ke := base64.StdEncoding.DecodeString(os.Getenv("LINCHPIN_LICENSING_PUBLIC_KEY"))
+	token := os.Getenv("LINCHPIN_INSTALLATION_TOKEN")
+	if uuid.Validate(installation) != nil || err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || ke != nil || len(key) != ed25519.PublicKeySize || len(token) < 32 {
+		return nil, errors.New("invalid licensing URL, installation ID, key or installation credential")
+	}
+	if err := database.BindInstallation(ctx, pool, installation, Installed); err != nil {
+		return nil, err
+	}
+	return &Licensing{pool: pool, installation: installation, endpoint: strings.TrimRight(u.String(), "/") + "/v1/check", key: key, token: token, client: &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+}
+
+func (l *Licensing) scope(workspace, id string) Scope { return Scope{l.installation, workspace, id} }
+func (l *Licensing) Access(ctx context.Context, workspace, id string) (Access, error) {
+	if _, ok := Installed[id]; !ok {
+		return Access{}, nil
+	}
+	if l == nil {
+		return Access{true, true, true}, nil
+	}
+	enabled, receipt, err := database.ModuleReceipt(ctx, l.pool, workspace, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Access{}, nil
+	}
+	if err != nil {
+		return Access{}, err
+	}
+	return l.ReceiptAccess(workspace, id, enabled, receipt)
+}
+
+// ReceiptAccess also lets the transaction host check a row locked on its own connection.
+func (l *Licensing) ReceiptAccess(workspace, id string, enabled bool, receipt string) (Access, error) {
+	if !enabled {
+		return Access{}, nil
+	}
+	g, err := Verify(l.key, receipt, l.scope(workspace, id))
+	if err != nil {
+		return Access{}, err
+	}
+	return Access{true, true, g.Active && g.Expires > time.Now().Unix()}, nil
+}
+
+func (l *Licensing) Refresh(ctx context.Context, workspace, id string) error {
+	scope := l.scope(workspace, id)
+	data, err := json.Marshal(scope)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, l.endpoint, bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+l.token)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := l.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode == http.StatusForbidden {
+		return ErrNoEntitlement
+	}
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("licensing authority returned %d", res.StatusCode)
+	}
+	raw, err := io.ReadAll(io.LimitReader(res.Body, 8193))
+	if err != nil || len(raw) > 8192 {
+		return errors.New("invalid license response")
+	}
+	receipt := strings.TrimSpace(string(raw))
+	g, err := Verify(l.key, receipt, scope)
+	if err != nil {
+		return err
+	}
+	if g.Expires <= time.Now().Unix() {
+		return errors.New("expired licensing response")
+	}
+	return database.SaveModuleReceipt(ctx, l.pool, workspace, id, g.Revision, g.Issued, receipt)
+}
+
+func (l *Licensing) Enable(ctx context.Context, workspace, id, actor string, on bool) error {
+	if _, ok := Installed[id]; !ok {
+		return ErrUnknownModule
+	}
+	if l == nil {
+		return errors.New("installation is not license-managed")
+	}
+	if !on {
+		return database.SetModuleEnabled(ctx, l.pool, workspace, id, actor, false, nil)
+	}
+	if err := l.Refresh(ctx, workspace, id); err != nil {
+		return err
+	}
+	return database.SetModuleEnabled(ctx, l.pool, workspace, id, actor, true, func(receipt string) error {
+		g, err := Verify(l.key, receipt, l.scope(workspace, id))
+		if err != nil {
+			return err
+		}
+		if !g.Active || g.Expires <= time.Now().Unix() {
+			return ErrNoEntitlement
+		}
+		return nil
+	})
+}
+
+func (l *Licensing) RefreshEnabled(ctx context.Context) error {
+	scopes, err := database.EnabledModules(ctx, l.pool)
+	if err != nil {
+		return err
+	}
+	var first error
+	for _, s := range scopes {
+		if err := l.Refresh(ctx, s.Workspace, s.Module); err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
+}
+
+type accessKey struct{}
+
+func WithAccess(ctx context.Context, a Access) context.Context {
+	return context.WithValue(ctx, accessKey{}, a)
+}
+
+func RequestAccess(ctx context.Context) Access {
+	if a, ok := ctx.Value(accessKey{}).(Access); ok {
+		return a
+	}
+	return Access{true, true, true}
+}

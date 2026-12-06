@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Exercise check-core-finance-boundary.sh on fixture repos. Each case commits a tree and checks the guard's verdict.
+set -euo pipefail
+scripts=$(cd "$(dirname "$0")" && pwd)
+guard="$scripts/check-core-finance-boundary.sh"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cd "$tmp"
+git init -q -b core
+git config user.name test
+git config user.email test@example.invalid
+mkdir -p migrations frontend/src/routes/settings/email internal
+echo 'CREATE TABLE IF NOT EXISTS tenants (id uuid);' > migrations/001_core.up.sql
+echo '<h1>home</h1>' > frontend/src/routes/+page.svelte
+echo '<h1>email</h1>' > frontend/src/routes/settings/email/+page.svelte
+echo 'package internal' > internal/x.go
+git add -A && git commit -qm clean
+
+# run <expect: pass|fail> <label> [ref]: runs the guard against a committed ref and checks the verdict.
+run() {
+  local expect=$1 label=$2 ref=${3:-HEAD} status=0
+  "$guard" "$ref" >/dev/null 2>&1 || status=$?
+  if [[ $expect == pass && $status -ne 0 ]]; then echo "FAIL (expected pass): $label" >&2; exit 1; fi
+  if [[ $expect == fail && $status -eq 0 ]]; then echo "FAIL (expected fail): $label" >&2; exit 1; fi
+  echo "ok: $label"
+}
+
+# Positive: platform code, a practice-capability route (documents, settings/email) and a comment-only change pass.
+mkdir -p frontend/src/routes/documents
+echo '<h1>documents</h1>' > frontend/src/routes/documents/+page.svelte
+echo 'package internal // tidy' > internal/x.go
+echo 'CREATE TABLE IF NOT EXISTS workspace_files (id uuid);' > migrations/002_files.up.sql
+git add -A && git commit -qm core-ok
+run pass "core tree with platform table and practice-capability routes"
+
+# Negative: Finance route present in the committed tree (pre-existing, unchanged by this commit).
+mkdir -p frontend/src/routes/invoices
+echo '<h1>invoices</h1>' > frontend/src/routes/invoices/+page.svelte
+git add -A && git commit -qm finance-route
+run fail "Finance route frontend/src/routes/invoices in committed tree"
+
+# Positive: deleting the Finance route is the desired direction.
+git rm -rq frontend/src/routes/invoices && git commit -qm drop-route
+run pass "Finance route deleted from tree"
+
+# Negative: Finance table created by a migration that is already in the tree.
+echo 'CREATE TABLE IF NOT EXISTS public.invoices (id uuid);' > migrations/003_invoices.up.sql
+git add -A && git commit -qm finance-table
+run fail "Finance table invoices in committed migration"
+
+# Negative: cost_centers is explicitly Finance-only.
+git rm -q migrations/003_invoices.up.sql
+echo 'CREATE TABLE IF NOT EXISTS cost_centers (id uuid);' > migrations/003_cost.up.sql
+git add -A && git commit -qm cost-table
+run fail "Finance table cost_centers in committed migration"
+
+# Positive: untracked and gitignored Finance files are not in the tree and do not fail the guard.
+git rm -q migrations/003_cost.up.sql && git commit -qm drop-cost
+mkdir -p frontend/src/routes/payments && echo '<h1>x</h1>' > frontend/src/routes/payments/+page.svelte
+run pass "untracked Finance route ignored"
+rm -rf frontend/src/routes/payments
+
+# Positive: the !licensed gate is the core default and passes.
+git rm -q internal/licence.go 2>/dev/null || true
+printf '//go:build !licensed\n\npackage modules\n' > internal/unmanaged.go
+git add -A && git commit -qm unmanaged
+run pass "!licensed gate allowed on core"
+
+# Negative: positive licensed build tag in a committed Go file.
+printf '//go:build licensed\n\npackage modules\n' > internal/licence.go
+git add -A && git commit -qm licensed-tag
+run fail "licensed build tag in committed Go source"
+
+# Revision selection: the guard scans the ref it is given, not HEAD. CI passes the merge commit.
+git rm -q internal/licence.go && git commit -qm drop-licensed
+run pass "clean HEAD after licensed tag removed"
+
+# Positive: generic internal/modules (licensing, plugin, SMTP) and shared practice code are not Finance directories.
+git rm -q internal/unmanaged.go
+mkdir -p internal/modules/licensing internal/modules/plugin internal/smtp
+echo 'package licensing' > internal/modules/licensing/licensing.go
+echo 'package plugin' > internal/modules/plugin/plugin.go
+echo 'package smtp' > internal/smtp/smtp.go
+git add -A && git commit -qm generic-modules
+run pass "generic internal/modules, plugin and smtp paths allowed"
+
+# Negative: removed Finance implementation directories present in the committed tree.
+mkdir -p internal/accounting internal/invoicing modules/finance
+echo 'package accounting' > internal/accounting/ledger.go
+git add -A && git commit -qm finance-accounting-dir
+run fail "Finance directory internal/accounting in committed tree"
+git rm -rq internal/accounting && git commit -qm drop-accounting
+echo 'package invoicing' > internal/invoicing/invoice.go
+git add -A && git commit -qm finance-invoicing-dir
+run fail "Finance directory internal/invoicing in committed tree"
+git rm -rq internal/invoicing && git commit -qm drop-invoicing
+echo 'package finance' > modules/finance/finance.go
+git add -A && git commit -qm finance-module-dir
+run fail "Finance directory modules/finance in committed tree"
+git rm -rq modules/finance && git commit -qm drop-finance-module
+git checkout -q -b finance-side
+mkdir -p frontend/src/routes/quotes && echo '<h1>quotes</h1>' > frontend/src/routes/quotes/+page.svelte
+git add -A && git commit -qm finance-side-route
+git checkout -q core
+run pass "HEAD clean while Finance route exists only on another ref"
+run fail "explicit ref carries Finance route" finance-side
+run fail "unknown revision rejected" no-such-ref
+
+echo ok-all

@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Run on the existing demo host. GitHub runners do not need host access.
+set -euo pipefail
+umask 077
+tag=${1:?Select the demo release candidate: deploy-candidate vX.Y.Z-rc.N}
+checkout=${LINCHPIN_CHECKOUT:?Set LINCHPIN_CHECKOUT to the demo host checkout}
+state=${XDG_STATE_HOME:-$HOME/.local/state}/linchpin-demo
+controller=$(cd "$(dirname "$0")" && pwd)
+mkdir -p "$state"
+exec 9>"$state/promotion.lock"
+flock -n 9 || { echo "Another demo deployment is active" >&2; exit 1; }
+
+source "$controller/release-policy"
+export GH_TOKEN="${GH_TOKEN:-$(gh auth token)}"
+cd "$checkout"
+git fetch --tags origin +refs/heads/dev:refs/remotes/origin/dev
+sha=$(candidate_commit "$tag")
+git merge-base --is-ancestor "$sha" origin/dev
+green_push dev "$sha"
+release="$state/releases/$tag"
+mkdir -p "$release"
+candidate_images "$tag" >"$release/images.new"
+if [[ -f "$release/images.env" ]]; then cmp "$release/images.env" "$release/images.new"; fi
+mv "$release/images.new" "$release/images.env"
+api=$(sed -n 's/^LINCHPIN_API_IMAGE=//p' "$release/images.env")
+frontend=$(sed -n 's/^LINCHPIN_FRONTEND_IMAGE=//p' "$release/images.env")
+for image in "$api" "$frontend"; do
+  docker pull "$image"
+  [[ $(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image") == "$sha" ]]
+done
+pair_matches() {
+  [[ $(docker inspect --format '{{.Image}}' linchpin-demo-api-1) == "$(docker image inspect --format '{{.Id}}' "$api")" &&
+     $(docker inspect --format '{{.Image}}' linchpin-demo-frontend-1) == "$(docker image inspect --format '{{.Id}}' "$frontend")" ]]
+}
+if [[ -e "$state/migration-in-progress" ]]; then
+  echo "Inspect the interrupted demo deployment recorded in $state/migration-in-progress before resuming." >&2
+  exit 1
+fi
+if ! pair_matches; then
+  git show "$sha:deploy/demo/docker-compose.yml" >"$release/compose.yml"
+  cat >"$release/release.yml" <<YAML
+services:
+  api:
+    image: $api
+  migrate:
+    image: $api
+  frontend:
+    image: $frontend
+    environment:
+      PUBLIC_DEMO_MODE: "true"
+YAML
+  compose=(docker compose -p linchpin-demo --env-file "$checkout/deploy/demo/.env" -f "$release/compose.yml" -f "$release/release.yml")
+  "${compose[@]}" config -q
+  "${compose[@]}" exec -T db pg_dump -U linchpin -d linchpin -Fc > "$release/before.dump.tmp"
+  mv "$release/before.dump.tmp" "$release/before.dump"
+  printf '%s\n' "$sha" > "$state/migration-in-progress"
+  "${compose[@]}" run --rm --no-deps migrate
+  "${compose[@]}" up -d --no-build --no-deps --wait --wait-timeout 120 api frontend
+  pair_matches
+  rm "$state/migration-in-progress"
+fi
+pair_matches || { echo "Running demo image revisions differ from $sha" >&2; exit 1; }
+node "$controller/smoke.cjs"
+pair_matches || exit 1
+gh api --method POST "repos/$repo/statuses/$sha" -f context="linchpin/demo/$tag" -f state=success \
+  -f description="$(sha256sum "$release/images.env" | cut -d' ' -f1)" >/dev/null
+touch "$release/verified"
+echo "Verified demo at $sha"

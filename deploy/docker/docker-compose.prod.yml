@@ -1,0 +1,139 @@
+version: '3.8'
+
+services:
+  traefik:
+    image: traefik:v3.0
+    command:
+      - "--api.dashboard=false"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.websecure.address=:443"
+      - "--certificatesresolvers.letsencrypt.acme.httpchallenge=true"
+      - "--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web"
+      - "--certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL}"
+      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
+      - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
+      - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - letsencrypt:/letsencrypt
+    networks:
+      - edge
+      - api_proxy
+    restart: unless-stopped
+
+  api:
+    image: ${LINCHPIN_API_IMAGE:-${DOCKER_REGISTRY:-ghcr.io/lawyerlabs/}linchpin/api:${VERSION:?Set a published release version}}
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      - APP_ENV=production
+      - JWT_SECRET=${JWT_SECRET}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS}
+      # Passkeys are opt-in and belong to APP_DOMAIN; changing it later orphans enrolled passkeys.
+      # Set PASSKEYS_ENABLED=true to turn them on; leave it empty to turn them off (enrolled passkeys are kept).
+      - WEBAUTHN_RP_ID=${PASSKEYS_ENABLED:+${APP_DOMAIN}}
+      - WEBAUTHN_RP_ORIGINS=${PASSKEYS_ENABLED:+https://${APP_DOMAIN}}
+      # Outgoing email; off until SMTP_HOST and SMTP_FROM_EMAIL are set. Port 465 = TLS from connect, 587 = STARTTLS.
+      - PASSWORD_RESET_SMTP_HOST=${SMTP_HOST:-}
+      - PASSWORD_RESET_SMTP_PORT=${SMTP_PORT:-465}
+      - PASSWORD_RESET_SMTP_USERNAME=${SMTP_USERNAME:-}
+      - PASSWORD_RESET_SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - PASSWORD_RESET_SMTP_FROM_EMAIL=${SMTP_FROM_EMAIL:-}
+      - PASSWORD_RESET_SMTP_FROM_NAME=${SMTP_FROM_NAME:-Linchpin}
+      - PASSWORD_RESET_SMTP_USE_TLS=true
+      - PASSWORD_RESET_BASE_URL=https://${APP_DOMAIN}
+      # Only Traefik on the proxy network may supply X-Forwarded-For / X-Real-IP.
+      - TRUSTED_PROXY_CIDRS=172.21.0.0/24
+    networks:
+      - default
+      - api_proxy
+    depends_on:
+      db:
+        condition: service_healthy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.api.rule=Host(`${API_DOMAIN}`) && PathPrefix(`/api`)"
+      - "traefik.http.routers.api.entrypoints=websecure"
+      - "traefik.http.routers.api.tls.certresolver=letsencrypt"
+      - "traefik.http.services.api.loadbalancer.server.port=8080"
+      - "traefik.docker.network=api_proxy"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  frontend:
+    image: ${LINCHPIN_FRONTEND_IMAGE:-${DOCKER_REGISTRY:-ghcr.io/lawyerlabs/}linchpin/frontend:${VERSION:?Set a published release version}}
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.frontend.rule=Host(`${APP_DOMAIN}`)"
+      - "traefik.http.routers.frontend.entrypoints=websecure"
+      - "traefik.http.routers.frontend.tls.certresolver=letsencrypt"
+      - "traefik.http.services.frontend.loadbalancer.server.port=3000"
+    environment:
+      - PUBLIC_API_URL=https://${API_DOMAIN}
+    networks:
+      - edge
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      - POSTGRES_USER=${DB_USER}
+      - POSTGRES_PASSWORD=${DB_PASSWORD}
+      - POSTGRES_DB=${DB_NAME}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backups:/backups
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  backup:
+    image: postgres:16
+    entrypoint: /bin/bash
+    command: |
+      -c 'while true; do
+        /scripts/db-backup.sh --backup-dir /backups;
+        sleep 86400;
+      done'
+    environment:
+      - DATABASE_URL=postgres://${DB_USER}@db:5432/${DB_NAME}?sslmode=disable
+      - PGPASSWORD=${DB_PASSWORD}
+      - BACKUP_RETENTION_DAYS=${BACKUP_RETENTION_DAYS:-30}
+    volumes:
+      - ./backups:/backups
+      - ../../scripts:/scripts:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+  api_proxy:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.21.0.0/24
+
+volumes:
+  postgres_data:
+  letsencrypt:

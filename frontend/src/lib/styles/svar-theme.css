@@ -1,0 +1,251 @@
+/*
+ * SVAR widgets on the LegalX tokens (plan Phase 2). Imported by src/tailwind.css; applies inside
+ * #lib/components/svar/SvarRoot.svelte.
+ *
+ * Every value is a token: colours from the :root token block, sizes from Tailwind's spacing,
+ * text, radius, shadow and font-weight scale. .svar-root is in the same 16px-equivalent rescale as
+ * shadcn components (tailwind.css), so SVAR and shadcn controls render at the same size.
+ *
+ * Scope: SVAR portals popups (menus, dropdowns, date pickers, the export popup) to <body> inside
+ * a new `.wx-willow-theme` wrapper, outside .svar-root. `body > .wx-willow-theme` is that wrapper,
+ * so every rule here also matches popups. `:is(.svar-root .wx-willow-theme, ...)` is (0,2,0) and
+ * beats SVAR's Willow blocks (0,1,0) without !important.
+ *
+ * Every --wx-* colour variable a pinned widget sets is listed here, so no Willow default colour is
+ * left. To check after an upgrade: bun run test -- design-tokens.
+ */
+:is(.svar-root .wx-willow-theme, body > .wx-willow-theme) {
+	/* --- colours: base --- */
+	--wx-color-primary: var(--primary);
+	--wx-color-primary-selected: color-mix(in oklab, var(--primary) 10%, var(--background));
+	--wx-color-primary-font: var(--primary-foreground);
+	--wx-color-secondary: transparent;
+	--wx-color-secondary-hover: var(--accent);
+	--wx-color-secondary-font: var(--foreground);
+	--wx-color-secondary-font-hover: var(--foreground);
+	--wx-color-secondary-border: var(--border);
+	--wx-color-secondary-border-disabled: var(--border);
+	--wx-color-success: var(--success);
+	--wx-color-warning: var(--warning);
+	--wx-color-info: var(--info);
+	--wx-color-danger: var(--destructive);
+	--wx-color-disabled: var(--muted);
+	--wx-color-disabled-alt: var(--muted);
+	--wx-color-font: var(--foreground);
+	--wx-color-font-alt: var(--muted-foreground);
+	--wx-color-font-disabled: color-mix(in oklab, var(--muted-foreground) 60%, var(--background));
+	--wx-color-link: var(--primary);
+	--wx-background: var(--background);
+	--wx-background-alt: var(--muted);
+	--wx-background-hover: var(--accent);
+	--wx-icon-color: var(--muted-foreground);
+	--wx-border-color: var(--border);
+
+	/* --- type --- */
+	--wx-font-family: var(--font-sans);
+	--wx-font-size: var(--text-sm);
+	--wx-line-height: calc(var(--spacing) * 5);
+	--wx-font-size-md: var(--text-sm);
+	--wx-line-height-md: calc(var(--spacing) * 6);
+	--wx-font-size-hd: var(--text-base);
+	--wx-line-height-hd: calc(var(--spacing) * 7);
+	--wx-font-size-sm: var(--text-xs);
+	--wx-line-height-sm: calc(var(--spacing) * 4);
+	--wx-font-weight: var(--font-weight-normal);
+	--wx-font-weight-md: var(--font-weight-medium);
+	--wx-font-weight-b: var(--font-weight-semibold);
+
+	/* --- shape and depth: shadcn values --- */
+	--wx-border: 1px solid var(--border);
+	--wx-border-medium: 1px solid var(--border);
+	--wx-border-radius: var(--radius-lg);
+	--wx-radius-major: var(--radius-xl);
+	--wx-icon-border-radius: var(--radius-sm);
+	--wx-shadow-light: var(--shadow-md);
+	--wx-shadow-medium: var(--shadow-lg);
+	--wx-box-shadow: var(--shadow-md);
+	--wx-box-shadow-strong: var(--shadow-lg);
+	--wx-padding: calc(var(--spacing) * 2);
+
+	/* --- inputs and buttons: shadcn h-8 controls --- */
+	--wx-input-border: 1px solid var(--input);
+	--wx-input-border-focus: 1px solid var(--ring);
+	--wx-input-border-radius: var(--radius-lg);
+	--wx-input-height: calc(var(--spacing) * 8);
+	--wx-input-padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2.5);
+	--wx-button-height: calc(var(--spacing) * 8);
+	--wx-button-padding: 0 calc(var(--spacing) * 2.5);
+	--wx-button-border-radius: var(--radius-lg);
+	--wx-button-font-size: var(--text-sm);
+	--wx-button-font-weight: var(--font-weight-medium);
+	--wx-button-background: var(--secondary);
+	--wx-button-font-color: var(--secondary-foreground);
+	--wx-button-pressed: color-mix(in oklab, var(--secondary) 80%, var(--foreground));
+	--wx-button-primary-pressed: color-mix(in oklab, var(--primary) 80%, var(--background));
+	--wx-button-danger-pressed: color-mix(in oklab, var(--destructive) 80%, var(--background));
+	--wx-button-danger-font-color: var(--destructive-foreground);
+	--wx-button-box-shadow: none;
+	--wx-button-primary-box-shadow: none;
+	--wx-button-danger-box-shadow: none;
+	--wx-label-font-weight: var(--font-weight-medium);
+	--wx-checkbox-border-color: var(--muted-foreground);
+	--wx-checkbox-border-radius: var(--radius-sm);
+	/* Willow uses this for disabled checkbox and radio labels too; --muted would hide them. */
+	--wx-checkbox-border-color-disabled: var(--wx-color-font-disabled);
+	--wx-segmented-border-radius: var(--radius-lg);
+	--wx-switch-background: var(--muted-foreground);
+	--wx-switch-thumb-background: var(--background);
+	--wx-tabs-active-color: var(--primary);
+	--wx-tabs-hover-border: var(--muted-foreground);
+	--wx-multicombo-tag-background: var(--muted);
+
+	/* --- overlays --- */
+	--wx-popup-border: 1px solid var(--border);
+	--wx-popup-border-radius: var(--radius-lg);
+	--wx-modal-border-radius: var(--radius-xl);
+	--wx-modal-backdrop: color-mix(in oklab, var(--foreground) 10%, transparent);
+	--wx-modal-header-font-color: var(--foreground);
+	--wx-notice-border-radius: var(--radius-lg);
+	--wx-notice-type-icon-color: var(--muted-foreground);
+	--wx-tooltip-background: var(--foreground);
+	--wx-tooltip-font-color: var(--background);
+
+	/* --- grid: quiet muted header, primary/10 selection (DESIGN.md "Records and tables") --- */
+	--wx-table-header-background: var(--muted);
+	--wx-table-select-background: color-mix(in oklab, var(--primary) 10%, var(--background));
+	--wx-table-select-focus-background: color-mix(in oklab, var(--primary) 14%, var(--background));
+	--wx-table-border: 1px solid var(--border);
+	--wx-table-cell-border: 1px solid var(--border);
+	--wx-table-header-border: 1px solid var(--border);
+	--wx-table-header-cell-border: 1px solid var(--border);
+	--wx-table-footer-cell-border: 1px solid var(--border);
+	--wx-header-font-weight: var(--font-weight-medium);
+
+	/* --- filter: AND / OR chips use status roles --- */
+	--wx-filter-and-background: color-mix(in oklab, var(--info) 10%, var(--background));
+	--wx-filter-and-font-color: var(--info);
+	--wx-filter-or-background: color-mix(in oklab, var(--pending) 10%, var(--background));
+	--wx-filter-or-font-color: var(--pending);
+	--wx-filter-value-color: var(--primary);
+
+	/* --- Excel import, file manager, comments --- */
+	--wx-excel-dropzone-bg: var(--muted);
+	--wx-excel-highlight: var(--primary);
+	--wx-excel-warning: var(--warning);
+	--wx-excel-warning-bg: color-mix(in oklab, var(--warning) 10%, var(--background));
+	--wx-fm-background: var(--background);
+	--wx-fm-button-font-color: var(--muted-foreground);
+	--wx-fm-grid-border: 1px solid var(--border);
+	--wx-fm-grid-header-color: var(--muted);
+	--wx-fm-select-background: color-mix(in oklab, var(--primary) 10%, var(--background));
+	--wx-avatar-color-dark: var(--foreground);
+	--wx-comments-msg-background: color-mix(in oklab, var(--primary) 10%, var(--background));
+	--wx-comments-msg-background-agent: var(--muted);
+
+	/* --- kanban and Gantt (Phase 6), mapped now so no Willow colour remains --- */
+	--wx-kanban-bg: var(--muted);
+	--wx-kanban-card-bg: var(--card);
+	--wx-kanban-border-color: var(--border);
+	--wx-kanban-column-bg: var(--muted);
+	--wx-kanban-lane-bg: var(--muted);
+	--wx-kanban-tag-bg: var(--muted);
+	--wx-kanban-avatar-bg: var(--muted);
+	--wx-kanban-drop-placeholder-bg: color-mix(in oklab, var(--primary) 8%, transparent);
+	--wx-kanban-progress-bg: var(--muted);
+	--wx-kanban-progress-fill: var(--primary);
+	--wx-kanban-priority-high-bg: color-mix(in oklab, var(--destructive) 10%, var(--background));
+	--wx-kanban-priority-high-color: var(--destructive);
+	--wx-kanban-priority-medium-bg: color-mix(in oklab, var(--warning) 10%, var(--background));
+	--wx-kanban-priority-medium-color: var(--warning);
+	--wx-kanban-priority-low-bg: color-mix(in oklab, var(--success) 10%, var(--background));
+	--wx-kanban-priority-low-color: var(--success);
+	--wx-kanban-card-shadow: var(--shadow-xs);
+	--wx-kanban-card-shadow-hover: var(--shadow-sm);
+	--wx-kanban-card-shadow-drag: var(--shadow-lg);
+
+	/* Gantt: tasks in primary, critical path destructive, summaries success, milestones pending */
+	--wx-gantt-border: 1px solid var(--border);
+	--wx-gantt-border-color: var(--border);
+	--wx-gantt-bar-shadow: var(--shadow-sm);
+	--wx-gantt-icon-color: var(--muted-foreground);
+	--wx-gantt-select-color: var(--accent);
+	--wx-gantt-task-color: color-mix(in oklab, var(--primary) 75%, var(--background));
+	--wx-gantt-task-fill-color: var(--primary);
+	--wx-gantt-task-border-color: var(--primary);
+	--wx-gantt-task-font-color: var(--primary-foreground);
+	--wx-gantt-task-slack-color: color-mix(in oklab, var(--primary) 5%, var(--background));
+	--wx-gantt-task-slack-border-color: color-mix(in oklab, var(--primary) 30%, var(--background));
+	--wx-gantt-task-critical-fill-color: var(--destructive);
+	--wx-gantt-critical-color: var(--destructive);
+	--wx-gantt-link-critical-color-hovered: color-mix(in oklab, var(--destructive) 80%, var(--foreground));
+	--wx-gantt-summary-color: color-mix(in oklab, var(--success) 75%, var(--background));
+	--wx-gantt-summary-fill-color: var(--success);
+	--wx-gantt-summary-border-color: var(--success);
+	--wx-gantt-summary-font-color: var(--success-foreground);
+	--wx-gantt-summary-critical-color: color-mix(in oklab, var(--destructive) 75%, var(--background));
+	--wx-gantt-summary-critical-fill-color: var(--destructive);
+	--wx-gantt-milestone-color: var(--pending);
+	--wx-gantt-progress-border-color: var(--border);
+	--wx-gantt-progress-line-color: var(--warning);
+	--wx-gantt-manual-border-color: var(--muted-foreground);
+	--wx-gantt-inactive-color: color-mix(in oklab, var(--muted-foreground) 40%, var(--background));
+	--wx-gantt-inactive-fill-color: color-mix(in oklab, var(--muted-foreground) 60%, var(--background));
+	--wx-gantt-link-color: var(--muted-foreground);
+	--wx-gantt-link-color-hovered: var(--foreground);
+	--wx-gantt-link-marker-background: var(--muted);
+	--wx-gantt-link-marker-color: var(--muted-foreground);
+	--wx-gantt-holiday-background: var(--muted);
+	--wx-gantt-holiday-color: var(--muted-foreground);
+	--wx-gantt-marker-color: var(--info);
+	--wx-gantt-marker-font-color: var(--info-foreground);
+	--wx-gantt-constraint-violation-color: var(--warning);
+	--wx-gantt-constraint-violated-badge-bg: color-mix(in oklab, var(--warning) 10%, var(--background));
+	--wx-gantt-load-normal-color: color-mix(in oklab, var(--success) 15%, var(--background));
+	--wx-gantt-load-normal-hover-color: color-mix(in oklab, var(--success) 25%, var(--background));
+	--wx-gantt-load-danger-color: color-mix(in oklab, var(--destructive) 15%, var(--background));
+	--wx-gantt-load-danger-hover-color: color-mix(in oklab, var(--destructive) 25%, var(--background));
+	--wx-gantt-scurve-baseline-color: var(--foreground);
+	--wx-gantt-scurve-earned-color: var(--destructive);
+	--wx-gantt-scurve-scheduled-color: var(--warning);
+	--wx-sidebar-close-icon: var(--muted-foreground);
+
+	/* calendar, grid and core leftovers */
+	--wx-calendar-grid-color: var(--border);
+	--wx-calendar-weekend-background: var(--muted);
+	--wx-fm-box-shadow: var(--shadow-sm);
+	--wx-table-editor-dropdown-shadow: var(--shadow-lg);
+	--wx-table-fixed-column-border: calc(var(--spacing) * 0.75) solid var(--border);
+	--wx-switch-thumb-border-disabled: 1px solid var(--border);
+
+	font-family: var(--wx-font-family);
+	color: var(--wx-color-font);
+}
+
+/* Excel import re-declares these on its own root, at the same specificity as Willow. */
+:is(.svar-root .wx-willow-theme, body > .wx-willow-theme) .wx-excel-import {
+	--wx-background-alt: var(--muted);
+	--wx-color-font-disabled: color-mix(in oklab, var(--muted-foreground) 60%, var(--background));
+	--wx-color-warning: var(--warning);
+	--wx-excel-dropzone-bg: var(--muted);
+	--wx-excel-dropzone-border-hover: var(--primary);
+	--wx-excel-highlight: color-mix(in oklab, var(--primary) 10%, var(--background));
+	--wx-excel-upload-bg: var(--muted);
+	--wx-excel-warning: var(--warning);
+	--wx-excel-warning-bg: color-mix(in oklab, var(--warning) 10%, var(--background));
+}
+
+/* File manager view-mode switch. */
+:is(.svar-root, body > .wx-willow-theme) .wx-modes {
+	--wx-segmented-background-hover: var(--accent);
+}
+
+/* DESIGN.md focus rule: a solid 2px ring outline on every keyboard-focused SVAR control. */
+:is(.svar-root, body > .wx-willow-theme) :focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+/* The portalled popup positions itself using its measured width. */
+body > .wx-willow-theme .wx-export-popup {
+	max-width: calc(100vw - var(--spacing) * 4);
+}

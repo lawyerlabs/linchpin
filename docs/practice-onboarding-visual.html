@@ -1,0 +1,501 @@
+<!--
+Topic: Practice-first onboarding: open assumptions (v2)
+Lands in: frontend/src/lib/components/OnboardingWizard.svelte, modal over /dashboard (Today).
+Reflects:
+  q1 firm types law / paralegal / consulting / other
+  q2 seven starter templates: Contract review, Incorporation, Startup package, Residential purchase, Litigation, Wills, Family
+  q3 paralegal firms see a filtered practice-area list
+  q4 Contract review = generic commercial review
+  q5 no matching template -> nothing recommended, five-stage fallback board
+  q6/q8 Startup package = Incorporation + one agreement (client chooses) + NDA
+  q7 every template carries a "Draft: review before relying on it" badge
+  q9 Intake -> Strategy session -> Draft -> Review with client -> Complete for transactional + fallback; procedure stages for Litigation, Family, Residential purchase
+  q10 OPEN: sample matter (rec A) -> step 4 drawn as Sample with placeholder client, marked "assumed · Q10 open"
+  q11 OPEN: licence details per user (rec A) -> Licensee block in step 1 marked "assumed · Q11 open"
+v2 change (per feedback): four steps are now About you (owner, location, licence) / Your firm (name, type, size, logo, team, matter label under Advanced)
+  / Your practice (areas, primary, description, top three recommended templates + See all + Start blank) / Try a sample matter.
+v3 change (per feedback): step 3 shows all seven templates at once as a selectable grid (Draft badge + Preview on each), "See all" removed;
+  pick up to 3 ("2 of 3 selected"; at 3, unselected cards disable with "Deselect one to choose another"); practice-area matches
+  pre-selected (max 3) and tagged Recommended; one selected template is starred primary and drives the step 4 sample; Start blank kept.
+v4 change (per feedback): inlined the app's real :root tokens (tailwind.css LegalX brand values + app.css --color-*, radii, shadows,
+  motion, font stacks) and switched rules to use them; stage boards (step 3 Preview, step 4 sample board) are now horizontal
+  snap-scroll kanban rails copying DashboardRail.svelte (snap-x snap-proximity, overflow-x-auto, overscroll-x-contain, focusable
+  region, prev/next buttons, edge fade) with fixed 15rem columns like the dashboard summary grid; step 3 template grid stays wrapped
+  on wide screens and becomes one snap-scroll row (cards 76% wide, edge fade) below 640px, with the "n of 3 selected" counter
+  pinned above it. Form steps unchanged (no carousel).
+Fonts: the app self-hosts Geist; this file uses the system-ui fallback chain so it works offline.
+Chrome copied from the real wizard layout (header + progress card, sidebar step plan, step shell, footer) and LegalX tokens in tailwind.css/app.css.
+-->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Today - Linchpin</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* tailwind.css :root (LegalX brand values) */
+:root{--background:#ffffff;--foreground:#0d1117;--card:var(--background);--card-foreground:var(--foreground);--popover:var(--background);--popover-foreground:var(--foreground);
+--primary:#1a3a5c;--primary-foreground:#ffffff;--secondary:var(--muted);--secondary-foreground:var(--foreground);--muted:#f1f3f5;--muted-foreground:#5d6673;
+--accent:var(--muted);--accent-foreground:var(--foreground);--destructive:#a51d2d;--destructive-foreground:var(--primary-foreground);--border:#d1d5db;--input:var(--border);--ring:#0e5a96;
+--success:#1f6b45;--success-foreground:var(--primary-foreground);--warning:#765700;--warning-foreground:var(--primary-foreground);--info:#244f7e;--info-foreground:var(--primary-foreground);
+--pending:#5b3c88;--pending-foreground:var(--primary-foreground);--sidebar:#f8f9fa;--sidebar-foreground:var(--foreground);--sidebar-primary:var(--primary);--sidebar-border:var(--border);--sidebar-ring:var(--ring);
+--radius:0.5rem;--z-overlay:1100;
+/* app.css :root (LegalX palette aliases, type, shape, motion) */
+--color-primary:var(--primary);--color-primary-dark:#142e4a;--color-primary-soft:#f1f3f5;--color-primary-light:#edf2f7;--overlay-backdrop:rgba(13,17,23,0.4);
+--color-secondary:var(--muted-foreground);--color-success:var(--success);--color-success-soft:#d1fae5;--color-warning:var(--warning);--color-warning-soft:#fef3c7;
+--color-error:var(--destructive);--color-error-soft:#fee2e2;--color-info:var(--info);--color-info-soft:#dbeafe;--color-focus-soft:rgba(14,90,150,0.14);
+--color-success-border:#a7f3d0;--color-error-border:#fecaca;--color-bg:var(--background);--color-surface:#f8f9fa;--color-card:#f8f9fa;--color-text:var(--foreground);
+--color-text-secondary:var(--muted-foreground);--color-text-muted:var(--muted-foreground);--color-border:var(--border);--color-border-strong:var(--border);--color-focus:var(--ring);
+--color-selection:#f1f3f5;--color-inverse:#f8fafc;--color-inverse-muted:#cbd5e1;--color-inverse-border:rgba(255,255,255,0.12);--color-overlay-soft:rgba(13,17,23,0.08);
+--font-sans:'Geist Variable','Geist',ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;--font-display:var(--font-sans);
+--font-mono:'Geist Mono Variable','Geist Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
+--legacy-text-xs:0.75rem;--legacy-text-sm:0.8125rem;--legacy-text-base:0.875rem;--legacy-text-md:1rem;--legacy-text-lg:1.125rem;--legacy-text-xl-compact:1.25rem;--legacy-text-2xl:1.5rem;--legacy-text-page:clamp(1.75rem,2.4vw,2rem);
+--spacing-xs:0.25rem;--spacing-sm:0.5rem;--spacing-md:1rem;--spacing-lg:1.5rem;--spacing-xl:2rem;
+--radius-control:0.25rem;--radius-panel:0.5rem;--radius-pill:999px;--shadow-soft:0 16px 40px rgba(15,23,42,0.12);--shadow-card:none;--shadow-overlay:0 20px 50px rgba(15,23,42,0.18);
+--duration-fast:120ms;--duration-base:180ms;--ease-standard:cubic-bezier(0.2,0,0,1)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{font-family:var(--font-sans);font-size:14px;line-height:1.5;color:var(--color-text);background:var(--color-bg);-webkit-font-smoothing:antialiased;height:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+h1{font-size:var(--legacy-text-page);font-weight:700;letter-spacing:-.01em}
+h2{font-size:var(--legacy-text-xl-compact);font-weight:700;letter-spacing:-.01em}
+:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+/* app shell */
+.app{display:grid;grid-template-columns:256px 1fr;min-height:100vh}
+.sb{background:var(--sidebar);border-right:1px solid var(--border);padding:.5rem;display:flex;flex-direction:column;gap:.5rem}
+.sb-brand{display:flex;height:2rem;align-items:center;padding:0 .5rem;color:var(--primary);font-size:1.125rem;font-weight:800;letter-spacing:-.02em}
+.sb-tenant,.sb-search{display:flex;align-items:center;gap:.5rem;height:2rem;padding:0 .5rem;border:1px solid var(--border);border-radius:var(--radius);background:var(--background);font-size:.8125rem;color:var(--muted-foreground)}
+.sb-tenant{color:var(--foreground);font-weight:600;justify-content:space-between}
+.sb-group{padding:.5rem 0 0}
+.sb-label{font-size:.75rem;color:var(--muted-foreground);padding:0 .5rem;height:2rem;display:flex;align-items:center;font-weight:500}
+.sb-item{display:flex;align-items:center;gap:.5rem;height:2rem;padding:0 .5rem;border-radius:calc(var(--radius) - 2px);font-size:.875rem}
+.sb-item.on{background:var(--muted);font-weight:500}
+.sb-item i{width:16px;height:16px;border:1.5px solid currentColor;border-radius:var(--radius-control);opacity:.7}
+.main{padding:2rem 0}
+.container{max-width:1200px;margin:0 auto;padding:0 1rem}
+.hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem}
+.card{border:1px solid var(--border);border-radius:.75rem;padding:1.5rem;background:var(--background)}
+.ghost-rows{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;margin-top:1.5rem}
+.ghost-rows .card{height:110px}
+.bar{height:.6rem;background:var(--muted);border-radius:var(--radius-control);margin-top:.6rem}
+/* buttons (shadcn variants) */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.375rem;height:2rem;padding:0 .625rem;border-radius:var(--radius);border:1px solid transparent;font-size:.875rem;font-weight:500;white-space:nowrap;transition:background var(--duration-fast) var(--ease-standard)}
+.btn-default{background:var(--primary);color:var(--primary-foreground)}.btn-default:hover{background:rgba(26,58,92,.8)}
+.btn-outline{border-color:var(--border);background:var(--background)}.btn-outline:hover{background:var(--muted)}
+.btn-ghost{background:none}.btn-ghost:hover{background:var(--muted)}
+.btn-sm{height:1.75rem;font-size:.8rem;padding:0 .6rem}
+/* dialog */
+.overlay{position:fixed;inset:0;background:var(--color-overlay-soft);backdrop-filter:blur(2px);z-index:40}
+.dialog{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:50;width:calc(100% - 2rem);max-width:72rem;max-height:92dvh;overflow-y:auto;background:var(--background);border-radius:.75rem;box-shadow:0 0 0 1px rgba(13,17,23,.1),var(--shadow-overlay);padding:1rem;display:grid;gap:1rem;font-size:.875rem}
+.w-head{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(260px,.85fr);gap:1.5rem}
+.eyebrows{display:flex;gap:.65rem;flex-wrap:wrap}
+.eyebrow{display:inline-flex;padding:.35rem .7rem;background:var(--border);font-size:.75rem;font-weight:700;text-transform:uppercase}
+.eyebrow.subdued{color:var(--muted-foreground)}
+.d-title{font-size:1.125rem;font-weight:500;line-height:1.3}
+.subtitle{color:var(--muted-foreground);font-size:1rem;max-width:42rem}
+.chips{display:flex;gap:.6rem;flex-wrap:wrap}
+.chip{display:inline-flex;padding:.45rem .8rem;background:var(--border);color:var(--muted-foreground);font-weight:600;border:0}
+.chip[aria-current]{font-weight:700;color:var(--foreground)}
+.prog{background:var(--primary);color:var(--color-inverse-muted);border-radius:.75rem;padding:1.25rem;display:grid;gap:1rem}
+.prog-top{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem}
+.prog-top strong{display:block;font-size:var(--legacy-text-2xl);font-family:var(--font-mono);color:var(--primary-foreground)}
+.prog-state{padding:.35rem .7rem;font-size:.75rem;font-weight:700;text-transform:uppercase;border:1px solid var(--color-inverse-border)}
+.meter{height:.55rem;background:var(--border);overflow:hidden}.meter span{display:block;height:100%;background:#7fa3c7;transition:width var(--duration-base) var(--ease-standard)}
+.prog p{font-size:.8125rem}
+.stage{display:grid;grid-template-columns:minmax(260px,300px) minmax(0,1fr);gap:1.5rem}
+.w-side{position:sticky;top:0;align-self:start;display:grid;gap:1rem;padding:1.35rem;border-radius:.75rem;background:var(--sidebar);border:1px solid var(--border)}
+.pills{display:flex;gap:.5rem}
+.pill{display:inline-flex;padding:.2rem .6rem;font-size:.75rem;font-weight:700;text-transform:uppercase;background:rgba(26,58,92,.1)}
+.pill.g{background:var(--border)}
+.w-side h2{font-size:1.125rem}
+.w-side .desc{color:var(--muted-foreground);font-size:.8125rem}
+.hl{list-style:none;display:grid;gap:.6rem;font-size:.8125rem}
+.hl li{padding-left:1rem;position:relative}.hl li:before{content:"";position:absolute;left:0;top:.55em;width:6px;height:6px;background:var(--primary)}
+.plan{display:grid;gap:.75rem}
+.step-card{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.4rem .75rem;padding:.9rem;border-radius:var(--radius-panel);border:1px solid var(--border);background:var(--background);text-align:left;width:100%}
+.step-card:hover{border-color:var(--primary)}
+.step-card[aria-current]{border-color:var(--primary);box-shadow:inset 3px 0 0 var(--primary)}
+.step-card.done{color:var(--success)}
+.idx{display:inline-flex;align-items:center;justify-content:center;width:2.1rem;height:2.1rem;font-size:.75rem;font-weight:700;background:var(--muted);grid-row:span 2}
+.step-card[aria-current] .idx{background:var(--primary);color:var(--primary-foreground)}
+.step-card strong{font-size:.875rem}
+.step-card p{font-size:.75rem;color:var(--muted-foreground);font-weight:400}
+.st{grid-column:2;justify-self:start;padding:.15rem .55rem;font-size:.7rem;font-weight:700;text-transform:uppercase;background:var(--muted);color:var(--muted-foreground)}
+.done .st{background:var(--color-success-soft);color:var(--success)}
+.note{padding:.9rem 1rem;border-radius:var(--radius-panel);border:1px solid var(--border);background:var(--background);font-size:.8125rem}
+.note p{color:var(--muted-foreground);margin-top:.25rem}
+.shell{display:grid;gap:1.5rem;padding:1.5rem;border-radius:.75rem;border:1px solid var(--border)}
+.intro{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;padding-bottom:1.25rem;border-bottom:1px solid var(--border)}
+.kicker{display:inline-flex;margin-bottom:.55rem;font-size:.75rem;font-weight:700;text-transform:uppercase;color:var(--primary)}
+.intro p{color:var(--muted-foreground);margin-top:.65rem;max-width:42rem}
+.type-badge{padding:.45rem .75rem;background:var(--border);font-size:.75rem;font-weight:700;text-transform:uppercase;color:var(--muted-foreground);white-space:nowrap}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:1rem 1rem}
+.full{grid-column:1/-1}
+.field{display:grid;gap:.4rem}
+label,.label{font-size:.875rem;font-weight:500}
+.input,select.input,textarea.input{height:2rem;width:100%;border:1px solid var(--border);border-radius:var(--radius);padding:0 .625rem;background:var(--background);font-size:.875rem}
+textarea.input{height:auto;padding:.4rem .625rem;resize:vertical}
+.help{font-size:.75rem;color:var(--muted-foreground)}
+.seg{display:grid;grid-template-columns:repeat(4,1fr);gap:.5rem}
+.seg button{display:grid;gap:.15rem;padding:.75rem;border:1px solid var(--border);border-radius:var(--radius-panel);background:var(--background);text-align:left}
+.seg button small{color:var(--muted-foreground);font-size:.75rem}
+.seg button[aria-pressed=true]{background:var(--primary);color:var(--primary-foreground);border-color:var(--primary)}
+.seg button[aria-pressed=true] small{color:var(--color-inverse-muted)}
+.logo-drop{display:flex;align-items:center;gap:.75rem;padding:.75rem;border:1px dashed var(--border);border-radius:var(--radius-panel)}
+.logo-mark{width:40px;height:40px;border-radius:var(--radius-panel);background:var(--primary);color:var(--primary-foreground);display:grid;place-items:center;font-weight:700}
+.invites{display:grid;gap:.5rem}
+.invite-row{display:grid;grid-template-columns:1fr 1.2fr 120px auto;gap:.5rem}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem}
+.seg.seg3{grid-template-columns:repeat(3,1fr)}
+.assumed{position:relative;outline:1.5px dashed var(--muted-foreground);outline-offset:6px;border-radius:var(--radius-panel)}
+.as-tag{position:absolute;top:-1.15rem;right:.25rem;padding:.05rem .45rem;font-size:.68rem;font-weight:700;text-transform:uppercase;background:var(--background);color:var(--muted-foreground);border:1px dashed var(--muted-foreground);border-radius:var(--radius-control)}
+.advanced{border-top:1px solid var(--border);padding-top:.75rem}
+.advanced summary{cursor:pointer;font-size:.8125rem;font-weight:500;color:var(--muted-foreground)}
+.sample{display:inline-flex;padding:.15rem .5rem;font-size:.7rem;font-weight:700;text-transform:uppercase;background:var(--color-info-soft);color:var(--info);border:1px dashed var(--info);border-radius:var(--radius-control)}
+.task{display:flex;justify-content:space-between;gap:.3rem;align-items:center;cursor:pointer}
+.task.done{text-decoration:line-through;color:var(--muted-foreground);background:var(--muted)}
+.task .mv{border:0;background:none;color:var(--muted-foreground);font-size:.75rem;padding:0 .2rem}
+.inline-note{padding:.9rem 1rem;border-radius:var(--radius-panel);background:var(--color-primary-light);color:var(--muted-foreground);font-size:.8125rem}
+.inline-note.warn{background:var(--color-warning-soft);color:var(--warning)}
+.areas{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem}
+.area{display:flex;align-items:center;gap:.5rem;padding:.55rem .7rem;border:1px solid var(--border);border-radius:var(--radius-panel);background:var(--background);font-size:.8125rem;cursor:pointer}
+.area:has(input:checked){border-color:var(--primary);background:rgba(26,58,92,.06)}
+.area input{accent-color:var(--primary)}
+.tpls{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:.75rem}
+.tpl.off{opacity:.55;background:var(--sidebar)}
+.tpl-count{display:flex;justify-content:space-between;align-items:center;gap:1rem;font-size:.8125rem;position:sticky;top:-1rem;z-index:2;background:var(--background);padding:.5rem 0;margin:-.5rem 0}
+.tpl-rail{--rail-bg:var(--background)}
+.tpl-rail .rail-ctl{display:none}
+.tpl-rail:before,.tpl-rail:after{display:none}
+.tpl-count strong{color:var(--primary)}
+.star{display:inline-flex;align-items:center;gap:.3rem;font-size:.75rem;color:var(--muted-foreground);cursor:pointer}
+.star input{accent-color:var(--primary)}
+.star.on{color:var(--primary);font-weight:600}
+.tpl{border:1px solid var(--border);border-radius:var(--radius-panel);padding:.9rem;display:grid;gap:.5rem;background:var(--background)}
+.tpl.sel{border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary)}
+.tpl-top{display:flex;align-items:flex-start;gap:.6rem}
+.tpl-top input{margin-top:.2rem;accent-color:var(--primary);width:16px;height:16px}
+.tpl-top strong{display:block}
+.tpl-top p{font-size:.75rem;color:var(--muted-foreground)}
+.tpl-meta{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+.draft{display:inline-flex;align-items:center;gap:.3rem;padding:.15rem .5rem;font-size:.7rem;font-weight:700;background:var(--color-warning-soft);color:var(--warning);border:1px solid #f3dc91;border-radius:var(--radius-control)}
+.tag{display:inline-flex;padding:.15rem .5rem;font-size:.7rem;font-weight:600;background:var(--muted);color:var(--muted-foreground);border-radius:var(--radius-control)}
+.tag.primary{background:rgba(26,58,92,.1);color:var(--primary)}
+.tpl.blank{border-style:dashed}
+.preview{border:1px solid var(--border);border-radius:var(--radius-panel);background:var(--color-surface);min-width:0;padding:1rem;display:grid;gap:.75rem}
+.preview-head{display:flex;justify-content:space-between;align-items:center;gap:1rem}
+/* horizontal rails: DashboardRail.svelte pattern (snap-x snap-proximity overflow-x-auto overscroll-x-contain scroll-smooth, focusable region) */
+.rail{position:relative;min-width:0}
+.rail-ctl{display:flex;justify-content:flex-end;align-items:center;gap:.25rem;margin-bottom:.4rem}
+.rail-ctl .help{margin-right:auto}
+.rail-ctl .btn{width:2rem;padding:0}
+.rail-ctl .btn:disabled{opacity:.5;cursor:default}
+.rail:before,.rail:after{content:"";position:absolute;bottom:.5rem;top:2.4rem;width:2.5rem;pointer-events:none;opacity:0;transition:opacity var(--duration-fast) var(--ease-standard);z-index:1}
+.rail:before{left:0;background:linear-gradient(90deg,var(--rail-bg,var(--color-surface)),transparent)}
+.rail:after{right:0;background:linear-gradient(270deg,var(--rail-bg,var(--color-surface)),transparent)}
+.rail[data-before]:before,.rail[data-after]:after{opacity:1}
+.board{display:flex;gap:.6rem;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scroll-behavior:smooth;scroll-padding-inline:.25rem;padding:.25rem .25rem .5rem}
+.board:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.board>.col{flex:0 0 15rem;scroll-snap-align:start}
+@media(prefers-reduced-motion:reduce){.board,#tpls{scroll-behavior:auto}}
+.col{background:var(--background);border:1px solid var(--border);border-radius:var(--radius-panel);padding:.6rem;display:grid;gap:.4rem;align-content:start;min-height:120px}
+.col h4{font-size:.75rem;font-weight:700;text-transform:uppercase;color:var(--muted-foreground);display:flex;justify-content:space-between}
+.task{font-size:.78rem;padding:.4rem .5rem;border:1px solid var(--border);border-radius:var(--radius-control);background:var(--background)}
+.task.grp{border-left:3px solid var(--info)}
+.matter{display:grid;gap:1rem}
+.matter-head{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;padding:1rem;border:1px solid var(--border);border-radius:var(--radius-panel)}
+.matter-head .mono{font-family:var(--font-mono);font-size:.75rem;color:var(--muted-foreground);text-transform:uppercase}
+.ok{display:inline-flex;align-items:center;gap:.4rem;color:var(--success);font-weight:600}
+.footer{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--border);padding-top:1rem}
+.footer .acts{display:flex;gap:.5rem;margin-left:auto}
+.err{color:var(--color-error);font-size:.75rem}
+[hidden]{display:none!important}
+/* below --breakpoint-sm (640px): template picker becomes one snap-scroll row (DashboardRail basis-[76%] cards) */
+@media(max-width:640px){.tpl-rail .rail-ctl{display:flex}.tpl-rail:before,.tpl-rail:after{display:block}
+ #tpls{display:flex;gap:.75rem;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scroll-behavior:smooth;padding:.25rem .25rem .5rem}
+ #tpls:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+ #tpls>.tpl{flex:0 0 76%;scroll-snap-align:start}
+ .dialog{width:100%;max-height:100dvh;border-radius:0}.shell,.w-side{padding:1rem}.grid2,.areas,.seg,.grid3,.invite-row{grid-template-columns:1fr}.app{grid-template-columns:1fr}.sb{display:none}}
+@media(max-width:900px){.w-head,.stage{grid-template-columns:1fr}.w-side{position:static}.areas,.tpls,.seg,.grid3{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="app" aria-hidden="true" inert>
+  <aside class="sb">
+    <div class="sb-brand">Linchpin</div>
+    <div class="sb-tenant"><span id="sbTenant">Example Legal PC</span><span>⌄</span></div>
+    <div class="sb-search">⌕ Search workspace</div>
+    <div class="sb-group">
+      <a class="sb-item"><i></i>My deadlines</a>
+      <a class="sb-item on"><i></i>Today</a>
+      <a class="sb-item"><i></i><span id="sbMatters">Matters</span></a>
+      <a class="sb-item"><i></i>Workflows</a>
+      <a class="sb-item"><i></i>Contacts</a>
+      <a class="sb-item"><i></i>Files</a>
+    </div>
+    <div class="sb-group"><div class="sb-label">Billing</div><a class="sb-item"><i></i>Invoices</a><a class="sb-item"><i></i>Fee estimates</a></div>
+    <div class="sb-group"><div class="sb-label">Settings</div><a class="sb-item"><i></i>Settings</a></div>
+  </aside>
+  <main class="main"><div class="container">
+    <div class="hdr"><h1>Today</h1><button class="btn btn-default">+ New Organization</button></div>
+    <div class="card"><span class="tag">Setup in progress</span><div class="bar" style="width:60%"></div><div class="bar" style="width:40%"></div></div>
+    <div class="ghost-rows"><div class="card"></div><div class="card"></div><div class="card"></div><div class="card"></div></div>
+  </div></main>
+</div>
+
+<div class="overlay"></div>
+<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dTitle">
+  <div class="w-head">
+    <div style="display:grid;gap:1rem">
+      <div class="eyebrows"><span class="eyebrow" id="eyeFirm">Example Legal PC</span><span class="eyebrow subdued">Setup center</span></div>
+      <div class="d-title" id="dTitle">Welcome to Linchpin</div>
+      <p class="subtitle">Tell us about you, your firm and your practice. We'll suggest starter templates and set up a sample <span class="mLabelLower">matter</span> to explore.</p>
+      <div class="chips" id="chips"></div>
+    </div>
+    <div class="prog">
+      <div class="prog-top"><div><span>Setup progress</span><strong id="progNum">01/04</strong></div><span class="prog-state" id="progState">Required</span></div>
+      <div class="meter" role="progressbar" aria-valuemin="1" aria-valuemax="4" id="meter"><span id="meterFill"></span></div>
+      <p id="progCap"></p>
+    </div>
+  </div>
+
+  <div class="stage">
+    <aside class="w-side">
+      <div style="display:grid;gap:.85rem">
+        <div class="pills"><span class="pill" id="sideNum">01</span><span class="pill g" id="sideType">Required</span></div>
+        <h2 id="sideTitle"></h2>
+        <p class="desc" id="sideDesc"></p>
+        <ul class="hl" id="sideHl"></ul>
+      </div>
+      <nav class="plan" id="plan" aria-label="Setup progress"></nav>
+      <div class="note" id="sideNote" hidden></div>
+    </aside>
+
+    <div class="shell">
+      <div class="intro">
+        <div><span class="kicker">Setup center</span><h2 id="shellTitle"></h2><p id="shellDesc"></p></div>
+        <div class="type-badge" id="shellType">Required</div>
+      </div>
+
+      <!-- STEP 1: About you -->
+      <section data-step="1" class="grid2">
+        <div class="field"><label for="ownName">Full name</label><input class="input" id="ownName" value="Alex Example"><span class="err" id="ownErr" hidden>Your name is required</span></div>
+        <div class="field"><label for="ownEmail">Email</label><input class="input" id="ownEmail" type="email" value="owner@example.com"></div>
+        <div class="field"><label for="ownPhone">Phone</label><input class="input" id="ownPhone" type="tel" placeholder="(555) 555-0100"></div>
+        <div></div>
+        <div class="field full"><span class="label">Location</span>
+          <div class="grid3">
+            <div class="field"><label class="help" for="country">Country</label><select class="input" id="country"><option selected>Canada</option><option>United States</option><option>Other</option></select></div>
+            <div class="field"><label class="help" for="prov">Province / territory</label><select class="input" id="prov"><option selected>Ontario</option><option>British Columbia</option><option>Alberta</option><option>Quebec</option><option>Nova Scotia</option><option>Other</option></select></div>
+            <div class="field"><label class="help" for="juris">Jurisdiction of practice</label><select class="input" id="juris"><option selected>Ontario</option><option>British Columbia</option><option>Alberta</option><option>Quebec</option><option>Federal</option></select></div>
+          </div></div>
+        <div class="field full assumed"><span class="as-tag">assumed · Q11 open</span><span class="label">Licensee</span>
+          <div class="seg seg3" id="licType" role="group" aria-label="Licence type">
+            <button type="button" data-v="lawyer" aria-pressed="true"><strong>Lawyer</strong><small>LSO lawyer licence (L1)</small></button>
+            <button type="button" data-v="paralegal" aria-pressed="false"><strong>Paralegal</strong><small>LSO paralegal licence (P1)</small></button>
+            <button type="button" data-v="none" aria-pressed="false"><strong>Not licensed</strong><small>Staff, consultant or other</small></button>
+          </div>
+          <div class="field" id="lsoWrap" style="max-width:20rem;margin-top:.5rem"><label for="lso">LSO licence number</label><input class="input" id="lso" placeholder="e.g. 12345A"><span class="help">Saved on your user profile, not the firm.</span></div>
+        </div>
+      </section>
+
+      <!-- STEP 2: Your firm -->
+      <section data-step="2" class="grid2" hidden>
+        <div class="field full"><label for="firmName">Firm name</label><input class="input" id="firmName" value="Example Legal PC"><span class="err" id="nameErr" hidden>Firm name is required</span></div>
+        <div class="field full"><span class="label">Firm type</span>
+          <div class="seg" id="firmType" role="group" aria-label="Firm type">
+            <button type="button" data-v="law" aria-pressed="true"><strong>Law firm</strong><small>LSO lawyer licensee</small></button>
+            <button type="button" data-v="paralegal" aria-pressed="false"><strong>Paralegal</strong><small>LSO paralegal licensee</small></button>
+            <button type="button" data-v="consulting" aria-pressed="false"><strong>Consulting</strong><small>Advisory practice</small></button>
+            <button type="button" data-v="other" aria-pressed="false"><strong>Other</strong><small>Professional services</small></button>
+          </div>
+        </div>
+        <div class="field"><label for="size">Firm size</label><select class="input" id="size"><option>Just me</option><option selected>2–5 people</option><option>6–15 people</option><option>16+ people</option></select></div>
+        <div></div>
+        <div class="field full"><span class="label">Firm logo</span>
+          <div class="logo-drop"><span class="logo-mark" id="logoMark">EL</span><div style="flex:1"><strong style="font-size:.8125rem">Upload logo</strong><div class="help">PNG, JPG or SVG, up to 500 KB. Used on invoices and fee estimates.</div></div><button class="btn btn-outline btn-sm" type="button">Choose file</button></div></div>
+        <div class="field full"><span class="label">Team members <span class="tag">Optional</span></span>
+          <div class="invites" id="invites">
+            <div class="invite-row"><input class="input" placeholder="Name" aria-label="Team member name"><input class="input" type="email" placeholder="colleague@example.com" aria-label="Team member email"><select class="input" aria-label="Role"><option>Member</option><option>Admin</option></select><button class="btn btn-ghost btn-sm" type="button" data-rm>Remove</button></div>
+          </div>
+          <div><button class="btn btn-ghost btn-sm" type="button" id="addInvite">+ Add another</button></div>
+          <span class="help">Invites go out when you finish setup.</span>
+        </div>
+        <details class="advanced full"><summary>Advanced</summary>
+          <div class="field" style="max-width:20rem;margin-top:.75rem"><label for="mLabel">Matter label</label>
+            <select class="input" id="mLabel"><option>Matter</option><option>Case</option><option>Engagement</option><option>Project</option><option>File</option></select>
+            <span class="help">What your sidebar and boards call a piece of client work. Default follows firm type.</span></div>
+        </details>
+      </section>
+
+      <!-- STEP 3: Your practice -->
+      <section data-step="3" style="display:grid;gap:1.25rem" hidden>
+        <div class="inline-note warn" id="paraNote" hidden><strong>Paralegal scope:</strong> only areas an LSO paralegal licensee may provide are listed.</div>
+        <div class="inline-note" id="consultNote" hidden>Consulting firms can skip areas of law; pick any that apply to the work you advise on.</div>
+        <div class="field"><span class="label">Areas of practice <span class="help">(LSO Main Area(s) of Law / Legal Services)</span></span>
+          <div class="areas" id="areas"></div></div>
+        <div class="grid2">
+          <div class="field"><label for="primary">Primary practice area</label><select class="input" id="primary"></select><span class="help">Ranks your templates and builds the sample <span class="mLabelLower">matter</span>.</span></div>
+          <div class="field full"><label for="pdesc">Describe your practice <span class="tag">Optional</span></label><textarea class="input" id="pdesc" rows="2" placeholder="e.g. Fixed-fee incorporations and contract work for owner-managed businesses."></textarea><span class="help">Used by AI to tailor suggestions and drafts.</span></div>
+        </div>
+        <div class="field"><span class="label">Templates</span>
+          <div class="inline-note" id="tplNote"></div></div>
+        <div class="tpl-count"><span id="tplCount" aria-live="polite"></span><span class="help" id="tplHint"></span></div>
+        <div class="rail tpl-rail" id="tplRail">
+          <div class="rail-ctl"><span class="help">Swipe for all seven</span><button class="btn btn-outline btn-sm" type="button" data-rail="-1" aria-label="Previous templates">‹</button><button class="btn btn-outline btn-sm" type="button" data-rail="1" aria-label="Next templates">›</button></div>
+          <div class="tpls" id="tpls" role="region" aria-label="Starter templates" tabindex="0"></div>
+        </div>
+        <div class="tpls"><div class="tpl blank" id="blankCard"></div></div>
+        <div class="preview" id="preview">
+          <div class="preview-head"><div><span class="kicker" style="margin:0">Preview</span><h3 style="font-size:1rem" id="pvTitle"></h3></div><span class="draft">⚠ Draft: review before relying on it</span></div>
+          <div class="rail"><div class="rail-ctl"><span class="help">Scroll for every stage</span><button class="btn btn-outline btn-sm" type="button" data-rail="-1" aria-label="Previous stages">‹</button><button class="btn btn-outline btn-sm" type="button" data-rail="1" aria-label="Next stages">›</button></div>
+            <div class="board" id="pvBoard" role="region" aria-label="Template stages" tabindex="0"></div></div>
+        </div>
+      </section>
+
+      <!-- STEP 4: Try a sample matter -->
+      <section data-step="4" class="matter assumed" hidden>
+        <span class="as-tag">assumed · Q10 open</span>
+        <div class="matter-head">
+          <div><span class="mono" id="mxId">M-SAMPLE</span><h3 style="font-size:1.125rem;display:flex;gap:.5rem;align-items:center"><span id="mxTitle"></span><span class="sample">Sample</span></h3><p class="help" id="mxFrom"></p></div>
+          <div style="text-align:right"><span class="help">Client</span><div><strong>Sample Client Inc.</strong> <span class="tag">Placeholder</span></div></div>
+        </div>
+        <div class="preview">
+          <div class="preview-head"><div><span class="kicker" style="margin:0">Stage board</span><h3 style="font-size:1rem" id="mxBoardTitle"></h3></div><span class="draft" id="mxDraft">⚠ Draft: review before relying on it</span></div>
+          <div class="rail"><div class="rail-ctl"><span class="help">Scroll for every stage</span><button class="btn btn-outline btn-sm" type="button" data-rail="-1" aria-label="Previous stages">‹</button><button class="btn btn-outline btn-sm" type="button" data-rail="1" aria-label="Next stages">›</button></div>
+            <div class="board" id="mxBoard" role="region" aria-label="Sample stage board" tabindex="0"></div></div>
+          <span class="help">Try it: click a task to tick it off, or move it to the next stage with →.</span>
+        </div>
+        <div class="grid2">
+          <div class="note"><strong>Templates installed</strong><p id="mxInstalled"></p></div>
+          <div class="note"><strong>Just a sandbox</strong><p>The sample is skipped by reports, invoices and conflict checks. Delete it any time from its <span class="mLabelLower">matter</span> page; the placeholder client goes with it.</p></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div class="footer">
+    <button class="btn btn-ghost" type="button" id="skip">Skip Setup</button>
+    <div class="acts"><button class="btn btn-outline" type="button" id="back">Back</button><button class="btn btn-default" type="button" id="next">Continue</button></div>
+  </div>
+</div>
+
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const TRANS=['Intake','Strategy session','Draft','Review with client','Complete'];
+const T={
+ contract:{n:'Contract review',d:'Generic commercial review, either side of the deal.',stages:TRANS,tasks:{'Intake':['Conflict check','Collect agreement + background'],'Strategy session':['Identify key risks with client'],'Draft':['Redline and issues list'],'Review with client':['Walk through redline','Negotiate open points'],'Complete':['Execution copy filed']}},
+ inc:{n:'Incorporation',d:'Ontario filing and organization.',stages:TRANS,tasks:{'Intake':['Conflict check','NUANS name search'],'Strategy session':['Share structure + directors'],'Draft':['Articles of incorporation','By-laws, org resolutions'],'Review with client':['Sign org documents'],'Complete':['Minute book delivered']}},
+ startup:{n:'Startup package',d:'Incorporation + one key agreement + NDA.',stages:TRANS,tasks:{'Intake':['Conflict check','NUANS name search'],'Strategy session':['Pick the key agreement with client'],'Draft':['Articles + org resolutions','Key agreement (client chooses)','Mutual NDA'],'Review with client':['Review + sign package'],'Complete':['Minute book delivered']},grp:['Key agreement (client chooses)']},
+ resi:{n:'Residential purchase',d:'Ontario purchase through closing.',proc:true,stages:['Intake','Agreement review','Title search & requisitions','Closing prep','Closing','Post-closing'],tasks:{'Intake':['Conflict check, ID verification'],'Agreement review':['Review APS conditions'],'Title search & requisitions':['Title search','Send requisitions'],'Closing prep':['Statement of adjustments','Mortgage instructions'],'Closing':['Register transfer','Release funds'],'Post-closing':['Reporting letter']}},
+ lit:{n:'Litigation',d:'Civil claim from intake to resolution.',proc:true,stages:['Intake','Pleadings','Discovery','Mediation','Pre-trial','Resolution'],tasks:{'Intake':['Conflict check','Limitation date'],'Pleadings':['Statement of claim / defence'],'Discovery':['Affidavit of documents','Examinations'],'Mediation':['Mediation brief'],'Pre-trial':['Pre-trial brief'],'Resolution':['Settlement or judgment','Close file']}},
+ wills:{n:'Wills',d:'Wills and powers of attorney.',stages:TRANS,tasks:{'Intake':['Conflict check','Estate questionnaire'],'Strategy session':['Plan executors + beneficiaries'],'Draft':['Will','POA property + personal care'],'Review with client':['Signing meeting with witnesses'],'Complete':['Originals stored']}},
+ family:{n:'Family',d:'Separation, support and parenting.',proc:true,stages:['Intake','Financial disclosure','Case conference','Negotiation','Order / agreement','Closed'],tasks:{'Intake':['Conflict check','Separation date'],'Financial disclosure':['Financial statement (Form 13.1)'],'Case conference':['Case conference brief'],'Negotiation':['Offer to settle'],'Order / agreement':['Separation agreement or order'],'Closed':['Reporting letter']}}
+};
+const FALLBACK={n:'Five-stage board',stages:TRANS,tasks:{'Intake':['Conflict check','Engagement letter'],'Strategy session':['Plan the work'],'Draft':['Prepare deliverable'],'Review with client':['Client review'],'Complete':['Close file']}};
+const LAW_AREAS=['Aboriginal','Administrative','Bankruptcy & Insolvency','Civil Litigation','Construction','Corporate/Commercial','Criminal','Employment/Labour','Family','Immigration','Intellectual Property','Real Estate','Tax','Wills, Estates & Trusts'];
+const PARA_AREAS=['Small Claims Court','Tribunals (incl. Landlord and Tenant Board)','Provincial Offences','Summary Conviction (criminal, limited)'];
+const AREA_TPL={'Corporate/Commercial':['contract','inc','startup'],'Real Estate':['resi'],'Civil Litigation':['lit'],'Small Claims Court':['lit'],'Family':['family'],'Wills, Estates & Trusts':['wills']};
+const LABEL_DEFAULT={law:'Matter',paralegal:'Case',consulting:'Engagement',other:'Matter'};
+const S={step:1,lic:'lawyer',type:'law',typeTouched:false,areas:new Set(['Corporate/Commercial','Wills, Estates & Trusts']),primary:'Corporate/Commercial',sel:null,pri:null,blank:false,preview:null,labelTouched:false,done:new Set(),moved:{}};
+const STEPS=[
+ {t:'About you',d:'Your name, contact details, location and licence.',req:true,hl:['Name, email, phone','Country, province, jurisdiction','Licence type + LSO number']},
+ {t:'Your firm',d:'Firm name, type, size, logo and team.',req:true,hl:['Firm type','Firm size','Logo','Team members (optional)']},
+ {t:'Your practice',d:'Areas of practice, a short description and up to three templates.',req:true,hl:['LSO areas of practice','Primary area','Description feeds AI','Pick up to 3 of 7 templates','Star one as primary']},
+ {t:'Try a sample matter',d:'A sample built from your primary template, to play with.',req:false,hl:['Labelled Sample, placeholder client','Stage board + tasks to try','Delete any time']}
+];
+const label=()=>$('#mLabel').value;
+function areaList(){return S.type==='paralegal'?PARA_AREAS:LAW_AREAS}
+// ranked: primary area's templates first, then other selected areas, deduped
+function ranked(){const o=[];[S.primary,...S.areas].forEach(a=>(AREA_TPL[a]||[]).forEach(k=>{if(!o.includes(k))o.push(k)}));return o}
+function top3(){return ranked().slice(0,3)}
+const MAX=3;
+function primaryTpl(){if(S.blank)return null;if(S.pri&&S.sel.has(S.pri))return S.pri;const c=(AREA_TPL[S.primary]||[]).filter(k=>S.sel.has(k));return c[0]||[...S.sel].find(k=>ranked().includes(k))||null}
+function sampleTpl(){const pk=primaryTpl();const t=pk?T[pk]:FALLBACK;const st={};t.stages.forEach(x=>st[x]=[...(t.tasks[x]||[])]);Object.entries(S.moved).forEach(([task,to])=>{Object.values(st).forEach(l=>{const i=l.indexOf(task);if(i>=0)l.splice(i,1)});st[to].push(task)});return {...t,tasks:st}}
+function renderBoard(el,tpl,live){el.innerHTML=tpl.stages.map((st,i)=>`<div class="col"><h4>${st}<span>${(tpl.tasks[st]||[]).length}</span></h4>${(tpl.tasks[st]||[]).map(x=>`<div class="task${(tpl.grp||[]).includes(x)?' grp':''}${live&&S.done.has(x)?' done':''}" ${live?`data-task="${x}"`:''}><span>${x}</span>${live&&i<tpl.stages.length-1?`<button class="mv" type="button" data-mv="${x}" data-to="${tpl.stages[i+1]}" aria-label="Move to ${tpl.stages[i+1]}">→</button>`:''}</div>`).join('')}</div>`).join('')}
+// DashboardRail.updateControls / move: fades + prev/next follow scroll position
+function railUpdate(track){const r=track.closest('.rail');if(!r)return;const b=track.scrollLeft>1,a=track.scrollLeft+track.clientWidth<track.scrollWidth-1;r.toggleAttribute('data-before',b);r.toggleAttribute('data-after',a);const[p,n]=r.querySelectorAll('[data-rail]');p.disabled=!b;n.disabled=!a}
+function railMove(track,dir){const f=track.firstElementChild,s=f&&f.nextElementSibling;if(!s)return;track.scrollBy({left:(s.getBoundingClientRect().left-f.getBoundingClientRect().left)*dir})}
+const railObs=new ResizeObserver(es=>es.forEach(e=>railUpdate(e.target)));
+['#pvBoard','#mxBoard','#tpls'].forEach(id=>{const t=$(id);t.addEventListener('scroll',()=>railUpdate(t),{passive:true});railObs.observe(t)});
+const railsNow=()=>requestAnimationFrame(()=>['#pvBoard','#mxBoard','#tpls'].forEach(id=>railUpdate($(id))));
+function renderAreas(){
+ const list=areaList();S.areas=new Set([...S.areas].filter(a=>list.includes(a)));
+ if(!S.areas.size&&S.type!=='consulting')S.areas.add(list[0]);
+ $('#areas').innerHTML=list.map(a=>`<label class="area"><input type="checkbox" value="${a}" ${S.areas.has(a)?'checked':''}> ${a}</label>`).join('');
+ const opts=[...S.areas];if(!opts.includes(S.primary))S.primary=opts[0]||'';
+ $('#primary').innerHTML=opts.length?opts.map(a=>`<option ${a===S.primary?'selected':''}>${a}</option>`).join(''):'<option value="">None selected</option>';
+ $('#paraNote').hidden=S.type!=='paralegal';$('#consultNote').hidden=S.type!=='consulting';
+}
+function tplCard(k,rec){const t=T[k],on=S.sel.has(k)&&!S.blank,pk=primaryTpl(),off=S.blank||(!on&&S.sel.size>=MAX);return `<div class="tpl ${on?'sel':''} ${off?'off':''}" ${off&&!S.blank?'title="Deselect one to choose another"':''}><div class="tpl-top"><input type="checkbox" data-k="${k}" ${on?'checked':''} ${off?'disabled':''} aria-label="${t.n}"><div style="flex:1"><strong>${t.n}</strong><p>${t.d}</p></div><button class="btn btn-ghost btn-sm" type="button" data-pv="${k}">Preview</button></div><div class="tpl-meta"><span class="draft">⚠ Draft: review before relying on it</span>${rec?'<span class="tag primary">Recommended</span>':''}<span class="tag">${t.proc?'Procedure stages':'5 stages'}</span></div>${on?`<label class="star ${k===pk?'on':''}"><input type="radio" name="pri" data-pri="${k}" ${k===pk?'checked':''}> ${k===pk?'★ Primary: builds your sample '+label().toLowerCase():'☆ Make primary'}</label>`:''}</div>`}
+function renderTpls(){
+ const top=top3();if(S.sel===null){S.sel=new Set(top);S.pri=null}
+ const pk=primaryTpl();if(pk)S.pri=pk;
+ $('#tplNote').innerHTML=(top.length?`Choose up to ${MAX} of the seven starter templates. ${top.length} matching your practice areas ${top.length>1?'are':'is'} pre-selected. `:`No starter template matches <strong>${S.primary||'your practice'}</strong>, so none is pre-selected. Choose up to ${MAX}, or start blank. `)+`Your sample ${label().toLowerCase()} uses <strong>${pk?T[pk].n:'the five-stage board: '+TRANS.join(' → ')}</strong>${pk?' (starred primary)':''}.`;
+ $('#tpls').innerHTML=Object.keys(T).map(k=>tplCard(k,top.includes(k))).join('');
+ $('#tplCount').innerHTML=S.blank?'Starting blank: no templates will be installed.':`<strong>${S.sel.size} of ${MAX}</strong> selected`;
+ $('#tplHint').textContent=!S.blank&&S.sel.size>=MAX?'Deselect one to choose another.':'';
+ $('#blankCard').className='tpl blank'+(S.blank?' sel':'');
+ $('#blankCard').innerHTML=`<div class="tpl-top"><input type="checkbox" id="blank" ${S.blank?'checked':''} aria-label="Start blank"><div><strong>Start blank</strong><p>Install no templates. Your sample ${label().toLowerCase()} uses the five-stage board.</p></div></div>`;
+ const pv=S.preview||pk||top[0]||'contract';
+ $('#pvTitle').textContent=T[pv].n+(T[pv].proc?' · procedure-specific stages':' · '+TRANS.join(' → '));renderBoard($('#pvBoard'),T[pv]);railsNow();
+}
+function renderMatter(){
+ const pk=primaryTpl(),tpl=sampleTpl(),L=label();
+ $('#mxId').textContent=L.charAt(0)+'-SAMPLE';
+ $('#mxTitle').textContent=`${pk?T[pk].n:(S.primary||'General')} for Sample Client Inc.`;
+ $('#mxFrom').textContent=pk?`Built from the ${T[pk].n} starter template, matched to primary area ${S.primary}.`:`No template matches ${S.primary||'your practice'}; using the five-stage board.`;
+ $('#mxBoardTitle').textContent=tpl.stages.join(' → ');$('#mxDraft').hidden=!pk;renderBoard($('#mxBoard'),tpl,true);railsNow();
+ const inst=S.blank?[]:[...S.sel].map(k=>T[k].n);$('#mxInstalled').textContent=inst.length?inst.join(', ')+'. Each stays marked Draft until reviewed.':'None (started blank).';
+}
+function render(){
+ const s=S.step,st=STEPS[s-1],L=label();
+ $$('.mLabelLower').forEach(e=>e.textContent=L.toLowerCase());$('#sbMatters').textContent=L+'s';
+ const nm=$('#firmName').value.trim()||'Your firm';$('#eyeFirm').textContent=nm;$('#sbTenant').textContent=nm;
+ $('#logoMark').textContent=nm.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
+ const title=i=>i===4?'Try a sample '+L.toLowerCase():STEPS[i-1].t;
+ $('#chips').innerHTML=STEPS.map((x,i)=>`<button class="chip" data-go="${i+1}" ${i+1===s?'aria-current="step"':''}>${title(i+1)}</button>`).join('');
+ $('#progNum').textContent=`0${s}/04`;$('#meterFill').style.width=(s/4*100)+'%';$('#meter').setAttribute('aria-valuenow',s);
+ $('#progState').textContent=st.req?'Required':'Optional';$('#progCap').textContent=title(s)+' · '+st.d;
+ $('#sideNum').textContent='0'+s;$('#sideType').textContent=st.req?'Required':'Optional';$('#sideTitle').textContent=title(s);$('#sideDesc').textContent=st.d;
+ $('#sideHl').innerHTML=st.hl.map(h=>`<li>${h}</li>`).join('');
+ $('#plan').innerHTML=STEPS.map((x,i)=>{const n=i+1,state=n<s?'Done':n===s?(x.req?'Required':'Optional'):'Recommended';return `<button type="button" class="step-card ${n<s?'done':''}" data-go="${n}" ${n===s?'aria-current="step"':''}><span class="idx">0${n}</span><strong>${title(n)}</strong><p>${x.d}</p><span class="st">${state}</span></button>`}).join('');
+ const notes={1:['Your profile','Licence details belong to you, not the firm. Team members fill in their own when they join.'],3:['Draft templates','All seven were drafted from public Ontario practice knowledge and have not had a lawyer\'s review yet. The badge comes off each one once reviewed.'],4:['Sample, not real','The sample uses a placeholder client and is excluded from reports, invoices and conflict checks. Delete it any time.']};
+ $('#sideNote').hidden=!notes[s];if(notes[s])$('#sideNote').innerHTML=`<strong>${notes[s][0]}</strong><p>${notes[s][1]}</p>`;
+ $('#shellTitle').textContent=title(s);$('#shellDesc').textContent=st.d;$('#shellType').textContent=st.req?'Required':'Optional';
+ $$('section[data-step]').forEach(e=>e.hidden=+e.dataset.step!==s);
+ $('#lsoWrap').hidden=S.lic==='none';
+ if(s===3){renderAreas();renderTpls()}if(s===4)renderMatter();
+ $('#back').hidden=s===1;$('#skip').textContent=s===4?"Skip, I'll create my own":'Skip Setup';
+ $('#next').textContent=s===3?'Install templates':s===4?'Explore sample '+L.toLowerCase():'Continue';
+}
+function go(n){
+ const own=!$('#ownName').value.trim(),firm=!$('#firmName').value.trim();
+ $('#ownErr').hidden=!(own&&n>1);$('#nameErr').hidden=!(firm&&n>2);
+ if(own&&n>1)n=1;else if(firm&&n>2)n=2;
+ S.step=Math.max(1,Math.min(4,n));render()}
+function setType(v){S.type=v;$$('#firmType button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));if(!S.labelTouched)$('#mLabel').value=LABEL_DEFAULT[v];if(v==='consulting')S.areas.clear();S.sel=null;S.moved={};renderAreas()}
+document.addEventListener('click',e=>{
+ const rb=e.target.closest('[data-rail]');if(rb)return railMove(rb.closest('.rail').querySelector('.board,.tpls'),+rb.dataset.rail);
+ const g=e.target.closest('[data-go]');if(g)return go(+g.dataset.go);
+ const lt=e.target.closest('#licType button');if(lt){S.lic=lt.dataset.v;$$('#licType button').forEach(b=>b.setAttribute('aria-pressed',b===lt));if(!S.typeTouched&&S.lic!=='none')setType(S.lic==='paralegal'?'paralegal':'law');return render()}
+ const ft=e.target.closest('#firmType button');if(ft){S.typeTouched=true;setType(ft.dataset.v);return render()}
+ const pv=e.target.closest('[data-pv]');if(pv){S.preview=pv.dataset.pv;return renderTpls()}
+ const mv=e.target.closest('[data-mv]');if(mv){S.moved[mv.dataset.mv]=mv.dataset.to;return renderMatter()}
+ const tk=e.target.closest('[data-task]');if(tk){const x=tk.dataset.task;S.done.has(x)?S.done.delete(x):S.done.add(x);return renderMatter()}
+ if(e.target.closest('[data-rm]')){const r=e.target.closest('.invite-row');if($$('.invite-row').length>1)r.remove();else r.querySelectorAll('input').forEach(i=>i.value='');return}
+});
+$('#addInvite').onclick=()=>{const r=$('.invite-row').cloneNode(true);r.querySelectorAll('input').forEach(i=>i.value='');$('#invites').append(r)};
+$('#mLabel').onchange=()=>{S.labelTouched=true;render()};
+$('#firmName').oninput=render;
+$('#areas').onchange=e=>{const v=e.target.value;e.target.checked?S.areas.add(v):S.areas.delete(v);S.sel=null;S.moved={};renderAreas();renderTpls()};
+$('#primary').onchange=e=>{S.primary=e.target.value;S.sel=null;S.moved={};renderTpls()};
+const onTpl=e=>{const d=e.target.dataset;if(e.target.id==='blank'){S.blank=e.target.checked}else if(d.pri){S.pri=d.pri}else if(d.k){const k=d.k;if(e.target.checked){if(S.sel.size<MAX)S.sel.add(k)}else{S.sel.delete(k);if(S.pri===k)S.pri=null}}S.moved={};renderTpls()};
+['#tpls','#blankCard'].forEach(id=>$(id).onchange=onTpl);
+$('#next').onclick=()=>S.step<4?go(S.step+1):alert('Opens the sample '+label().toLowerCase()+' (prototype).');
+$('#back').onclick=()=>go(S.step-1);
+$('#skip').onclick=()=>alert(S.step===4?'Closes setup without a sample; opens New '+label().toLowerCase()+' (prototype).':'Skip Setup closes the wizard (prototype).');
+renderAreas();render();
+</script>
+</body>
+</html>

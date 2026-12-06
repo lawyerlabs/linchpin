@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# The one command the release workflow may run on a fleet server, as root through sudo:
+#
+#   sudo /usr/local/sbin/linchpin-fleet-update 0.2.0 < images.env
+#
+# It updates the Linchpin install in /opt/linchpin to a published stable release, pinned to the release's image
+# digests (images.env on standard input), with the pre-update backup update.sh always takes.
+#
+# Exit codes: 0 updated; 10 already on this version, nothing changed; anything else failed.
+set -euo pipefail
+
+DIR="${LINCHPIN_DIR:-/opt/linchpin}"
+ALREADY_ON_VERSION=10
+MAX_PINS_BYTES=4096
+
+fail() { printf 'linchpin-fleet-update: %s\n' "$*" >&2; exit 1; }
+
+[ "$#" -eq 1 ] || fail "usage: linchpin-fleet-update X.Y.Z < images.env"
+version="${1#v}"
+# Stable releases only: candidates go to the demo, never to this fleet.
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "expected a stable version such as 0.2.0, got '$1'"
+
+[ -x "$DIR/update.sh" ] && [ -f "$DIR/.env" ] || fail "no Linchpin install in $DIR"
+# update.sh prints a newly created backup password once. Here its output goes to the workflow log, so an install
+# without one must be updated by hand first, where the password can be shown to a person and stored.
+grep -q '^RESTIC_PASSWORD=.' "$DIR/.env" \
+  || fail "this install has no backup password yet. Run $DIR/update.sh $version by hand once, then retry."
+
+# Only move forward. Older stable releases stay published, and a re-run or a mistake must not roll a server back
+# across database migrations. A release candidate of the same version (0.2.0-rc.4) counts as older than 0.2.0.
+current="$(sed -n 's/^LINCHPIN_VERSION=//p' "$DIR/.env" | tail -n 1)"
+[[ $current =~ ^[0-9]+\.[0-9]+\.[0-9]+(-.+)?$ ]] \
+  || fail "the installed version ('$current') is not a release. Run $DIR/update.sh $version by hand once, then retry."
+if [ "$current" = "$version" ]; then
+  echo "linchpin-fleet-update: already on $version; nothing to do"
+  exit "$ALREADY_ON_VERSION"
+fi
+core="${current%%-*}"
+if [ "$core" != "$version" ] && [ "$(printf '%s\n%s\n' "$core" "$version" | sort -V | tail -n 1)" = "$core" ]; then
+  fail "$version is older than the installed $current; refusing to downgrade"
+fi
+
+pins="$(mktemp)"
+trap 'rm -f "$pins"' EXIT
+head -c "$((MAX_PINS_BYTES + 1))" > "$pins"
+[ -s "$pins" ] || fail "expected the release's images.env on standard input"
+[ "$(wc -c < "$pins")" -le "$MAX_PINS_BYTES" ] || fail "images.env is larger than $MAX_PINS_BYTES bytes; refusing it"
+
+# update.sh checks each pin against the published release before changing anything.
+"$DIR/update.sh" "$version" "$pins" </dev/null

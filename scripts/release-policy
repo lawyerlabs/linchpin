@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Shared release checks for the host, maintainer commands and tag workflow.
+set -euo pipefail
+repo=lawyerlabs/linchpin
+github() {
+  curl -fsS --retry 2 -H "Authorization: Bearer ${GH_TOKEN:?GitHub token required}" \
+    "https://api.github.com/repos/$repo/$1"
+}
+shared_ci_jobs() {
+  local run_id=$1
+  local promotion=${2:-false}
+  local base_sha=${3:-}
+  [[ $run_id =~ ^[1-9][0-9]*$ ]] || return 1
+  github "actions/runs/$run_id/jobs?filter=latest&per_page=100" |
+    jq -e --argjson promotion "$promotion" --arg base "$base_sha" '
+      .total_count == (.jobs | length) and
+      ($base == "" or any(.jobs[]; .name == "contributor-attribution" and
+        any(.steps[]; .name == ("Verify contributor attribution against " + $base) and .conclusion == "success"))) and
+      (.jobs | map(select(.name != "promotion" or .conclusion != "skipped")) |
+        (["contributor-attribution", "backend", "lint", "frontend", "docker",
+          "integration-test (1, 4)", "integration-test (2, 4)",
+          "integration-test (3, 4)", "integration-test (4, 4)"]
+          + (if $promotion then ["promotion"] else [] end) - map(.name) | length == 0) and
+        all(.[]; .status == "completed" and .conclusion == "success" and
+          ((.runner_name // "") | test("^local-ci-[123]$")) and
+          (.labels | map(ascii_downcase) | contains(["self-hosted", "linux", "local-ci"]))))
+    ' >/dev/null || { echo "Missing successful shared local-ci jobs for run $run_id" >&2; return 1; }
+}
+green_push() {
+  local run_id
+  run_id=$(github "actions/workflows/ci.yml/runs?branch=$1&event=push&head_sha=$2&per_page=1" |
+    jq -er '.workflow_runs[0] | select(.conclusion == "success") | .id') || {
+      echo "Missing successful $1 push CI for $2" >&2; return 1;
+    }
+  shared_ci_jobs "$run_id"
+}
+candidate_commit() {
+  [[ $1 =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[1-9][0-9]*$ ]] || { echo "Expected vX.Y.Z-rc.N" >&2; return 1; }
+  git rev-parse --verify "refs/tags/$1^{commit}"
+}
+candidate_images() {
+  local tag=$1 service ref digest
+  for service in api frontend; do
+    ref="ghcr.io/$repo/$service"
+    digest=$(docker buildx imagetools inspect "$ref:${tag#v}" | awk '/^Digest:/ {print $2}')
+    [[ $digest =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "Invalid $service manifest digest" >&2; return 1; }
+    printf 'LINCHPIN_%s_IMAGE=%s@%s\n' "${service^^}" "$ref" "$digest"
+  done
+}
+tested_pair() {
+  local proof
+  proof=$(sha256sum "$3" | cut -d' ' -f1)
+  github "commits/$2/status?per_page=100" |
+    jq -e --arg ctx "linchpin/demo/$1" --arg proof "$proof" \
+      'any(.statuses[]; .context == $ctx and .state == "success" and .description == $proof)' >/dev/null || {
+      echo "Missing authenticated demo result for $1 and this image pair" >&2; return 1;
+    }
+}

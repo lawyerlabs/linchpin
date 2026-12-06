@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Resolve the RC belonging to the merged release PR, never the current dev tip.
+set -euo pipefail
+source "$(dirname "$0")/release-policy"
+tag=$1
+sha=$2
+[[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && $sha =~ ^[a-f0-9]{40}$ ]]
+git merge-base --is-ancestor "$sha" origin/main
+green_push main "$sha"
+pr=$(github "commits/$sha/pulls" | jq -er --arg sha "$sha" --arg repo "$repo" \
+  '[.[] | select(.merged_at and .merge_commit_sha == $sha and .base.ref == "main" and .head.repo.full_name == $repo and (.head.ref | startswith("release/")))] | if length == 1 then first else error("Expected one merged release PR") end')
+rc=$(jq -r '.head.ref | ltrimstr("release/")' <<<"$pr")
+candidate=$(candidate_commit "$rc")
+[[ ${rc%-rc.*} == "$tag" && $(jq -r .head.sha <<<"$pr") == "$candidate" ]]
+[[ $(git rev-parse "$sha^{tree}") == "$(git rev-parse "$candidate^{tree}")" ]]
+echo "$rc"

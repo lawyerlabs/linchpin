@@ -1,0 +1,186 @@
+@import "./lib/styles/public-interface.css";
+/*
+ * App stylesheet entry: Tailwind v4 + shadcn-svelte alongside the legacy LegalX CSS.
+ * See DESIGN.md and docs/plans/2026-12-01-ui-shadcn-svar.md.
+ *
+ * Cascade: legacy app.css and Tailwind utilities are both unlayered, utilities last, which is the
+ * same cascade the old static lib/utilities.css had. Layering either one would change how it
+ * competes with unlayered Svelte component <style> blocks, and existing screens would shift.
+ * Specificity (0,1,0) lets utilities beat the legacy `* { margin: 0; padding: 0 }` reset.
+ * Tailwind preflight is not loaded; it would restyle every legacy screen. A minimal reset for
+ * shadcn components is in the `base` layer below.
+ */
+@layer theme, base, components;
+
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tw-animate-css';
+/* Variants the component templates rely on (data-open, data-active, data-horizontal, ...), mapped to bits-ui's data-state / data-orientation. */
+@import 'shadcn-svelte/tailwind.css';
+@import './lib/styles/tokens.css';
+@import './app.css';
+/* SVAR widgets (scoped to .svar-root); imported here so Tailwind emits the theme tokens they use. */
+@import './lib/styles/svar-theme.css';
+@import './lib/styles/svar-icons.css';
+@import 'tailwindcss/utilities.css' source(none);
+
+/*
+ * Only files written for Tailwind are scanned. Scanning everything would turn legacy class names
+ * (hidden, grid, border, container, ...) into Tailwind utilities. Add each domain when it migrates.
+ */
+@source './lib/components/ui';
+@source './routes/dev';
+@source './routes/+layout.svelte';
+@source './lib/components/shell';
+@source './lib/components/settings';
+@source './lib/components/TenantSelector.svelte';
+@source './lib/components/WorkflowHero.svelte';
+@source './lib/components/StatusBadge.svelte';
+/* Phase 4 domains */
+@source './routes/contacts';
+@source './lib/components/ContactFormModal.svelte';
+@source './lib/components/ErrorAlert.svelte';
+@source './lib/components/DateRangeFilter.svelte';
+@source './lib/components/grid';
+@source './routes/settings';
+@source './routes/admin';
+@source './routes/dashboard';
+@source './routes/+page.svelte';
+@source './routes/login';
+@source './routes/+error.svelte';
+@source './lib/components/DashboardRail.svelte';
+@source './lib/components/SetupCenter.svelte';
+
+/*
+ * Never generate Tailwind's `container` utility. Legacy .container (app.css) owns that class,
+ * including its mobile padding; a utility loaded after app.css would override it on every page.
+ */
+@source not inline('container');
+
+/* LegalX brand values over the shared @lawtrepreneur/ui defaults. Values: DESIGN.md front matter. */
+:root {
+	--background: #ffffff;
+	--foreground: #0d1117;
+	--card: var(--background);
+	--card-foreground: var(--foreground);
+	--popover: var(--background);
+	--popover-foreground: var(--foreground);
+	--primary: #1a3a5c;
+	--primary-foreground: #ffffff;
+	--secondary: var(--muted);
+	--secondary-foreground: var(--foreground);
+	--muted: #f1f3f5;
+	--muted-foreground: #5d6673;
+	--accent: var(--muted);
+	--accent-foreground: var(--foreground);
+	--destructive: #a51d2d;
+	--destructive-foreground: var(--primary-foreground);
+	--border: #d1d5db;
+	--input: var(--border);
+	--ring: #0e5a96;
+	--success: #1f6b45;
+	--success-foreground: var(--primary-foreground);
+	--warning: #765700;
+	--warning-foreground: var(--primary-foreground);
+	--info: #244f7e;
+	--info-foreground: var(--primary-foreground);
+	--pending: #5b3c88;
+	--pending-foreground: var(--primary-foreground);
+	--sidebar: #f8f9fa;
+	--sidebar-foreground: var(--foreground);
+	--sidebar-primary: var(--primary);
+	--sidebar-primary-foreground: var(--primary-foreground);
+	--sidebar-accent: var(--accent);
+	--sidebar-accent-foreground: var(--accent-foreground);
+	--sidebar-border: var(--border);
+	--sidebar-ring: var(--ring);
+	/* Legacy Tailwind pages were built with rounded-lg = 0.5rem; shadcn scope below uses the shadcn default. */
+	--radius: 0.5rem;
+	/*
+	 * Stacking for shadcn overlays (dialogs, sheets, menus, selects, tooltips), used by the copied
+	 * ui components instead of z-50. Above the legacy modals (z-index 100 to 1000) and the assistant
+	 * button, so a shadcn overlay opened from a legacy modal shows on top. Drop to 50 in Phase 7.
+	 */
+	--z-overlay: 1100;
+}
+
+/* Roles the shared token file does not map. */
+@theme inline {
+	--color-pending: var(--pending);
+	--color-pending-foreground: var(--pending-foreground);
+	--color-sidebar: var(--sidebar);
+	--color-sidebar-foreground: var(--sidebar-foreground);
+	--color-sidebar-primary: var(--sidebar-primary);
+	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+	--color-sidebar-accent: var(--sidebar-accent);
+	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+	--color-sidebar-border: var(--sidebar-border);
+	--color-sidebar-ring: var(--sidebar-ring);
+}
+
+/*
+ * shortcut: legacy html font-size is 14px, so rem-based Tailwind sizes render 12.5% small.
+ * Inside shadcn components, .ui-root and SVAR widgets (.svar-root, and `body > .wx-willow-theme`
+ * for SVAR popups portalled to <body>), rescale to 16px-root equivalents. Remove when the root
+ * moves to 16px (plan Phase 7). .plugin-slot also uses data-slot and is excluded, and so are the
+ * app shell's sidebar-wrapper and sidebar-inset, which contain every (legacy) page.
+ */
+:where([data-slot]:not(.plugin-slot, [data-slot='sidebar-wrapper'], [data-slot='sidebar-inset']), .ui-root, .svar-root, body > .wx-willow-theme) {
+	--spacing: calc(0.25rem * 16 / 14);
+	--radius: calc(0.625rem * 16 / 14);
+	--text-xs: calc(0.75rem * 16 / 14);
+	--text-sm: calc(0.875rem * 16 / 14);
+	--text-base: calc(1rem * 16 / 14);
+	--text-lg: calc(1.125rem * 16 / 14);
+	--text-xl: calc(1.25rem * 16 / 14);
+	--text-2xl: calc(1.5rem * 16 / 14);
+	--text-3xl: calc(1.875rem * 16 / 14);
+}
+
+/* Minimal stand-in for Tailwind preflight, scoped to shadcn components. Zero specificity, so legacy rules still win. */
+@layer base {
+	:where([data-slot]:not(.plugin-slot)),
+	:where([data-slot]:not(.plugin-slot))::before,
+	:where([data-slot]:not(.plugin-slot))::after {
+		box-sizing: border-box;
+		border: 0 solid var(--border);
+	}
+
+	/* Default colour for `border` utilities on page markup too. Legacy rules (unlayered) still win. */
+	*,
+	::before,
+	::after {
+		border-color: var(--border);
+	}
+
+	:where(button, input, select, textarea)[data-slot] {
+		background-color: transparent;
+		color: inherit;
+		font: inherit;
+		border-radius: 0;
+	}
+
+	:where(table)[data-slot] {
+		border-collapse: collapse;
+		text-indent: 0;
+	}
+
+	:where(ul, ol)[data-slot] {
+		list-style: none;
+	}
+
+	:where(a)[data-slot] {
+		color: inherit;
+		text-decoration: inherit;
+	}
+}
+
+/* DESIGN.md: focus is a solid 2px ring-colour outline, not shadcn's translucent ring (contrast). */
+[data-slot]:not(.plugin-slot):focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+	--tw-ring-color: transparent;
+}
+
+@source './lib/documents';
+@source './lib/workflows';
+@source './routes/boards';

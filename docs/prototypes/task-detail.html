@@ -1,0 +1,620 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><title>Task workspace · Linchpin prototype</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      font:
+        16px/1.5 "Inter",
+        system-ui,
+        sans-serif;
+      color: #202e31;
+      background: #f6f7f5;
+      --ink: #183e3b;
+      --muted: #536569;
+      --line: #d1d9d6;
+    }
+    body {
+      margin: 0;
+    }
+    button,
+    input,
+    select,
+    textarea {
+      font: inherit;
+      color: inherit;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button {
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 0.45rem;
+      padding: 0.48rem 0.82rem;
+    }
+    :focus-visible {
+      outline: 3px solid #2174a2;
+      outline-offset: 2px;
+    }
+    button:hover {
+      border-color: #537570;
+    }
+    header {
+      background: var(--ink);
+      color: white;
+      padding: 0.9rem clamp(0.8rem, 4vw, 4rem);
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+    header strong {
+      font:
+        600 1.55rem Georgia,
+        serif;
+    }
+    header label {
+      margin-left: auto;
+      font-size: 0.85rem;
+    }
+    select {
+      background: white;
+      color: #223536;
+      border: 1px solid var(--line);
+      border-radius: 0.35rem;
+      padding: 0.35rem;
+    }
+    main {
+      max-width: 90rem;
+      margin: auto;
+      padding: clamp(0.9rem, 4vw, 4rem);
+    }
+    nav,
+    .actions,
+    .bar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.55rem;
+    }
+    nav button[aria-current="page"],
+    .primary {
+      background: var(--ink);
+      color: white;
+    }
+    h1,
+    h2 {
+      font-family: Georgia, serif;
+      font-weight: 500;
+      line-height: 1.12;
+      overflow-wrap: anywhere;
+    }
+    h1 {
+      font-size: clamp(2rem, 4vw, 3rem);
+      margin: 1.4rem 0;
+    }
+    h2 {
+      font-size: clamp(1.7rem, 4vw, 2.25rem);
+      margin: 0.65rem 0;
+    }
+    h3 {
+      font-size: 1rem;
+      margin: 0.25rem 0 0.65rem;
+    }
+    p {
+      margin: 0.4rem 0;
+    }
+    .lanes {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+      gap: 1rem;
+      align-items: start;
+    }
+    .lane {
+      min-width: 0;
+      background: #eaf0ed;
+      border-radius: 0.75rem;
+      padding: 0.8rem;
+    }
+    .lane h3 {
+      color: var(--ink);
+    }
+    .card {
+      display: block;
+      width: 100%;
+      text-align: left;
+      margin: 0.55rem 0 0;
+      padding: 0.9rem;
+      box-shadow: 0 1px 2px #183e3b12;
+    }
+    .card strong,
+    .card small {
+      display: block;
+      overflow-wrap: anywhere;
+    }
+    .card small,
+    .muted,
+    dt {
+      color: var(--muted);
+    }
+    .meta {
+      margin-top: 0.65rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.2rem 0.5rem;
+      font-size: 0.86rem;
+    }
+    .meta span {
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+    .meta time {
+      margin-left: auto;
+    }
+    .late {
+      color: #933e27;
+    }
+    .pill {
+      display: inline-block;
+      background: #e7efea;
+      color: #254c44;
+      padding: 0.16rem 0.55rem;
+      border-radius: 1rem;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    dialog {
+      border: 0;
+      padding: 0;
+      color: inherit;
+      background: white;
+      margin: 0 0 0 auto;
+      width: min(100%, 39rem);
+      max-width: 100%;
+      height: 100dvh;
+      max-height: 100dvh;
+      overflow: auto;
+      box-shadow: -1rem 0 4rem #1229221c;
+    }
+    dialog::backdrop {
+      background: #152a2968;
+    }
+    article {
+      padding: clamp(1rem, 4vw, 2rem);
+      overflow-wrap: anywhere;
+    }
+    .bar {
+      justify-content: space-between;
+    }
+    .matter {
+      font-weight: 600;
+      color: var(--ink);
+    }
+    section.block,
+    form {
+      border-top: 1px solid var(--line);
+      margin-top: 1.4rem;
+      padding-top: 1.2rem;
+    }
+    dl {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+      gap: 0.7rem;
+    }
+    dt {
+      font-size: 0.8rem;
+    }
+    dd {
+      margin: 0.15rem 0;
+      font-weight: 600;
+    }
+    .review {
+      border-left: 3px solid #608b77;
+      background: #f0f5f1;
+      padding: 1rem;
+      margin: 1rem 0;
+    }
+    .review .actions {
+      margin-top: 1rem;
+    }
+    .fields {
+      display: grid;
+      gap: 0.8rem;
+    }
+    .fields label {
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .fields input,
+    .fields textarea,
+    .fields select {
+      display: block;
+      width: 100%;
+      border: 1px solid #829591;
+      border-radius: 0.4rem;
+      background: white;
+      padding: 0.5rem;
+    }
+    .warning {
+      background: #fff1d7;
+      padding: 0.8rem;
+      border-radius: 0.4rem;
+      margin: 0.7rem 0;
+    }
+    .pre {
+      white-space: pre-wrap;
+    }
+    [hidden] {
+      display: none !important;
+    }
+  </style>
+  <header>
+    <strong>Linchpin</strong><span>Practice workspace</span
+    ><label
+      >Preview as
+      <select id="role">
+        <option>Reviewer</option>
+        <option>Task editor</option>
+        <option>Viewer</option>
+      </select></label
+    >
+  </header>
+  <main>
+    <nav aria-label="Workspace">
+      <button data-view="Board">Board</button
+      ><button data-view="Today">Today</button>
+    </nav>
+    <h1 id="heading" tabindex="-1"></h1>
+    <div class="lanes" id="lanes"></div>
+  </main>
+  <dialog id="sheet" aria-labelledby="title">
+    <article id="content"></article>
+  </dialog>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const esc = (value) =>
+      String(value).replace(
+        /[&<>"']/g,
+        (c) =>
+          ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;",
+          })[c],
+      );
+    const people = ["Alexandra Chen-Williams", "Maya Patel"];
+    const day = new Date();
+    day.setHours(12, 0, 0, 0);
+    function dateAt(offset) {
+      const d = new Date(day);
+      d.setDate(d.getDate() + offset);
+      return [
+        d.getFullYear(),
+        String(d.getMonth() + 1).padStart(2, "0"),
+        String(d.getDate()).padStart(2, "0"),
+      ].join("-");
+    }
+    const title =
+      "Review the revised engagement letter and confirm the scope of representation";
+    const tasks = [
+      {
+        id: "cedar",
+        title,
+        matter: "Cedar Avenue acquisition",
+        assignee: people[0],
+        due: dateAt(-2),
+        stage: "In progress",
+        description:
+          "Check the revised scope against the purchase instructions. Flag any work outside the agreed fee before the letter goes to the client.",
+      },
+      {
+        id: "harbour",
+        title,
+        matter: "Harbour Street refinancing",
+        assignee: "",
+        due: "",
+        stage: "To do",
+        description:
+          "Compare the refinancing terms with the engagement letter and record any exclusions.",
+      },
+      {
+        id: "review",
+        title: "Approve the revised engagement letter",
+        matter: "Cedar Avenue acquisition",
+        assignee: people[1],
+        due: dateAt(1),
+        stage: "In review",
+        description:
+          "Confirm that the revised letter reflects the agreed limits on the retainer.",
+        version: 3,
+        decision: "",
+      },
+    ];
+    const lanes = ["To do", "In progress", "In review", "Ready to send"];
+    let view = "Board",
+      task,
+      editing = false,
+      dirty = false,
+      originGroup = "";
+    const pending = (t) => t.version && !t.decision;
+    const exact = (v) =>
+      v
+        ? new Date(v + "T12:00:00").toLocaleDateString("en", {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+          })
+        : "No due date";
+    function friendly(v) {
+      if (!v) return "";
+      const days = Math.round(
+        (Date.parse(v) - Date.parse(dateAt(0))) / 86400000,
+      );
+      return days < 0
+        ? Math.abs(days) + " " + (days === -1 ? "day" : "days") + " overdue"
+        : days === 0
+          ? "Due today"
+          : days === 1
+            ? "Due tomorrow"
+            : "Due " + exact(v);
+    }
+    function card(t) {
+      return (
+        '<button class="card" data-task="' +
+        t.id +
+        '"><strong>' +
+        esc(t.title) +
+        "</strong><small>" +
+        esc(t.matter) +
+        '</small><span class="meta"><span>' +
+        esc(t.assignee || "Unassigned") +
+        "</span>" +
+        (t.due
+          ? '<time class="' +
+            (t.due < dateAt(0) ? "late" : "") +
+            '">' +
+            esc(friendly(t.due)) +
+            "</time>"
+          : "") +
+        "</span></button>"
+      );
+    }
+    function board() {
+      document
+        .querySelectorAll("[data-view]")
+        .forEach((b) =>
+          b.getAttribute("data-view") === view
+            ? b.setAttribute("aria-current", "page")
+            : b.removeAttribute("aria-current"),
+        );
+      $("heading").textContent = view === "Today" ? "Today" : "Matter tasks";
+      const groups =
+        view === "Board"
+          ? lanes
+              .filter((name) => tasks.some((t) => t.stage === name))
+              .map((name) => [name, tasks.filter((t) => t.stage === name)])
+          : [
+              [
+                "My deadlines",
+                tasks.filter((t) => t.assignee === people[0] && t.due),
+              ],
+              [
+                "Waiting on me",
+                $("role").value === "Reviewer" ? tasks.filter(pending) : [],
+              ],
+            ];
+      $("lanes").innerHTML = groups
+        .map(
+          ([name, items]) =>
+            '<section class="lane"><h3 tabindex="-1">' +
+            name +
+            "</h3>" +
+            (items.map(card).join("") || '<p class="muted">No tasks</p>') +
+            "</section>",
+        )
+        .join("");
+    }
+    function editForm() {
+      return (
+        '<form id="edit" class="fields"><label>Task title<input name="title" required maxlength="255" value="' +
+        esc(task.title) +
+        '"></label><label>Description<textarea name="description" rows="4">' +
+        esc(task.description) +
+        '</textarea></label><label>Assignee<select name="assignee">' +
+        ["", ...people]
+          .map(
+            (p) =>
+              '<option value="' +
+              p +
+              '" ' +
+              (p === task.assignee ? "selected" : "") +
+              ">" +
+              (p || "Unassigned") +
+              "</option>",
+          )
+          .join("") +
+        '</select></label><label>Due date<input name="due" type="date" value="' +
+        task.due +
+        '"></label>' +
+        (pending(task)
+          ? ""
+          : '<label>Workflow state<select name="stage">' +
+            lanes
+              .map(
+                (s) =>
+                  "<option " +
+                  (task.stage === s ? "selected" : "") +
+                  ">" +
+                  s +
+                  "</option>",
+              )
+              .join("") +
+            "</select></label>") +
+        '<div class="actions"><button class="primary">Save changes</button><button type="button" id="cancel">Cancel</button></div></form>'
+      );
+    }
+    function review() {
+      if (!task.version) return "";
+      const v = task.version;
+      return (
+        '<div class="review"><h3>Engagement letter · Draft v' +
+        v +
+        '</h3><p class="pill">' +
+        esc(task.decision || "Awaiting review") +
+        "</p><p>Our retainer covers the purchase of Cedar Avenue through closing. Tax advice and post-closing disputes require a separate engagement.</p><details><summary>Source references (2)</summary><ul><li>Client instructions · scope of work, §2</li><li>Purchase agreement · closing obligations, §8</li></ul></details>" +
+        (pending(task) && $("role").value === "Reviewer"
+          ? '<div class="actions"><button class="primary" id="approve">Approve v3 · Ready to send</button><button id="changes">Request changes · In progress</button></div>'
+          : "") +
+        "</div>"
+      );
+    }
+    function render() {
+      const editable = $("role").value !== "Viewer";
+      $("content").innerHTML =
+        '<div class="bar"><span class="muted">Task details</span><button id="close">Close</button></div><h2 tabindex="-1" id="title">' +
+        esc(task.title) +
+        '</h2><p class="matter">' +
+        esc(task.matter) +
+        '</p><p class="muted">Northline Holdings · Client work</p><div id="guard" class="warning" hidden><p>Discard unsaved changes?</p><div class="actions"><button id="keep">Keep editing</button><button id="discard">Discard changes</button></div></div>' +
+        (editing
+          ? editForm()
+          : review() +
+            '<section class="block"><h3>Description</h3><p class="pre">' +
+            esc(task.description || "No description") +
+            "</p><dl><div><dt>Assignee</dt><dd>" +
+            esc(task.assignee || "Unassigned") +
+            "</dd></div><div><dt>Due date</dt><dd>" +
+            esc(exact(task.due)) +
+            "</dd></div><div><dt>Workflow state</dt><dd>" +
+            task.stage +
+            "</dd></div></dl>" +
+            (editable
+              ? '<button id="editBtn">Edit task</button>'
+              : '<p class="muted">Read only</p>') +
+            "</section>");
+      $("close").onclick = () => leave(true);
+      if (editing) {
+        $("edit").oninput = () => (dirty = true);
+        $("cancel").onclick = () => leave(false);
+        $("edit").onsubmit = (e) => {
+          e.preventDefault();
+          const values = Object.fromEntries(new FormData(e.target));
+          values.title = values.title.trim();
+          if (!values.title) {
+            e.target.elements.title.focus();
+            return;
+          }
+          Object.assign(task, values);
+          endEdit();
+        };
+      } else {
+        if ($("editBtn"))
+          $("editBtn").onclick = () => {
+            editing = true;
+            render();
+            $("edit").elements.title.focus();
+          };
+        for (const [id, decision, stage] of [
+          ["approve", "Approved", "Ready to send"],
+          ["changes", "Changes requested", "In progress"],
+        ])
+          if ($(id))
+            $(id).onclick = () => {
+              task.decision = decision;
+              task.stage = stage;
+              board();
+              render();
+              $("title").focus();
+            };
+      }
+    }
+    function endEdit() {
+      dirty = editing = false;
+      board();
+      render();
+      $("editBtn").focus();
+    }
+    function leave(close) {
+      const finish = () => {
+        if (!close) {
+          endEdit();
+          return;
+        }
+        dirty = editing = false;
+        $("sheet").close();
+        history.replaceState(
+          null,
+          "",
+          location.href.split("#")[0] + "#" + view,
+        );
+        const group = [...document.querySelectorAll(".lane")].find(
+          (l) => l.querySelector("h3").textContent === originGroup,
+        );
+        (
+          document.querySelector('[data-task="' + task.id + '"]') ||
+          group?.querySelector(".card") ||
+          group?.querySelector("h3") ||
+          $("heading")
+        ).focus();
+      };
+      if (!dirty) {
+        finish();
+        return;
+      }
+      $("guard").hidden = false;
+      $("keep").focus();
+      $("keep").onclick = () => {
+        $("guard").hidden = true;
+        $("edit").elements.title.focus();
+      };
+      $("discard").onclick = finish;
+    }
+    function openTask(id, group) {
+      task = tasks.find((t) => t.id === id);
+      if (!task) return;
+      originGroup = group;
+      dirty = editing = false;
+      render();
+      $("sheet").showModal();
+      $("title").focus();
+      history.replaceState(
+        null,
+        "",
+        location.href.split("#")[0] + "#" + view + "/" + id,
+      );
+    }
+    $("sheet").addEventListener("cancel", (e) => {
+      e.preventDefault();
+      leave(true);
+    });
+    $("lanes").onclick = (e) => {
+      const b = e.target.closest("[data-task]");
+      if (b)
+        openTask(
+          b.dataset.task,
+          b.closest("section").querySelector("h3").textContent,
+        );
+    };
+    document.querySelector("nav").onclick = (e) => {
+      if (e.target.dataset.view) {
+        view = e.target.dataset.view;
+        history.replaceState(null, "", "#" + view);
+        board();
+      }
+    };
+    $("role").onchange = board;
+    const [initial, id] = location.hash.slice(1).split("/");
+    if (initial === "Today") view = initial;
+    board();
+    if (id) openTask(id, "");
+  </script>
+</html>

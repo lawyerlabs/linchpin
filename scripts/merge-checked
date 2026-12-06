@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Merge a reviewed PR at the SHA whose checks were inspected.
+set -euo pipefail
+pr=${1:?Usage: scripts/merge-checked PR_NUMBER}
+[[ $pr =~ ^[0-9]+$ ]]
+source "$(dirname "$0")/release-policy"
+export GH_TOKEN="${GH_TOKEN:-$(gh auth token)}"
+info=$(gh api "repos/$repo/pulls/$pr")
+jq -e '.state == "open" and (.draft | not) and (.base.ref == "dev" or .base.ref == "core" or .base.ref == "main") and .mergeable == true' <<<"$info" >/dev/null
+sha=$(jq -r .head.sha <<<"$info")
+base=$(jq -r .base.sha <<<"$info")
+if [[ $(jq -r .base.ref <<<"$info") =~ ^(dev|core)$ && $(gh api "repos/$repo/compare/$base...$sha" --jq .behind_by) != 0 ]]; then
+  echo "Update the branch with its base and let its checks finish." >&2
+  exit 1
+fi
+checks=$(gh pr view "$pr" -R "$repo" --json statusCheckRollup --jq '.statusCheckRollup')
+base_name=$(jq -r .base.ref <<<"$info")
+ci=$(gh api "repos/$repo/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$sha&per_page=100")
+run_id=$(jq -er --argjson pr "$pr" --arg base "$base_name" --arg base_sha "$base" \
+  '[.workflow_runs[] | select(any(.pull_requests[]; .number == $pr and .base.ref == $base and .base.sha == $base_sha))] | first | select(.conclusion == "success") | .id' <<<"$ci") || {
+  echo "Missing green CI for PR $pr against the current $base_name." >&2; exit 1;
+}
+promotion=false
+if [[ $base_name == main ]]; then promotion=true; fi
+shared_ci_jobs "$run_id" "$promotion" "$base"
+jq -e 'all(.[]; if .__typename == "CheckRun" then .status == "COMPLETED" and (.conclusion == "SUCCESS" or .conclusion == "SKIPPED") else .state == "SUCCESS" end)' <<<"$checks" >/dev/null || {
+  echo "The PR has pending or unsuccessful checks." >&2; exit 1;
+}
+gh api --method PUT "repos/$repo/pulls/$pr/merge" -f sha="$sha" -f merge_method=merge

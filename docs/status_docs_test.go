@@ -1,0 +1,357 @@
+package docs
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+func readDoc(t *testing.T, path string) string {
+	t.Helper()
+	payload, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	return string(payload)
+}
+
+func TestStatusDocumentationTracksCurrentGates(t *testing.T) {
+	activeDocs := map[string]string{
+		filepath.Join("..", "README.md"):      readDoc(t, filepath.Join("..", "README.md")),
+		filepath.Join("..", "MAINTAINING.md"): readDoc(t, filepath.Join("..", "MAINTAINING.md")),
+		"DEVELOPMENT_STATUS.md":               readDoc(t, "DEVELOPMENT_STATUS.md"),
+		"CURRENT_PRODUCT_LIMITS.md":           readDoc(t, "CURRENT_PRODUCT_LIMITS.md"),
+		"USE_CASE_COVERAGE.md":                readDoc(t, "USE_CASE_COVERAGE.md"),
+		"PLUGINS.md":                          readDoc(t, "PLUGINS.md"),
+		"ARCHITECTURE.md":                     readDoc(t, "ARCHITECTURE.md"),
+		"DEPLOYMENT.md":                       readDoc(t, "DEPLOYMENT.md"),
+		"README.md":                           readDoc(t, "README.md"),
+		"demo-e2e-testing.md":                 readDoc(t, "demo-e2e-testing.md"),
+		filepath.Join("..", ".agents", "skills", "linchpin-development", "SKILL.md"): readDoc(t, filepath.Join("..", ".agents", "skills", "linchpin-development", "SKILL.md")),
+	}
+
+	required := map[string][]string{
+		filepath.Join("..", "README.md"): {
+			"This project is under active development and not yet production-ready.",
+			"lawyerlabs/linchpin/actions/workflows/ci.yml/badge.svg",
+			"[Maintaining Linchpin](MAINTAINING.md)",
+			"[documentation index](docs/README.md)",
+			"[Current Product Limits](docs/CURRENT_PRODUCT_LIMITS.md)",
+			"[Development Status](docs/DEVELOPMENT_STATUS.md)",
+			"[Use Case Coverage](docs/USE_CASE_COVERAGE.md)",
+		},
+		filepath.Join("..", "MAINTAINING.md"): {
+			"## Known limits",
+			"The core has no ledger, invoicing, payments, banking, tax or trust accounting.",
+		},
+		"README.md": {
+			"[Current Product Limits](./CURRENT_PRODUCT_LIMITS.md)",
+			"[Development Status](./DEVELOPMENT_STATUS.md)",
+			"[Use Case Coverage](./USE_CASE_COVERAGE.md)",
+		},
+		"DEVELOPMENT_STATUS.md": {
+			"> Last updated: 2026-11-27",
+			"latest verified fork baseline reviewed on 2026-11-27",
+			"go test -timeout=3m ./docs -count=1",
+			".github/workflows/ci.yml",
+			"golangci-lint run",
+			"workflow_dispatch",
+			"Historical pull-request logs belong in PRs and CI, not in this status page.",
+			"## Capability Matrix",
+			"## Current Verification Gates",
+			"TZ=America/Toronto bun run test:prepared",
+			"TZ=UTC bun run test:prepared",
+		},
+		"CURRENT_PRODUCT_LIMITS.md": {
+			"Last reviewed: 2026-11-27",
+			"Current gate evidence is maintained in\n[Development Status](./DEVELOPMENT_STATUS.md).",
+			"## Gaps From A Full-Featured Product",
+			"Use this file for the concise product cap/gap summary and open work.",
+			"Do not move an item out of the gaps table until there is authoritative code, test, and documentation evidence",
+		},
+		"USE_CASE_COVERAGE.md": {
+			"Last reviewed: 2026-11-27",
+			"Latest verified baseline reviewed on 2026-11-27",
+			"`go test -timeout=3m ./docs -count=1` keeps the documentation status, route coverage, migration-prefix, and link checks active.",
+			"## Matrix",
+			"## Sources Of Truth",
+			"Use [Development Status](./DEVELOPMENT_STATUS.md) for the latest gate evidence",
+		},
+		"DEPLOYMENT.md": {
+			"The demo environment supports 4 parallel users for E2E testing:",
+			"demo4@example.com",
+			"tenant_demo4",
+			"resets all 4 demo tenants simultaneously",
+		},
+		"ARCHITECTURE.md": {
+			"Web App",
+			"API Client",
+			"bun run test:prepared",
+			"bun run test:coverage",
+		},
+		"demo-e2e-testing.md": {
+			"workflow_dispatch",
+			"../MAINTAINING.md",
+			"e2e-smoke",
+			"e2e-demo",
+			"continue-on-error: true",
+		},
+		filepath.Join("..", ".agents", "skills", "linchpin-development", "SKILL.md"): {
+			"demo1@example.com",
+			"demo12345",
+			"frontend/playwright.demo.config.ts",
+			"bun run test:e2e:smoke",
+			"keep design notes in the task, PR description, or the current canonical docs instead of adding legacy plan files",
+		},
+	}
+
+	for path, snippets := range required {
+		doc := activeDocs[path]
+		for _, snippet := range snippets {
+			if !strings.Contains(doc, snippet) {
+				t.Fatalf("%s missing current status snippet %q", path, snippet)
+			}
+		}
+	}
+
+	for path, doc := range activeDocs {
+		for _, stale := range []string{
+			"PR #62",
+			"payroll-history-import",
+			"27512752079",
+			"97e9d8b",
+			"2026-06-15",
+			"June 12, 2026 verification pass",
+			"## Priority Themes",
+			"## Timeline",
+			"Proposed Implementation",
+			"estimated implementation time",
+			"Current branch documentation baseline",
+			"`chore/coverage-docs-reorg` branch baseline",
+			"Legacy plan docs have been removed",
+			"Legacy development plans were removed",
+			"## Immediate Priorities",
+			"## Open Goal Work Items",
+			"## Stage Gates To Keep Current",
+			"Candidate Shape After Blockers Clear",
+			"Candidate API surface",
+			"Candidate persistence",
+			"Recommendation: Create",
+			"roughly 60-70%",
+			"Mobile App",
+			"(Future)",
+			"codecov",
+			"Codecov",
+			"3 parallel users",
+			"all 3 demo tenants",
+			"Legacy manifest metadata",
+			"future component-runtime work",
+		} {
+			if strings.Contains(doc, stale) {
+				t.Fatalf("%s contains stale status snippet %q", path, stale)
+			}
+		}
+	}
+}
+
+func TestDeploymentDemoUserDocumentationMatchesCode(t *testing.T) {
+	demoUsers := readDoc(t, filepath.Join("..", "cmd", "api", "demo_users.go"))
+	deployment := readDoc(t, "DEPLOYMENT.md")
+
+	emailMatches := regexp.MustCompile(`email: "demo[0-9]+@example\.com"`).FindAllString(demoUsers, -1)
+	schemaMatches := regexp.MustCompile(`schema: "tenant_demo[0-9]+"`).FindAllString(demoUsers, -1)
+	requireCount := len(emailMatches)
+	if requireCount == 0 || len(schemaMatches) != requireCount {
+		t.Fatalf("expected demo user source to expose matching email/schema rows, got emails=%d schemas=%d", requireCount, len(schemaMatches))
+	}
+
+	for _, snippet := range []string{
+		fmt.Sprintf("supports %d parallel users", requireCount),
+		fmt.Sprintf("resets all %d demo tenants", requireCount),
+	} {
+		if !strings.Contains(deployment, snippet) {
+			t.Fatalf("deployment docs missing demo count snippet %q", snippet)
+		}
+	}
+	for i := 1; i <= requireCount; i++ {
+		for _, snippet := range []string{
+			fmt.Sprintf("demo%d@example.com", i),
+			fmt.Sprintf("tenant_demo%d", i),
+		} {
+			if !strings.Contains(deployment, snippet) {
+				t.Fatalf("deployment docs missing demo user snippet %q", snippet)
+			}
+		}
+	}
+}
+
+func TestCLIGuideDocumentsReviewAndPluginRuntimeSamples(t *testing.T) {
+	guide := readDoc(t, "CLI.md")
+
+	for _, snippet := range []string{
+		"Backend hook and route manifest entries are executable when they declare a supported `backend.runtime`: `http` proxies to an operator-managed loopback process with `backend.base_url`, while `package` starts a plugin-local executable and waits for its loopback health endpoint before proxying hooks and tenant runtime routes.",
+	} {
+		if !strings.Contains(guide, snippet) {
+			t.Fatalf("CLI guide missing sample snippet %q", snippet)
+		}
+	}
+	if strings.Contains(guide, "Backend hook and route manifest entries are still rejected during plugin enablement until a backend runtime exists.") {
+		t.Fatal("CLI guide still describes backend plugin runtime as unavailable")
+	}
+}
+
+func TestUseCaseCoverageMatrixDocumentsGoalEvidence(t *testing.T) {
+	matrix := readDoc(t, "USE_CASE_COVERAGE.md")
+
+	for _, snippet := range []string{
+		"# Use Case Coverage Matrix",
+		"Latest verified baseline reviewed on 2026-11-27",
+		"`go test -timeout=3m ./docs -count=1` keeps the documentation status, route coverage, migration-prefix, and link checks active.",
+		"| Internal AI chat agent and MCP server | `Verified` |",
+		"loopback HTTP backend runtime and supervised package runtime startup/proxy/shutdown",
+		"| Direct bank feeds, direct SEPA initiation, e-invoice operator exchange, OCR, and automatic authority filing | `Blocked` |",
+		"Use [Current Product Limits](./CURRENT_PRODUCT_LIMITS.md)\nfor the concise open work and product gap list.",
+	} {
+		if !strings.Contains(matrix, snippet) {
+			t.Fatalf("use case coverage matrix missing snippet %q", snippet)
+		}
+	}
+	// Finance is a separate paid module (#382); the core matrix must not claim it.
+	for _, removed := range []string{
+		"| Canadian GST/HST tax codes and reporting | `Partial` |",
+		"| Ontario legal accounting (Phase 1 contracts) | `Partial` |",
+		"| Historical migration and cutover | `Partial` |",
+	} {
+		if strings.Contains(matrix, removed) {
+			t.Fatalf("use case coverage matrix still claims Finance capability %q", removed)
+		}
+	}
+
+	for path, doc := range map[string]string{
+		filepath.Join("..", "README.md"): readDoc(t, filepath.Join("..", "README.md")),
+		"DEVELOPMENT_STATUS.md":          readDoc(t, "DEVELOPMENT_STATUS.md"),
+	} {
+		if !strings.Contains(doc, "USE_CASE_COVERAGE.md") {
+			t.Fatalf("%s missing use case coverage matrix link", path)
+		}
+	}
+}
+
+func TestWorkflowDemoE2EGatesMatchDocumentation(t *testing.T) {
+	// The end-to-end suites run by hand from their own workflow in this fork (see MAINTAINING.md).
+	workflow := readDoc(t, filepath.Join("..", ".github", "workflows", "e2e.yml"))
+
+	localE2E := workflowJobBlock(t, workflow, "e2e")
+	for _, snippet := range []string{
+		"shard: [1, 2, 3, 4]",
+		"total-shards: [4]",
+		"Run Demo E2E tests (Shard ${{ matrix.shard }}/${{ matrix.total-shards }})",
+		"--shard=${{ matrix.shard }}/${{ matrix.total-shards }}",
+	} {
+		if !strings.Contains(localE2E, snippet) {
+			t.Fatalf("local e2e job missing shard snippet %q", snippet)
+		}
+	}
+	if workflowJobHasJobLevelContinueOnError(localE2E) {
+		t.Fatal("local seeded e2e job must be a blocking CI gate")
+	}
+
+	remoteDemo := workflowJobBlock(t, workflow, "e2e-demo")
+	if !strings.Contains(remoteDemo, "continue-on-error: true") {
+		t.Fatal("remote hosted demo job should remain optional/informational")
+	}
+	if !strings.Contains(remoteDemo, "TEST_DEMO: 'true'") && !strings.Contains(remoteDemo, `TEST_DEMO: "true"`) {
+		t.Fatal("remote hosted demo job must opt into hosted demo testing")
+	}
+}
+
+func TestWorkflowIntegrationShardsMatchMakefile(t *testing.T) {
+	workflow := readDoc(t, filepath.Join("..", ".github", "workflows", "ci.yml"))
+	integrationJob := workflowJobBlock(t, workflow, "integration-test")
+	for _, snippet := range []string{
+		"shard: [1, 2, 3, 4]",
+		"total-shards: [4]",
+		"INTEGRATION_SHARD: ${{ matrix.shard }}",
+		"INTEGRATION_SHARDS: ${{ matrix.total-shards }}",
+		"make test-integration-coverage",
+	} {
+		if !strings.Contains(integrationJob, snippet) {
+			t.Fatalf("integration workflow missing shard snippet %q", snippet)
+		}
+	}
+
+	makefile := readDoc(t, filepath.Join("..", "Makefile"))
+	for _, snippet := range []string{
+		"INTEGRATION_PACKAGE_SHARD",
+		"scripts/select-integration-packages.sh",
+		"test-integration-coverage:",
+	} {
+		if !strings.Contains(makefile, snippet) {
+			t.Fatalf("Makefile missing integration shard snippet %q", snippet)
+		}
+	}
+
+	selector := readDoc(t, filepath.Join("..", "scripts", "select-integration-packages.sh"))
+	for _, snippet := range []string{
+		"INTEGRATION_SHARD and INTEGRATION_SHARDS must be set together",
+		"INTEGRATION_PACKAGE_WEIGHTS",
+		"scripts/integration-package-weights.tsv",
+	} {
+		if !strings.Contains(selector, snippet) {
+			t.Fatalf("integration shard selector missing snippet %q", snippet)
+		}
+	}
+
+	weights := readDoc(t, filepath.Join("..", "scripts", "integration-package-weights.tsv"))
+	if !strings.Contains(weights, "./internal/contacts") {
+		t.Fatal("integration package weights missing expected package entries")
+	}
+
+	architecture := readDoc(t, "ARCHITECTURE.md")
+	for _, snippet := range []string{
+		"Package selection is weight-aware",
+		"`scripts/select-integration-packages.sh`",
+		"`scripts/integration-package-weights.tsv`",
+	} {
+		if !strings.Contains(architecture, snippet) {
+			t.Fatalf("architecture docs missing integration shard snippet %q", snippet)
+		}
+	}
+}
+
+func workflowJobBlock(t *testing.T, workflow, jobName string) string {
+	t.Helper()
+	lines := strings.Split(workflow, "\n")
+	start := -1
+	for index, line := range lines {
+		if line == "  "+jobName+":" {
+			start = index
+			break
+		}
+	}
+	if start == -1 {
+		t.Fatalf("workflow job %s not found", jobName)
+	}
+
+	end := len(lines)
+	for index := start + 1; index < len(lines); index++ {
+		line := lines[index]
+		if strings.HasPrefix(line, "  ") && !strings.HasPrefix(line, "    ") && strings.TrimSpace(line) != "" {
+			end = index
+			break
+		}
+	}
+	return strings.Join(lines[start:end], "\n")
+}
+
+func workflowJobHasJobLevelContinueOnError(jobBlock string) bool {
+	for _, line := range strings.Split(jobBlock, "\n") {
+		if strings.HasPrefix(line, "    continue-on-error:") {
+			return true
+		}
+	}
+	return false
+}

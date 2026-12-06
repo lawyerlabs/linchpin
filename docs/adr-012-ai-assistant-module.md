@@ -1,0 +1,113 @@
+# ADR-012: AI assistant module, free Workspace Guide and AI off switch
+
+**Status:** Proposed
+**Date:** 2026-12-05
+**Related:** [ADR-005](adr-005-module-contract.md), [ADR-004](adr-004-practice-core.md), [ADR-010](adr-010-agent-runner-access.md)
+**Plan:** [AI module stacked PRs](plans/2026-12-05-ai-module.md)
+
+## Context
+
+The assistant shipped in #337, #341, #346, #347 and #348 (strip, panel, page context, formatted answers, record
+attachments, `/` commands, saved history in migration 100) is part of the core. Every workspace with an enabled chat
+agent gets all of it. We want to:
+
+1. Sell the full assistant as a paid add-on.
+2. Let a firm show that it uses no AI at all, whether or not it bought the add-on.
+3. Keep one free AI feature that helps a new workspace get set up and change its settings.
+
+Today the only AI control is the per-workspace `settings.chat_agents` map. Turning every agent off hides the panel, but
+`/ai/chat` and agent draft generation remain reachable, and nothing records a firm-level choice of "no AI".
+
+The [Workspace Guide](../internal/ai/profiles.go) exists but is read-only. It may only navigate to `/dashboard`,
+`/settings`, `/settings/company` and `/settings/users`.
+
+### Why not a runtime plugin
+
+`internal/plugin` and the SDK at `github.com/lawyerlabs/sdk-linchpin` cannot carry the assistant:
+
+- Plugin UI is limited to declarative cards, links and actions in fixed slots. The panel mounts in the root layout and
+  needs operator-bundled Svelte code.
+- The host does not run plugin SQL, so migration 100 would have no supported home.
+- Plugins reach the host only over loopback HTTP. The SDK client covers contacts, invoices and payments, not matters,
+  tasks or chat history.
+- Practice-only mode does not load plugins, and tenant plugin discovery requires writable Finance access. The
+  assistant's main users are practice workspaces.
+
+ADR-005 already assigns "paid or optional capability that touches core data" to in-process modules.
+
+## Decision
+
+Three layers, each with one job.
+
+| Layer | Where | Who controls it | What it covers |
+|---|---|---|---|
+| **AI off switch** | Core, `settings.ai_enabled` | Workspace owner or admin | Every AI call and every AI surface in the workspace |
+| **Workspace Guide** | Core, `internal/ai` | Free; on unless AI is off | Onboarding help and settings changes the user confirms |
+| **Assistant module** | `modules/assistant`, registered through `pkg/moduleapi` | Entitlement in `tenant_modules`, then owner or admin | The strip and panel, the matter, task, finance and feedback agents, page context, attachments, `/` commands, saved history |
+
+### AI off switch
+
+- A boolean workspace setting, `ai_enabled`, default `true`. Only roles with `CanManageSettings` may change it. Each
+  change is a standalone update and writes a tenant audit event, like `chat_agent` changes today.
+- When it is `false`, the host rejects every AI route for that workspace with `403`, before any provider call. This
+  covers `/ai/chat`, `/ai/conversations*`, agent draft generation and any route the assistant module registers. The UI
+  hides the strip, the mobile tab, the Ctrl/⌘ J shortcut and the Guide.
+- One server-side check owns this rule. The UI hiding is convenience, not enforcement.
+- Turning AI off keeps stored chat history. Retention rules still apply.
+
+### Workspace Guide (free)
+
+The Guide stays in the core and becomes able to change settings.
+
+- **Propose, then confirm.** A settings tool never writes. It returns a proposed change. The panel shows the change as a
+  card with **Apply** and **Cancel**. **Apply** calls the existing settings endpoint as the signed-in user. The model
+  never holds a credential and never applies its own proposal.
+- **Same rules as the UI.** The apply call goes through the same handler, role check and audit event as the Settings
+  page. The Guide can propose nothing the user could not do by hand.
+- **Allowed changes (v1):** company profile and branding fields already accepted by `UpdateTenant`, turning individual
+  chat agents on or off, and inviting a teammate with a non-owner role.
+- **Not allowed:** roles and permissions of existing users, removing users, API keys and provider credentials, the AI
+  off switch itself, module entitlement, period locks, currency and invoice numbering.
+- **Onboarding.** The Guide reads the Setup Center's progress and suggests the next unfinished step. The Setup Center
+  offers "Set up with the Guide" as an entry point.
+
+### Assistant module (paid)
+
+- Module ID `assistant`, registered like Finance. Its migrations take over the chat-history tables, including
+  migration 100's `chat_turns.attachments`, with a capability marker per ADR-005.
+- `pkg/moduleapi` gains narrow host services the assistant needs: matter and task lookup for the signed-in user, chat
+  history storage, and the workspace's AI provider. The module imports nothing from `internal/`.
+- When the module is absent or disabled for a workspace, its routes return `404`, and the workspace sees only the
+  Guide.
+- The panel UI ships in the paid build. The core build keeps a minimal panel that hosts only the Guide.
+
+### Free tier later
+
+A future free tier may move individual assistant features into the core. Each feature lives behind its own component and
+host service, so moving one is a relocation, not a rewrite. This ADR ships no free tier beyond the Guide.
+
+## Consequences
+
+- A workspace with `ai_enabled = false` makes no AI provider calls. This can be tested and shown to a client or a
+  regulator.
+- Not buying the module no longer means "no AI", because the Guide is free. The off switch is the answer to "no AI".
+- The core and paid builds differ in AI surface. CI must build and test both.
+- `pkg/moduleapi` grows. Each new host service becomes part of the versioned public contract.
+- Moving the chat-history migrations into the module changes which build owns those tables. Existing databases already
+  have them, so the module's first migration must be idempotent and record the marker without recreating data.
+- The Guide becomes the first AI feature that can change data. Its tool output must be treated as untrusted input to
+  the confirm card, and applying a change must re-validate everything server-side.
+
+## Rollout
+
+1. Ship the off switch first. Existing workspaces default to `ai_enabled = true`, so nothing changes until an owner or
+   admin turns it off.
+2. When the module ships, grant `assistant` entitlement to every workspace that has any chat agent enabled at that
+   moment, so no current user loses a feature. New workspaces get the Guide only, unless entitled.
+
+## Open questions
+
+- **Agent draft generation (ADR-010).** It is covered by the off switch. Whether it belongs to the paid module or stays
+  core is decided in PR 3 of the plan.
+- **Pricing and the entitlement source** for hosted workspaces follow ADR-005 phase 1 (operator-set). Self-host
+  licences wait for ADR-005 phase 2.

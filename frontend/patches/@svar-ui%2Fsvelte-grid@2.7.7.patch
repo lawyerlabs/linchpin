@@ -1,0 +1,31 @@
+diff --git a/dist/components/Layout.svelte b/dist/components/Layout.svelte
+index c1d545e1f3e6d2c1e0c7a186a90c824deda195b3..ee9ed23486e4d4471278b005c71f2c2bd3557267 100644
+--- a/dist/components/Layout.svelte
++++ b/dist/components/Layout.svelte
+@@ -169,6 +169,8 @@ const renderColumns = $derived.by(() => {
+ 	};
+ });
+ // $inspect(renderColumns, "renderColumns");
++const headerRows = $derived(header ? $_sizes.headerRowHeights?.length ?? 0 : 0);
++const footerRows = $derived(footer && $data.length ? $_sizes.footerRowHeights?.length ?? 0 : 0);
+ const headerHeight = $derived(header ? $_sizes.headerHeight : 0);
+ const footerHeight = $derived(footer && $data.length ? $_sizes.footerHeight : 0);
+ const hasHScroll = $derived(clientWidth && clientHeight ? fullWidth >= clientWidth : false);
+@@ -603,7 +605,7 @@ function handleResizeRow(dy, inProgress) {
+ 		{style}
+ 		role={$tree ? "treegrid" : "grid"}
+ 		aria-colcount={renderColumns.data.length}
+-		aria-rowcount={dataRows.length}
++		aria-rowcount={headerRows + ($dynamic ? $dynamic.rowCount : $data.length) + footerRows}
+ 		aria-multiselectable={$tree && multiselect ? true : undefined}
+ 	>
+ 		<div
+@@ -668,7 +670,7 @@ function handleResizeRow(dy, inProgress) {
+ 							class:wx-inactive={dragItem === row.id}
+ 							style={`${autoRowHeight ? "min-height" : "height"}:${row.rowHeight || defaultRowHeight}px;`}
+ 							role="row"
+-							aria-rowindex={rIndex}
++							aria-rowindex={headerRows + renderRows.start + rIndex + 1}
+ 							aria-expanded={row.open}
+ 							aria-level={$tree ? row.$level + 1 : undefined}
+ 							aria-selected={$tree ? isSelected : undefined}

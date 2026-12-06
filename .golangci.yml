@@ -1,0 +1,82 @@
+version: "2"
+
+run:
+  modules-download-mode: readonly
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+    - misspell
+    - unconvert
+    - bodyclose
+    - noctx
+    - gosec
+
+  settings:
+    errcheck:
+      check-type-assertions: true
+      check-blank: false
+      exclude-functions:
+        - (net/http.ResponseWriter).Write
+        - (*encoding/json.Encoder).Encode
+        - (github.com/jackc/pgx/v5.Tx).Rollback
+        - (*database/sql.Rows).Close
+        - (*os.File).Close
+
+    govet:
+      enable-all: true
+      disable:
+        - shadow
+        - fieldalignment
+
+    gosec:
+      excludes:
+        - G104
+        - G204
+        - G304
+        - G117
+        - G705
+        - G706
+
+    misspell:
+      locale: US
+
+  exclusions:
+    generated: lax
+    rules:
+      # Test files can have longer functions and relaxed checks
+      - path: _test\.go
+        linters:
+          - funlen
+          - dupl
+          - errcheck
+          - govet
+          - staticcheck
+          - gosec
+          - noctx
+
+      # Allow unused parameters in test files
+      - path: _test\.go
+        linters:
+          - unparam
+
+      - path: internal/plugin/git\.go
+        linters:
+          - gosec
+        text: "G704"
+
+      # Suppress SA5011 globally (often false positives with test mocks)
+      - linters:
+          - staticcheck
+        text: "SA5011"
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+

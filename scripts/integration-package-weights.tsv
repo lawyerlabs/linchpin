@@ -1,0 +1,15 @@
+# Last refreshed from CI run 27303913003 on 2026-06-10.
+# Format: package<TAB>seconds
+./cmd/api	15.398
+./cmd/migrate	4.681
+./internal/apitoken	5.319
+./internal/auth	1.508
+./internal/contacts	47.074
+./internal/database	1.030
+./internal/demo	1.225
+./internal/documents	3.946
+./internal/email	20.971
+./internal/plugin	4.148
+./internal/tenant	14.791
+./internal/testutil	2.049
+./internal/webhooks	2.073

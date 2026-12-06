@@ -1,0 +1,126 @@
+{
+  "viewports": {
+    "desktop": {
+      "suffix": "",
+      "width": 1440,
+      "height": 900
+    },
+    "mobile": {
+      "suffix": "-mobile",
+      "width": 390,
+      "height": 844
+    }
+  },
+  "captureRevision": "1aee4f04cd87dbdb17608f585c8f20ed05340b96 (branch feat/practice-showcase-main, working tree DIRTY at capture)",
+  "capturedAt": "2026-12-03T13:39:38.133Z",
+  "sampleDate": "2027-03-02",
+  "dataSetup": "Throwaway user and tenant created via the API against an isolated Postgres container and API container started for this capture only. Synthetic records: contact \"Sample Client Ltd\", matters \"Lease negotiation\" and \"Incorporation\", a Drafting/Review/Approved task board, one task with draft v1, one uploaded text document attached to the matter. No route mocks, no DOM modification, no shared demo stack.",
+  "disclosure": "All figures and records are sample data created by the capture spec, not a public demo dataset and not real client data. Synthetic IDs may be visible in pixels; manifest route templates contain no IDs.",
+  "omitted": [
+    {
+      "name": "workflow-board-mobile",
+      "reason": "Phone list board not accepted for this set; not recaptured. Product UI unchanged."
+    },
+    {
+      "name": "document-review-mobile",
+      "reason": "Phone document review not accepted for this set; not recaptured. Product UI unchanged."
+    },
+    {
+      "name": "workspace-search-mobile",
+      "reason": "Phone search dialog renders clipped on the left and below the 390x844 viewport in current product UI; withheld, not fixed here."
+    }
+  ],
+  "screenshots": [
+    {
+      "file": "frontend/static/showcase/matter-workspace.webp",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "route": "/matters/:matterId?tenant=:tenantId",
+      "alt": "Lease negotiation matter page with key date 2027-03-02 and an Outstanding reviews link",
+      "width": 1440,
+      "height": 900,
+      "sha256": "e12ece90e94eee192a3579c503fc38426b96028aa9b2869ae431ce9dbbc96a53",
+      "sourceSha256": "9c0b9dc0e6058ad2e942eed91415ebee5788d0bdf58d7b1d74aa5d9498725b1e"
+    },
+    {
+      "file": "frontend/static/showcase/workflow-board.webp",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "route": "/boards?tenant=:tenantId&board=:boardId",
+      "alt": "Drafting, Review and Approved workflow board with the Review lease rider task",
+      "width": 1440,
+      "height": 900,
+      "sha256": "86ff629145306b22785a9a4f49b4f4d7407e548663820ba508cbcb9e569ecf80",
+      "sourceSha256": "fde87d84f9f29dd66da5d04a8f0b5c78f293f16b5bbdbee7cffda0f7c3b48d7b"
+    },
+    {
+      "file": "frontend/static/showcase/task-review.webp",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "route": "/boards?tenant=:tenantId&matter=:matterId&pending_review=true&board=:boardId&task=:taskId",
+      "alt": "Task review sheet showing sample draft v1 text with an Approve draft action",
+      "width": 1440,
+      "height": 900,
+      "sha256": "12e16f31f9b5542f78b16fc25a3cc56be7ba23627a99cb3dca1386c5504a1b31",
+      "sourceSha256": "4914da56036dd864c7b83d5b834f9c9499f9a25d48e908dc2b0b32757bf6a944"
+    },
+    {
+      "file": "frontend/static/showcase/workspace-search.webp",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "route": "/matters?tenant=:tenantId",
+      "alt": "Search workspace dialog filtered by \"Lease\" showing the Lease negotiation matter result",
+      "width": 1440,
+      "height": 900,
+      "sha256": "3374e57b3e06bf80e7193f20064e52caf9fd56875b842a211b5cda0b9561cca0",
+      "sourceSha256": "547fd2c744540ed0f2d84cecd43be9eaeccd888302af67397d9bcc6461625a8a"
+    },
+    {
+      "file": "frontend/static/showcase/document-review.webp",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "route": "/documents?tenant=:tenantId",
+      "alt": "Document review list with the sample-lease-rider.txt upload pending review",
+      "width": 1440,
+      "height": 900,
+      "sha256": "7442fa5d10e094f2e548bc3a86fd0bb92c6a4a5e28f42f642d32d23771bd5596",
+      "sourceSha256": "d3312a594d509c9fc38effb1a328fbed32a18a67bdf3c0b6fa9d0d20d48f590b"
+    },
+    {
+      "file": "frontend/static/showcase/matter-workspace-mobile.webp",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "route": "/matters/:matterId?tenant=:tenantId",
+      "alt": "Lease negotiation matter page with key date 2027-03-02 and an Outstanding reviews link",
+      "width": 390,
+      "height": 844,
+      "sha256": "7e6b06a569dd6ec4e96a805ca4327fa15941e9ae7b41c4ecedb6acbccf1ee20f",
+      "sourceSha256": "27bd7988a952512b92248945f68fd0d2725cb0c70ca9ae7cda2e1845e44af20b"
+    },
+    {
+      "file": "frontend/static/showcase/task-review-mobile.webp",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "route": "/boards?tenant=:tenantId&matter=:matterId&pending_review=true&board=:boardId&task=:taskId",
+      "alt": "Task review sheet showing sample draft v1 text with an Approve draft action",
+      "width": 390,
+      "height": 844,
+      "sha256": "e074d722574d03af8886f2aac65492e9569899c8820d4ee004053a2d96a7693a",
+      "sourceSha256": "b019a38951ff9246ea5a7ecfb6d85ec3a816ab3dde04e7c6d71241fd51807738"
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+/*
+ * Shared public-page foundation. Opt in by adding the `public-interface` class to a page root.
+ * Only semantic vars and generic foundations live here; element styling (h1/h2, layout) stays
+ * in each route until that route migrates, because legacy route CSS owns those selectors.
+ */
+.public-interface {
+	--public-font-sans: var(--font-sans);
+	--public-font-mono: var(--font-mono);
+
+	--public-size-display: 3.5rem;
+	--public-lh-display: 1.1;
+	--public-tracking-display: -0.02em;
+	--public-size-section: 2.5rem;
+	--public-lh-section: 1.15;
+	--public-tracking-section: -0.015em;
+	--public-size-h3: 1.25rem;
+	--public-lh-h3: 1.3;
+	--public-tracking-h3: -0.01em;
+	--public-size-body: 1rem;
+	--public-lh-body: 1.6;
+	--public-size-lede: 1.125rem;
+	--public-lh-lede: 1.6;
+	--public-size-meta: 0.8125rem;
+	--public-lh-meta: 1.5;
+	--public-tracking-meta: 0.01em;
+
+	--public-shell-max: 1200px;
+	--public-shell-gutter: clamp(1rem, 4vw, 2rem);
+	--public-hero-space: clamp(4rem, 8vw, 7rem);
+	--public-section-space: 5rem;
+
+	--public-gap-compact: 0.5rem;
+	--public-gap-default: 1rem;
+	--public-gap-card: 1.5rem;
+	--public-gap-section: 3rem;
+	--public-card-padding: 1.5rem;
+
+	--public-canvas: var(--background);
+	--public-warm: #faf8f5;
+	--public-surface: var(--card);
+	--public-muted: var(--muted);
+	--public-tint: #f1f3f7;
+	--public-caution: #fef3c7;
+
+	--public-border: var(--border);
+	--public-border-subtle: color-mix(in oklch, var(--border) 60%, transparent);
+
+	--public-accent: var(--primary);
+	--public-accent-ink: var(--primary-foreground);
+	--public-focus: var(--ring);
+
+	--public-panel-radius: var(--radius-panel);
+	--public-preview-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.15);
+
+	font-family: var(--public-font-sans);
+	background: var(--public-canvas);
+	color: var(--foreground);
+}
+
+.public-interface,
+.public-interface *,
+.public-interface *::before,
+.public-interface *::after {
+	box-sizing: border-box;
+}
+
+.public-interface :focus-visible {
+	outline: 2px solid var(--public-focus);
+	outline-offset: 2px;
+}

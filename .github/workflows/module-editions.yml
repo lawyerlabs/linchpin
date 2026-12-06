@@ -1,0 +1,24 @@
+name: First-party module build
+on:
+  pull_request:
+    paths: ['cmd/**', 'internal/**', 'modules/**', 'pkg/moduleapi/**', 'migrations/**', 'scripts/build-edition.sh', 'frontend/**', 'Dockerfile', 'mcp-server/**', 'scripts/generate-module-imports.sh', '.github/workflows/module-editions.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: [self-hosted, linux, local-ci]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: scripts/build-edition.sh edition "${GITHUB_SHA}"
+      - run: go test ./pkg/moduleapi ./internal/modules ./cmd/licensing
+      - run: docker build --target builder frontend
+      - run: tar -czf "linchpin-${GITHUB_SHA}.tar.gz" -C edition .
+      - uses: actions/upload-artifact@v6
+        with:
+          name: linchpin-${{ github.sha }}
+          path: linchpin-*.tar.gz

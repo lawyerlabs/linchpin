@@ -1,0 +1,92 @@
+# Binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+/linchpin
+/api
+
+# Test binary
+*.test
+
+# Output of go coverage
+*.out
+
+# Dependency directories
+vendor/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Build output
+/bin/
+/dist/
+
+# Logs
+*.log
+
+# Frontend build artifacts
+frontend/.svelte-kit/
+frontend/build/
+frontend/node_modules/
+mcp-server/node_modules/
+node_modules/
+
+# Swagger docs (generated)
+docs/docs.go
+docs/swagger.json
+docs/swagger.yaml
+
+# Claude Code (keep skills, ignore settings and plugins)
+.claude/plugins/
+.claude/settings.json
+.claude/settings.local.json
+
+# Git worktrees
+.worktrees/
+
+# Test artifacts
+coverage/
+*.lcov
+playwright-report/
+test-results/
+frontend/playwright-report-demo/
+frontend/demo-test-results.json
+frontend/test-results/
+
+# Database files
+*.db
+*.sqlite
+data/
+frontend/.auth/
+
+# Private migration/customer data
+# Keep real accounting exports outside this public repo. These ignores are a
+# last-resort guard for local scratch paths and must not be treated as approval
+# to store customer data in the public worktree.
+private/
+.private/
+migration-private/
+smartaccounts-export*/
+smartaccounts-prepared*/
+auth_coverage.html
+
+# Hermes agent session logs
+.hermes/
+
+# Binaries built at the repository root by go build ./cmd/oa
+/oa
+/oli

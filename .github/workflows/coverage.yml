@@ -1,0 +1,66 @@
+name: Coverage
+
+# Run by hand when a coverage figure is wanted. Upstream gated every change on 100% statement
+# coverage; this fork reports coverage instead of gating on it (see MAINTAINING.md).
+on:
+  workflow_dispatch:
+
+env:
+  GO_VERSION: "1.26.x"
+  BUN_VERSION: "1.3.5"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: [self-hosted, linux, local-ci]
+    timeout-minutes: 12
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Run backend tests with coverage
+        run: |
+          go test -race -coverprofile=coverage.out ./...
+          go tool cover -func=coverage.out | tail -1
+
+      - name: Upload backend coverage profile
+        uses: actions/upload-artifact@v6
+        with:
+          name: backend-coverage-profile
+          path: coverage.out
+
+  frontend:
+    runs-on: [self-hosted, linux, local-ci]
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install Bun
+        run: bash scripts/install-bun.sh "${{ env.BUN_VERSION }}"
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: bun install --frozen-lockfile
+
+      - name: Run frontend coverage
+        working-directory: frontend
+        run: bun run test:coverage
+
+      - name: Upload frontend coverage report
+        uses: actions/upload-artifact@v6
+        with:
+          name: frontend-coverage-report
+          path: frontend/coverage
