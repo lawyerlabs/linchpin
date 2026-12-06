@@ -3,14 +3,71 @@ package main
 
 import (
 	"context"
+	"errors"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lawyerlabs/linchpin/internal/modules"
 )
 
 func ensureSchema(ctx context.Context, pool *pgxpool.Pool) error {
-	_, err := pool.Exec(ctx, `CREATE TABLE IF NOT EXISTS licence_grants(installation uuid NOT NULL,workspace uuid NOT NULL,module text NOT NULL,revision bigint NOT NULL,active boolean NOT NULL,paid_through bigint NOT NULL,token_hash bytea NOT NULL,PRIMARY KEY(installation,workspace,module))`)
+	_, err := pool.Exec(ctx, `CREATE TABLE IF NOT EXISTS licence_grants(installation uuid NOT NULL,workspace uuid NOT NULL,module text NOT NULL,revision bigint NOT NULL,active boolean NOT NULL,paid_through bigint NOT NULL,token_hash bytea NOT NULL,PRIMARY KEY(installation,workspace,module));
+CREATE TABLE IF NOT EXISTS unlock_codes(installation uuid NOT NULL,workspace uuid NOT NULL,email text NOT NULL,salt bytea NOT NULL,code_hash bytea NOT NULL,attempts int NOT NULL DEFAULT 0,expires_at timestamptz NOT NULL,PRIMARY KEY(installation,workspace,email));
+CREATE TABLE IF NOT EXISTS unlock_leads(email text NOT NULL,installation uuid NOT NULL,workspace uuid NOT NULL,confirmed_at timestamptz NOT NULL,source text NOT NULL,consent text NOT NULL,PRIMARY KEY(email,installation,workspace))`)
 	return err
+}
+
+// saveCode replaces any earlier code for the request, so a new code also resets its attempt count.
+// Expired codes are purged here, so the table stays bounded without a cleanup job.
+func (a *authority) saveCode(ctx context.Context, u unlockRequest, salt, hash []byte, expires time.Time) error {
+	return pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "DELETE FROM unlock_codes WHERE expires_at < now()"); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO unlock_codes(installation,workspace,email,salt,code_hash,expires_at) VALUES($1,$2,$3,$4,$5,$6)
+ ON CONFLICT(installation,workspace,email) DO UPDATE SET salt=excluded.salt,code_hash=excluded.code_hash,attempts=0,expires_at=excluded.expires_at`, u.Installation, u.Workspace, u.Email, salt, hash, expires)
+		return err
+	})
+}
+
+// confirmCode counts the attempt, and on a match consumes the code and records the lead in one transaction.
+func (a *authority) confirmCode(ctx context.Context, u unlockRequest, match func(salt, hash []byte) bool) error {
+	tx, err := a.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var salt, hash []byte
+	var attempts int
+	var expires time.Time
+	err = tx.QueryRow(ctx, "SELECT salt,code_hash,attempts,expires_at FROM unlock_codes WHERE installation=$1 AND workspace=$2 AND email=$3 FOR UPDATE", u.Installation, u.Workspace, u.Email).Scan(&salt, &hash, &attempts, &expires)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errBadCode
+	}
+	if err != nil {
+		return err
+	}
+	if attempts >= maxCodeAttempts || !time.Now().Before(expires) {
+		return errBadCode
+	}
+	if !match(salt, hash) {
+		if _, err = tx.Exec(ctx, "UPDATE unlock_codes SET attempts=attempts+1 WHERE installation=$1 AND workspace=$2 AND email=$3", u.Installation, u.Workspace, u.Email); err != nil {
+			return err
+		}
+		if err = tx.Commit(ctx); err != nil {
+			return err
+		}
+		return errBadCode
+	}
+	if _, err = tx.Exec(ctx, "DELETE FROM unlock_codes WHERE installation=$1 AND workspace=$2 AND email=$3", u.Installation, u.Workspace, u.Email); err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO unlock_leads(email,installation,workspace,confirmed_at,source,consent) VALUES($1,$2,$3,now(),$4,$5)
+ ON CONFLICT(email,installation,workspace) DO UPDATE SET confirmed_at=excluded.confirmed_at,source=excluded.source,consent=excluded.consent`, u.Email, u.Installation, u.Workspace, unlockSource, unlockConsent); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (a *authority) applyEvent(ctx context.Context, e event, hash []byte) (bool, error) {

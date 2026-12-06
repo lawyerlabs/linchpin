@@ -129,6 +129,12 @@ self-hosted installs. This amendment supersedes the paid-entitlement parts of th
 - **The module owns the chat tables.** `chat_conversations` and `chat_turns` move out of core `001_core` into the
   module's first migration. No production database exists, so the public demo is reset instead of migrated.
 - **No backfill.** There are no existing workspaces to grant.
+- **Implied consent.** Unlocking is the consent: the form says the email is used for product updates and marketing,
+  with no separate checkbox. Leads record consent version `unlock-v1`. Under CASL, implied consent from this kind of
+  relationship is time-limited, so a legal check is advised before marketing to older leads.
+- **Irrevocable receipts.** Unlock receipts are irrevocable; anyone with a mailbox can obtain one for any installation
+  ID. Acceptable because the unlock captures leads and does not enforce payment. If the assistant becomes paid,
+  revoking them requires rotating the signing key.
 
 ### Unchanged
 
@@ -145,6 +151,24 @@ self-hosted installs. This amendment supersedes the paid-entitlement parts of th
   chat-history access is.
 - Only the `assistant` module receives AI services: `Services.AI()` returns nil for every other module. Widening
   access is a deliberate core change.
+
+### Receipt contract and future billing
+
+Paid plans are on the roadmap, so the boundary is fixed now:
+
+- **The signed receipt is the stable contract** between installs and the licensing authority: the ADR-005 format, scoped
+  to installation, workspace and module, checked offline by core. Unlock receipts are irrevocable, so this format is
+  public from `v0.1.0` and changes only in a backward-compatible way.
+- **Billing is built on Stripe, in our licensing authority.** Stripe hosts checkout (including trials, coupons and $0
+  orders), the customer portal, payment retries and the dashboard. A Stripe webhook in the authority maps prices to
+  modules and feeds the existing entitlement path (`/v1/events`), which signs ordinary short-lived receipts. Core never
+  talks to Stripe.
+- **Why not a third-party licence server:** we compared Keygate, Keygen CE, Keypost, openlicensd, Distr and others.
+  Stripe already covers most of the paid-plan work, so each would add a system to run (and, for most, a bridge to our
+  receipts) for little saved. Distr remains an option for sales-led on-prem deals.
+- **Open for the billing work:** `SaveModuleReceipt` keeps only the receipt with the highest (revision, issued) pair. A
+  paid assistant receipt would replace a workspace's unlock receipt, so when the paid plan lapses the workspace must
+  fall back to its unlock rather than lose read/write access. Settle this before selling the assistant.
 
 ### Out of scope
 

@@ -21,6 +21,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/lawyerlabs/linchpin/internal/auth"
+	"github.com/lawyerlabs/linchpin/internal/email"
 	"github.com/lawyerlabs/linchpin/internal/modules"
 )
 
@@ -28,6 +30,12 @@ type authority struct {
 	db      *pgxpool.Pool
 	signing ed25519.PrivateKey
 	billing []byte
+	// send mails an unlock code; nil when SMTP is not configured.
+	send func(ctx context.Context, to, code string) error
+	// pepper is a server secret mixed into every code hash.
+	pepper                         []byte
+	clientIP                       *auth.ClientIPResolver
+	ipLimit, emailLimit, sendLimit *limiter
 }
 type event struct {
 	modules.Scope
@@ -132,10 +140,19 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	a := authority{pool, ed25519.NewKeyFromSeed(key), []byte(secret)}
+	clientIP, err := auth.NewClientIPResolver(os.Getenv("LINCHPIN_LICENSING_TRUSTED_PROXY_CIDRS"))
+	if err != nil {
+		return err
+	}
+	a := newAuthority(pool, ed25519.NewKeyFromSeed(key), []byte(secret), clientIP)
+	if err = a.configureUnlock(&email.DefaultMailSender{}); err != nil {
+		return err
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/events", a.billingEvent)
 	mux.HandleFunc("POST /v1/check", a.check)
+	mux.HandleFunc("POST /v1/unlock/start", a.unlockStart)
+	mux.HandleFunc("POST /v1/unlock/confirm", a.unlockConfirm)
 	addr := os.Getenv("LINCHPIN_LICENSING_LISTEN")
 	if addr == "" {
 		addr = "127.0.0.1:8091"
@@ -143,6 +160,11 @@ func run() error {
 	server := http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second}
 	return server.ListenAndServe()
 }
+func newAuthority(db *pgxpool.Pool, signing ed25519.PrivateKey, billing []byte, clientIP *auth.ClientIPResolver) authority {
+	// Per IP (or IPv6 /64): 10 codes then one every 6 minutes. Per email: 3 then one every 10 minutes. All: 30 a minute.
+	return authority{db: db, signing: signing, billing: billing, clientIP: clientIP, ipLimit: newLimiter(6*time.Minute, 10), emailLimit: newLimiter(10*time.Minute, 3), sendLimit: newLimiter(2*time.Second, 30)}
+}
+
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "keygen" {
 		pub, key, err := ed25519.GenerateKey(rand.Reader)

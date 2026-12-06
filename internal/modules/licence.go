@@ -34,13 +34,22 @@ func (s Scope) Valid() bool {
 	return uuid.Validate(s.Installation) == nil && uuid.Validate(s.Workspace) == nil && moduleIDPattern.MatchString(s.Module)
 }
 
+// Grant is a signed entitlement receipt. Expires must be after Issued, except for a Perpetual grant:
+// Perpetual with Expires 0 marks a never-expiring email unlock and is valid only for the assistant module.
 type Grant struct {
 	Scope
-	Active   bool  `json:"active"`
-	Revision int64 `json:"revision"`
-	Issued   int64 `json:"issued"`
-	Expires  int64 `json:"expires"`
+	Active    bool  `json:"active"`
+	Revision  int64 `json:"revision"`
+	Issued    int64 `json:"issued"`
+	Expires   int64 `json:"expires"`
+	Perpetual bool  `json:"perpetual,omitempty"`
 }
+
+// Current reports whether the grant allows writes at now. A perpetual grant never lapses.
+func (g Grant) Current(now int64) bool { return g.Active && (g.Perpetual || g.Expires > now) }
+
+// PerpetualModule is the only module whose receipts may never expire.
+const PerpetualModule = "assistant"
 
 func Sign(key ed25519.PrivateKey, g Grant) (string, error) {
 	data, err := json.Marshal(g)
@@ -63,7 +72,8 @@ func Verify(key ed25519.PublicKey, receipt string, scope Scope) (Grant, error) {
 	if err := json.Unmarshal(data, &g); err != nil {
 		return g, err
 	}
-	if !scope.Valid() || g.Scope != scope || g.Revision < 1 || g.Issued <= 0 || g.Expires <= g.Issued || g.Issued > time.Now().Add(time.Minute).Unix() {
+	period := g.Expires > g.Issued && !g.Perpetual || g.Perpetual && g.Expires == 0 && scope.Module == PerpetualModule
+	if !scope.Valid() || g.Scope != scope || g.Revision < 1 || g.Issued <= 0 || !period || g.Issued > time.Now().Add(time.Minute).Unix() {
 		return g, errors.New("invalid license scope or validity period")
 	}
 	return g, nil
@@ -139,7 +149,7 @@ func (l *Licensing) ReceiptAccess(workspace, id string, enabled bool, receipt st
 	if err != nil {
 		return Access{}, err
 	}
-	return Access{true, true, g.Active && g.Expires > time.Now().Unix()}, nil
+	return Access{true, true, g.Current(time.Now().Unix())}, nil
 }
 
 func (l *Licensing) Refresh(ctx context.Context, workspace, id string) error {
@@ -174,7 +184,7 @@ func (l *Licensing) Refresh(ctx context.Context, workspace, id string) error {
 	if err != nil {
 		return err
 	}
-	if g.Expires <= time.Now().Unix() {
+	if !g.Perpetual && g.Expires <= time.Now().Unix() {
 		return errors.New("expired licensing response")
 	}
 	return database.SaveModuleReceipt(ctx, l.pool, workspace, id, g.Revision, g.Issued, receipt)
@@ -198,7 +208,7 @@ func (l *Licensing) Enable(ctx context.Context, workspace, id, actor string, on 
 		if err != nil {
 			return err
 		}
-		if !g.Active || g.Expires <= time.Now().Unix() {
+		if !g.Current(time.Now().Unix()) {
 			return ErrNoEntitlement
 		}
 		return nil
@@ -212,11 +222,24 @@ func (l *Licensing) RefreshEnabled(ctx context.Context) error {
 	}
 	var first error
 	for _, s := range scopes {
+		if l.perpetual(ctx, s.Workspace, s.Module) {
+			continue
+		}
 		if err := l.Refresh(ctx, s.Workspace, s.Module); err != nil && first == nil {
 			first = err
 		}
 	}
 	return first
+}
+
+// perpetual reports whether the stored receipt never expires, so the heartbeat has nothing to renew.
+func (l *Licensing) perpetual(ctx context.Context, workspace, id string) bool {
+	_, receipt, err := database.ModuleReceipt(ctx, l.pool, workspace, id)
+	if err != nil {
+		return false
+	}
+	g, err := Verify(l.key, receipt, l.scope(workspace, id))
+	return err == nil && g.Perpetual
 }
 
 type accessKey struct{}
