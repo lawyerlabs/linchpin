@@ -35,7 +35,7 @@ func TestModuleHostHistoryAndTasks(t *testing.T) {
 		claims.TokenKind = auth.TokenKindAccessToken
 		return contextWithClaims(ctx, claims)
 	}
-	owner, other := member("owner"), member("owner")
+	owner, other, outsider := member("owner"), member("owner"), member("viewer")
 	db, err := database.NewGormDBFromPool(ctx, pool)
 	require.NoError(t, err)
 	h := &Handlers{chatHistory: &ai.History{DB: db}, taskRepo: tasks.New(db), tenantService: tenant.NewService(pool)}
@@ -73,6 +73,19 @@ func TestModuleHostHistoryAndTasks(t *testing.T) {
 		// A deleted conversation is not recreated.
 		_, err = history.Append(owner, id, ai.MatterAssistant, "q", "a", nil)
 		require.ErrorIs(t, err, moduleapi.ErrNotFound)
+	})
+
+	t.Run("core delete ignores agent", func(t *testing.T) {
+		// Core /ai/conversations passes nil agents so a user can delete a conversation
+		// saved under an agent ID no longer in ai.Profiles; an empty slice deletes nothing.
+		var retired string
+		require.NoError(t, pool.QueryRow(ctx, "INSERT INTO public.chat_conversations(id,tenant_id,user_id,agent,title,expires_at) VALUES(gen_random_uuid(),$1,$2,'retired','t',now()+interval '1 day') RETURNING id", firm.ID, ownerID).Scan(&retired))
+		deleted, err := h.chatHistory.Delete(ctx, firm.ID, ownerID, retired, []string{})
+		require.NoError(t, err)
+		require.False(t, deleted)
+		deleted, err = h.chatHistory.Delete(ctx, firm.ID, ownerID, retired, nil)
+		require.NoError(t, err)
+		require.True(t, deleted)
 	})
 
 	t.Run("tasks", func(t *testing.T) {
@@ -113,6 +126,13 @@ func TestModuleHostHistoryAndTasks(t *testing.T) {
 		_, err = host.Tasks().Get(owner, uuid.NewString())
 		require.ErrorIs(t, err, moduleapi.ErrNotFound)
 		_, err = host.Tasks().ListMatter(owner, uuid.NewString(), 0, 0)
+		require.ErrorIs(t, err, moduleapi.ErrNotFound)
+
+		// A restricted matter is hidden from a member without a grant.
+		require.NoError(t, matters.SetMatterAccess(ctx, firm.ID, firm.SchemaName, m.ID, ownerID, true, nil))
+		_, err = host.Tasks().ListMatter(outsider, m.ID, 0, 0)
+		require.ErrorIs(t, err, moduleapi.ErrNotFound)
+		_, err = host.Tasks().Get(outsider, task.ID)
 		require.ErrorIs(t, err, moduleapi.ErrNotFound)
 	})
 }
