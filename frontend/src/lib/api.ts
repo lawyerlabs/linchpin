@@ -619,12 +619,12 @@ class ApiClient {
 
   // User endpoints
   async getCurrentUser() {
-    return this.request<{
-      id: string;
-      email: string;
-      name: string;
-      created_at: string;
-    }>("GET", "/api/v1/me");
+    return this.request<CurrentUser>("GET", "/api/v1/me");
+  }
+
+  /** Updates the signed-in user's own profile. Omitted fields stay unchanged. */
+  async updateCurrentUser(data: Partial<Pick<CurrentUser, "name" | "phone" | "jurisdiction" | "license_type" | "license_number">>) {
+    return this.request<CurrentUser>("PUT", "/api/v1/me", data);
   }
 
   async getMyTenants() {
@@ -1291,6 +1291,22 @@ class ApiClient {
     );
   }
 
+  /** Shipped starter boards (stages and task lists). Reviewed=false means show as a draft. */
+  async listStarterTemplates(tenantId: string) {
+    return this.request<StarterTemplate[]>("GET", `/api/v1/tenants/${tenantId}/starter-templates`);
+  }
+
+  /** Creates a starter's board, columns and task template from one shipped key. */
+  async installStarterTemplate(tenantId: string, key: string) {
+    return this.request<StarterInstall>(
+      "POST",
+      `/api/v1/tenants/${tenantId}/starter-templates/${encodeURIComponent(key)}/install`,
+      undefined,
+      false,
+      NO_RETRY, // A repeat install conflicts (409), so never retry it blindly.
+    );
+  }
+
   /** Creates the firm's sample client and matter, optionally applying a task template. */
   async createSampleMatter(tenantId: string, templateId?: string) {
     return this.request<SampleMatter>(
@@ -1657,6 +1673,48 @@ export interface TenantSettings {
   logo?: string;
   matter_label?: string;
   matter_label_plural?: string;
+  firm_type?: string;
+  province?: string;
+  firm_size?: string;
+  practice_areas?: PracticeArea[];
+  primary_practice_area?: string;
+  clients_served?: string[];
+  practice_description?: string;
+}
+
+export interface StarterTemplate {
+  key: string;
+  name: string;
+  description: string;
+  version: number;
+  reviewed: boolean;
+  /** Practice area codes this starter suits, e.g. "10". */
+  practice_areas: string[];
+  stages: string[];
+  tasks: { stage: string; title: string }[];
+}
+
+export interface StarterInstall {
+  board: { id: string; name: string };
+  columns: unknown[];
+  template: { id: string; name: string };
+}
+
+export interface CurrentUser {
+  id: string;
+  email: string;
+  name: string;
+  phone?: string;
+  jurisdiction?: string;
+  /** "none", "lawyer" or "paralegal"; empty when never set. */
+  license_type?: string;
+  license_number?: string;
+  created_at: string;
+}
+
+export interface PracticeArea {
+  code: string;
+  name: string;
 }
 
 export type TenantAuditAction =

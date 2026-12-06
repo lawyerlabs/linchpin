@@ -397,6 +397,36 @@ describe("API Client - Core Functionality", () => {
       expect(result.success).toBe(true);
     });
 
+    it("should list starter templates", async () => {
+      mockJsonResponse([{ key: "corp", name: "Corporate", reviewed: false, practice_areas: ["10"] }]);
+
+      const result = await api.listStarterTemplates("tenant-123");
+
+      expect(mockFetch.mock.calls[0][0]).toContain("/api/v1/tenants/tenant-123/starter-templates");
+      expect(mockFetch.mock.calls[0][1].method).toBe("GET");
+      expect(result[0].key).toBe("corp");
+    });
+
+    it("should install a starter template by key", async () => {
+      mockJsonResponse({ board: { id: "b1", name: "Corporate" }, columns: [], template: { id: "t1", name: "Intake" } }, 201);
+
+      const result = await api.installStarterTemplate("tenant-123", "corp");
+
+      expect(mockFetch.mock.calls[0][0]).toContain("/api/v1/tenants/tenant-123/starter-templates/corp/install");
+      expect(mockFetch.mock.calls[0][1].method).toBe("POST");
+      expect(result.board.id).toBe("b1");
+    });
+
+    it("should update the current user's profile with PUT /me", async () => {
+      mockJsonResponse({ id: "u1", email: "user@example.test", name: "Synthetic User", license_type: "lawyer" });
+
+      await api.updateCurrentUser({ name: "Synthetic User", license_type: "lawyer" });
+
+      expect(mockFetch.mock.calls[0][0]).toMatch(/\/api\/v1\/me$/);
+      expect(mockFetch.mock.calls[0][1].method).toBe("PUT");
+      expect(JSON.parse(mockFetch.mock.calls[0][1].body)).toEqual({ name: "Synthetic User", license_type: "lawyer" });
+    });
+
 
     it("should list tenant audit events", async () => {
       mockFetch.mockResolvedValueOnce({

@@ -13,6 +13,8 @@
 	import { goto } from '$app/navigation';
 	import { api, type TenantMembership, type Tenant } from '#lib/api.ts';
 	import TodayPanels from '#lib/workflows/TodayPanels.svelte';
+	import OnboardingWizard from '#lib/components/OnboardingWizard.svelte';
+	import { can } from '#lib/utils/permissions.ts';
 	let returnFocusId = $state(untrack(() => page.state?.todayTaskFocus));
 	import * as m from '#lib/paraglide/messages.js';
 
@@ -20,10 +22,17 @@
 	let selectedTenant = $state<Tenant | null>(null);
 	let isLoading = $state(true);
 	let error = $state('');
+	// Set when onboarding finished but a starter board or sample matter failed; outlives the wizard.
+	let setupNotice = $state('');
 	let showCreateTenant = $state(false);
 	let newTenantName = $state('');
 	let newTenantSlug = $state('');
 	let newTenantVertical = $state('');
+	// Only roles that may edit tenant settings get the wizard, so read-only members are never trapped.
+	const selectedRole = $derived(
+		tenants.find((membership) => membership.tenant.id === selectedTenant?.id)?.role
+	);
+	const canSetUp = $derived(!!selectedRole && can(selectedRole, 'settings'));
 
 	onMount(async () => {
 		try {
@@ -68,6 +77,10 @@
 				newTenantVertical || undefined
 			);
 			tenants = [...tenants, { tenant, role: 'owner', is_default: tenants.length === 0 }];
+			// Point the URL at the new tenant before its wizard renders.
+			const url = new URL(page.url.href);
+			url.searchParams.set('tenant', tenant.id);
+			await goto(url.toString(), { replace: true, reset: false });
 			selectedTenant = tenant;
 			showCreateTenant = false;
 			newTenantName = '';
@@ -105,6 +118,10 @@
 		<Alert.Root variant="destructive" role="alert">{error}</Alert.Root>
 	{/if}
 
+	{#if setupNotice}
+		<Alert.Root variant="warning" role="status" class="mb-4">{setupNotice}</Alert.Root>
+	{/if}
+
 	{#if isLoading}
 		<p>{m.common_loading()}</p>
 	{:else if tenants.length === 0}
@@ -124,6 +141,7 @@
 				onchange={(e) => {
 					const id = (e.target as HTMLSelectElement).value;
 					selectedTenant = tenants.find((t) => t.tenant.id === id)?.tenant || null;
+					setupNotice = '';
 					// Update URL with new tenant ID
 					if (selectedTenant) {
 						const url = new URL(page.url.href);
@@ -143,7 +161,20 @@
 			</NativeSelect>
 		</div>
 
-		{#if selectedTenant}
+		{#if selectedTenant && !selectedTenant.onboarding_completed && canSetUp}
+			{#key selectedTenant.id}
+				<OnboardingWizard
+					tenant={selectedTenant}
+					oncomplete={(updated, notice) => {
+						tenants = tenants.map((t) => (t.tenant.id === updated.id ? { ...t, tenant: updated } : t));
+						// The user may have switched firms while this saved; never pull the shell back.
+						if (selectedTenant?.id !== updated.id) return;
+						selectedTenant = updated;
+						setupNotice = notice ?? '';
+					}}
+				/>
+			{/key}
+		{:else if selectedTenant}
 			{#key selectedTenant.id}
 				<TodayPanels tenantId={selectedTenant.id} timezone={selectedTenant.settings?.timezone}
 					role={tenants.find((membership) => membership.tenant.id === selectedTenant?.id)?.role}
