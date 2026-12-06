@@ -97,3 +97,12 @@ func TestSeedSQLForUsers(t *testing.T) {
 	require.NotContains(t, sql, "demo@example.com")
 	require.NotContains(t, sql, "tenant_acme")
 }
+
+func TestSeedTemplateCreatesPracticeData(t *testing.T) {
+	template := SeedTemplate()
+
+	require.Contains(t, template, "INSERT INTO tenant_acme.matters")
+	require.Contains(t, template, "INSERT INTO tenant_acme.matter_tasks")
+	require.Contains(t, template, "INSERT INTO tenant_acme.task_boards")
+	require.Contains(t, template, "UPDATE public.tenants SET settings")
+}
