@@ -661,6 +661,10 @@ class ApiClient {
     return this.request<Tenant>("PUT", `/api/v1/tenants/${tenantId}`, data);
   }
 
+  async setChatRetention(tenantId: string, days: number) {
+    return this.request<Tenant>('PUT', `/api/v1/tenants/${tenantId}`, { chat_retention_days: days });
+  }
+
   async setAIEnabled(tenantId: string, enabled: boolean) {
     return this.request<Tenant>('PUT', `/api/v1/tenants/${tenantId}`, { ai_enabled: enabled });
   }
@@ -1672,6 +1676,7 @@ export interface Tenant {
   onboarding_completed: boolean;
   vertical?: string | null;
   chat_agents?: ChatAgent[];
+  chat_retention_days?: number;
   ai_enabled?: boolean;
   created_at: string;
   updated_at: string;
@@ -1911,13 +1916,28 @@ export interface AcceptInvitationRequest {
 export interface AIChatHistoryMessage {
   role: "user" | "assistant";
   content: string;
+  attachments?: AIChatAttachment[];
 }
 
 export interface AIChatRequest {
+  save_conversation?: boolean;
+  conversation_id?: string;
   message: string;
   history: AIChatHistoryMessage[];
   page_context?: string;
   agent?: string;
+  send_feedback?: boolean;
+  feedback_id?: string;
+  feedback_page?: string;
+  feedback_reply?: boolean;
+  attachments?: AIChatAttachment[];
+}
+
+/** A record the user attached to a chat turn; the assistant reads it with its tools. */
+export interface AIChatAttachment {
+  type: 'matter' | 'task';
+  id: string;
+  label: string;
 }
 
 export interface ChatAgent {
