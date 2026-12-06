@@ -34,13 +34,19 @@ func (s Scope) Valid() bool {
 	return uuid.Validate(s.Installation) == nil && uuid.Validate(s.Workspace) == nil && moduleIDPattern.MatchString(s.Module)
 }
 
+// Grant is a signed entitlement receipt. Expires must be after Issued, except for a Perpetual grant:
+// Perpetual with Expires 0 marks a never-expiring email unlock and is valid only for the assistant module.
 type Grant struct {
 	Scope
-	Active   bool  `json:"active"`
-	Revision int64 `json:"revision"`
-	Issued   int64 `json:"issued"`
-	Expires  int64 `json:"expires"`
+	Active    bool  `json:"active"`
+	Revision  int64 `json:"revision"`
+	Issued    int64 `json:"issued"`
+	Expires   int64 `json:"expires"`
+	Perpetual bool  `json:"perpetual,omitempty"`
 }
+
+// PerpetualModule is the only module whose receipts may never expire.
+const PerpetualModule = "assistant"
 
 func Sign(key ed25519.PrivateKey, g Grant) (string, error) {
 	data, err := json.Marshal(g)
@@ -63,7 +69,8 @@ func Verify(key ed25519.PublicKey, receipt string, scope Scope) (Grant, error) {
 	if err := json.Unmarshal(data, &g); err != nil {
 		return g, err
 	}
-	if !scope.Valid() || g.Scope != scope || g.Revision < 1 || g.Issued <= 0 || g.Expires <= g.Issued || g.Issued > time.Now().Add(time.Minute).Unix() {
+	period := g.Expires > g.Issued && !g.Perpetual || g.Perpetual && g.Expires == 0 && scope.Module == PerpetualModule
+	if !scope.Valid() || g.Scope != scope || g.Revision < 1 || g.Issued <= 0 || !period || g.Issued > time.Now().Add(time.Minute).Unix() {
 		return g, errors.New("invalid license scope or validity period")
 	}
 	return g, nil

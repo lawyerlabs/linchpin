@@ -35,7 +35,7 @@ func TestWorkspaceActivationAndOfflineAccess(t *testing.T) {
 	defer db.Exec(ctx, "DELETE FROM public.module_requirements WHERE module_id=$1", mod.ID)
 	scope := Scope{uuid.NewString(), workspace, mod.ID}
 	now := time.Now().Unix()
-	g := Grant{scope, true, 1, now, now + 300}
+	g := Grant{scope, true, 1, now, now + 300, false}
 	sign := func() string { receipt, err := Sign(key, g); require.NoError(t, err); return receipt }
 	var response atomic.Value
 	response.Store("")
