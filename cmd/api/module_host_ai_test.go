@@ -55,7 +55,7 @@ func (s *streamOnlyLLM) ChatStream(_ context.Context, msgs []ai.Message, tools [
 }
 
 func TestModuleHostAIRequiresAuthenticatedWorkspace(t *testing.T) {
-	host := moduleHost{h: &Handlers{}, id: "assistant"}
+	host := moduleHost{h: &Handlers{}, id: "assistant"}.AI()
 	ctx := t.Context()
 
 	_, err := host.Matters().Search(ctx, "x")
@@ -85,10 +85,17 @@ func TestModuleHostServicesExposeAI(t *testing.T) {
 	require.NotNil(t, services.AI().Tasks())
 }
 
+func TestModuleHostAIOnlyForAssistant(t *testing.T) {
+	var services moduleapi.Services = moduleHost{h: &Handlers{}, id: "trust"}
+	require.Nil(t, services.AI())
+	_, ok := services.(moduleapi.AIServices)
+	require.False(t, ok, "other modules must not reach AI services by type assertion")
+}
+
 func TestModuleHostMattersConvertsTypes(t *testing.T) {
 	repo := aiMatterRepo{search: []contacts.MatterSearchResult{{ID: "m1", Name: "Lease", ContactID: "c1", ClientName: "Acme"}}, get: &contacts.Matter{ID: "m2", Name: "Sale", ContactID: "c2"}}
 	h := &Handlers{contactsService: contacts.NewServiceWithRepository(repo)}
-	host := moduleHost{h: h, id: "assistant"}
+	host := moduleHost{h: h, id: "assistant"}.AI()
 	ctx := contextWithClaims(t.Context(), createTestClaims("u1", "", "t1", "owner"))
 
 	found, err := host.Matters().Search(ctx, "lease")
@@ -99,7 +106,7 @@ func TestModuleHostMattersConvertsTypes(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, &moduleapi.MatterSummary{ID: "m2", Name: "Sale", ContactID: "c2"}, got)
 
-	host.h.contactsService = contacts.NewServiceWithRepository(aiMatterRepo{})
+	h.contactsService = contacts.NewServiceWithRepository(aiMatterRepo{})
 	_, err = host.Matters().Get(ctx, "hidden")
 	require.ErrorIs(t, err, moduleapi.ErrNotFound)
 }
@@ -107,7 +114,7 @@ func TestModuleHostMattersConvertsTypes(t *testing.T) {
 func TestModuleHostChatModelStreamsAndConverts(t *testing.T) {
 	llm := &streamOnlyLLM{}
 	h := &Handlers{chatLLM: fixedChatLLM(llm), tenantService: aiTenants(t, true)}
-	host := moduleHost{h: h, id: "assistant"}
+	host := moduleHost{h: h, id: "assistant"}.AI()
 	ctx := sessionCtx(t)
 
 	var deltas []string
@@ -127,7 +134,7 @@ func TestModuleHostChatModelStreamsAndConverts(t *testing.T) {
 func TestModuleHostChatModelPropagatesDeltaError(t *testing.T) {
 	stop := errors.New("stop")
 	h := &Handlers{chatLLM: fixedChatLLM(&streamOnlyLLM{}), tenantService: aiTenants(t, true)}
-	host := moduleHost{h: h, id: "assistant"}
+	host := moduleHost{h: h, id: "assistant"}.AI()
 	ctx := sessionCtx(t)
 
 	_, err := host.ChatModel().ChatStream(ctx, ai.MatterAssistant, nil, nil, func(string) error { return stop })
@@ -159,7 +166,7 @@ func (f failingLLM) Chat(context.Context, []ai.Message, []ai.ToolDef, string) (*
 
 func TestModuleHostAIRespectsSwitchAndSessionKind(t *testing.T) {
 	h := &Handlers{chatLLM: fixedChatLLM(failingLLM{t}), tenantService: aiTenants(t, false), chatHistory: &ai.History{}}
-	host := moduleHost{h: h, id: "assistant"}
+	host := moduleHost{h: h, id: "assistant"}.AI()
 	session := createTestClaims("u1", "", "t1", "owner")
 	session.TokenKind = auth.TokenKindAccessToken
 	ctx := contextWithClaims(t.Context(), session)
@@ -185,7 +192,7 @@ func TestModuleHostAIRespectsSwitchAndSessionKind(t *testing.T) {
 
 func TestModuleHostChatStreamRequiresSession(t *testing.T) {
 	h := &Handlers{chatLLM: fixedChatLLM(failingLLM{t}), tenantService: aiTenants(t, true)}
-	host := moduleHost{h: h, id: "assistant"}
+	host := moduleHost{h: h, id: "assistant"}.AI()
 	tokenCtx := contextWithClaims(t.Context(), createTestClaims("u1", "", "t1", "owner"))
 	_, err := host.ChatModel().ChatStream(tokenCtx, ai.MatterAssistant, nil, nil, func(string) error { return nil })
 	require.ErrorIs(t, err, moduleapi.ErrSessionRequired)
@@ -195,7 +202,7 @@ func TestModuleHostRefusesHistoryOnPublicDemo(t *testing.T) {
 	t.Setenv("DEMO_MODE", "true")
 	t.Setenv("DEMO_PUBLIC", "true")
 	h := &Handlers{chatLLM: fixedChatLLM(&streamOnlyLLM{}), tenantService: aiTenants(t, true), chatHistory: &ai.History{}}
-	host := moduleHost{h: h, id: "assistant"}
+	host := moduleHost{h: h, id: "assistant"}.AI()
 	session := createTestClaims("u1", "", "t1", "owner")
 	session.TokenKind = auth.TokenKindAccessToken
 	ctx := contextWithClaims(t.Context(), session)
@@ -217,7 +224,7 @@ func TestModuleHostRefusesHistoryOnPublicDemo(t *testing.T) {
 func TestModuleHostAppendValidates(t *testing.T) {
 	// History has no DB: a valid call would panic, so every case must stop before it.
 	h := &Handlers{tenantService: aiTenants(t, true), chatHistory: &ai.History{}}
-	history := moduleHost{h: h, id: "assistant"}.ChatHistory()
+	history := moduleHost{h: h, id: "assistant"}.AI().ChatHistory()
 	ctx := sessionCtx(t)
 	tooMany := make([]moduleapi.Attachment, ai.MaxAttachments+1)
 	for name, call := range map[string]func() error{
@@ -244,7 +251,7 @@ func TestModuleHostMapsRepositoryErrors(t *testing.T) {
 
 func TestModuleHostTasksRejectsUnknownPeriod(t *testing.T) {
 	h := &Handlers{tenantService: aiTenants(t, true), taskRepo: tasks.New(nil)}
-	host := moduleHost{h: h, id: "assistant"}
+	host := moduleHost{h: h, id: "assistant"}.AI()
 	ctx := contextWithClaims(t.Context(), createTestClaims("u1", "", "t1", "owner"))
 	_, err := host.Tasks().MyDeadlines(ctx, "someday", 0, 0)
 	require.ErrorIs(t, err, moduleapi.ErrInvalid)

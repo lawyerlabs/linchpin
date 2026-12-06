@@ -53,17 +53,30 @@ func hostErr(err error) error {
 	return err
 }
 
-var _ moduleapi.AIServices = moduleHost{}
+// aiModuleID is the only module given AI services (ADR-012 amendment). Widen deliberately.
+const aiModuleID = "assistant"
 
-func (host moduleHost) AI() moduleapi.AIServices { return host }
+// moduleHostAI is a separate type so other modules cannot reach AI services by asserting
+// moduleHost to moduleapi.AIServices.
+type moduleHostAI struct{ h *Handlers }
 
-func (host moduleHost) Matters() moduleapi.Matters { return moduleHostMatters{host.h} }
+var _ moduleapi.AIServices = moduleHostAI{}
 
-func (host moduleHost) ChatHistory() moduleapi.ChatHistory { return moduleHostChatHistory{host.h} }
+// AI returns nil for every module except the assistant.
+func (host moduleHost) AI() moduleapi.AIServices {
+	if host.id != aiModuleID {
+		return nil
+	}
+	return moduleHostAI{host.h}
+}
 
-func (host moduleHost) ChatModel() moduleapi.ChatModel { return moduleHostChatModel{host.h} }
+func (a moduleHostAI) Matters() moduleapi.Matters { return moduleHostMatters{a.h} }
 
-func (host moduleHost) Tasks() moduleapi.Tasks { return moduleHostTasks{host.h} }
+func (a moduleHostAI) ChatHistory() moduleapi.ChatHistory { return moduleHostChatHistory{a.h} }
+
+func (a moduleHostAI) ChatModel() moduleapi.ChatModel { return moduleHostChatModel{a.h} }
+
+func (a moduleHostAI) Tasks() moduleapi.Tasks { return moduleHostTasks{a.h} }
 
 type moduleHostMatters struct{ h *Handlers }
 
