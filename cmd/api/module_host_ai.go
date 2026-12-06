@@ -70,13 +70,13 @@ func (host moduleHost) AI() moduleapi.AIServices {
 	return moduleHostAI{host.h}
 }
 
-func (a moduleHostAI) Matters() moduleapi.Matters { return moduleHostMatters{a.h} }
+func (a moduleHostAI) Matters() moduleapi.Matters { return moduleHostMatters(a) }
 
-func (a moduleHostAI) ChatHistory() moduleapi.ChatHistory { return moduleHostChatHistory{a.h} }
+func (a moduleHostAI) ChatHistory() moduleapi.ChatHistory { return moduleHostChatHistory(a) }
 
-func (a moduleHostAI) ChatModel() moduleapi.ChatModel { return moduleHostChatModel{a.h} }
+func (a moduleHostAI) ChatModel() moduleapi.ChatModel { return moduleHostChatModel(a) }
 
-func (a moduleHostAI) Tasks() moduleapi.Tasks { return moduleHostTasks{a.h} }
+func (a moduleHostAI) Tasks() moduleapi.Tasks { return moduleHostTasks(a) }
 
 type moduleHostMatters struct{ h *Handlers }
 
