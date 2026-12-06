@@ -209,8 +209,7 @@ func (c moduleHostChatHistory) Append(ctx context.Context, conversationID, agent
 	if agent == "" || strings.TrimSpace(question) == "" || utf8.RuneCountInString(question) > ai.MaxMessageRunes || len(attachments) > ai.MaxAttachments {
 		return "", moduleapi.ErrInvalid
 	}
-	req := &ai.ChatRequest{TenantID: claims.TenantID, UserID: claims.UserID, ConversationID: conversationID, Agent: agent, Message: question, Attachments: toAIAttachments(attachments)}
-	id, err := c.h.chatHistory.Append(ctx, req, &ai.ChatReply{Text: answer})
+	id, err := c.h.chatHistory.Append(ctx, claims.TenantID, claims.UserID, conversationID, agent, question, answer, toAIAttachments(attachments))
 	return id, hostErr(err)
 }
 

@@ -21,6 +21,8 @@ type Conversation struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+// History stores assistant-module conversations for the host (ADR-012). Its tables come
+// from the module's migrations, so only use it when the assistant module is installed.
 type History struct{ DB *gorm.DB }
 
 func (h History) visible(ctx context.Context, tenant, user string, agents []string) *gorm.DB {
@@ -69,22 +71,22 @@ func (h History) Check(ctx context.Context, tenant, user, id string, agents []st
 }
 
 // Append only completed turns. A stale tab cannot recreate a deleted or expired conversation.
-func (h History) Append(ctx context.Context, req *ChatRequest, reply *ChatReply) (string, error) {
-	id := req.ConversationID
+func (h History) Append(ctx context.Context, tenant, user, conversationID, agent, question, answer string, attachments []Attachment) (string, error) {
+	id := conversationID
 	err := h.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var policy struct{ ChatRetentionDays int }
-		if err := tx.Table("public.tenants").Select("chat_retention_days").Clauses(clause.Locking{Strength: "SHARE"}).Where("id = ?", req.TenantID).Take(&policy).Error; err != nil {
+		if err := tx.Table("public.tenants").Select("chat_retention_days").Clauses(clause.Locking{Strength: "SHARE"}).Where("id = ?", tenant).Take(&policy).Error; err != nil {
 			return err
 		}
 		expiry := gorm.Expr("now()+make_interval(days => ?)", policy.ChatRetentionDays)
 		history := tx.Table("public.chat_conversations")
 		if id == "" {
 			id = uuid.NewString()
-			if err := history.Create(map[string]any{"id": id, "tenant_id": req.TenantID, "user_id": req.UserID, "agent": req.Agent, "title": gorm.Expr("left(?,100)", req.Message), "expires_at": expiry}).Error; err != nil {
+			if err := history.Create(map[string]any{"id": id, "tenant_id": tenant, "user_id": user, "agent": agent, "title": gorm.Expr("left(?,100)", question), "expires_at": expiry}).Error; err != nil {
 				return err
 			}
 		} else {
-			updated := history.Where("id = ? AND tenant_id = ? AND user_id = ? AND agent = ? AND expires_at > now()", id, req.TenantID, req.UserID, req.Agent).Updates(map[string]any{"updated_at": gorm.Expr("now()"), "expires_at": expiry})
+			updated := history.Where("id = ? AND tenant_id = ? AND user_id = ? AND agent = ? AND expires_at > now()", id, tenant, user, agent).Updates(map[string]any{"updated_at": gorm.Expr("now()"), "expires_at": expiry})
 			if updated.Error != nil {
 				return updated.Error
 			}
@@ -92,13 +94,9 @@ func (h History) Append(ctx context.Context, req *ChatRequest, reply *ChatReply)
 				return pgx.ErrNoRows
 			}
 		}
-		answer := reply.Text
-		if reply.FeedbackPreview != "" {
-			answer += "\n\n" + reply.FeedbackPreview
-		}
-		turn := map[string]any{"conversation_id": id, "question": req.Message, "answer": answer}
-		if len(req.Attachments) > 0 {
-			list, err := json.Marshal(req.Attachments)
+		turn := map[string]any{"conversation_id": id, "question": question, "answer": answer}
+		if len(attachments) > 0 {
+			list, err := json.Marshal(attachments)
 			if err != nil {
 				return err
 			}

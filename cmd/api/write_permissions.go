@@ -46,10 +46,7 @@ func tenantWriteRule(method, subPath string) writeRule {
 		return writeRule{exempt: true}
 	}
 
-	// Chat dispatches task operations through their own authenticated API routes.
-	if method == http.MethodDelete && len(segments) == 3 && first == "ai" && segments[1] == "conversations" {
-		return writeRule{exempt: true}
-	}
+	// The Workspace Guide is read-only.
 	if method == http.MethodPost && subPath == "ai/chat" {
 		return writeRule{exempt: true}
 	}

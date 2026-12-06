@@ -156,7 +156,7 @@ func TestAgentChatStream_forwardsDeltasThroughToolLoop(t *testing.T) {
 	}}
 	var deltas []string
 
-	reply, err := ai.NewAgent(stub, ai.Services{}).ChatStream(context.Background(),
+	reply, err := ai.NewAgent(stub).ChatStream(context.Background(),
 		&ai.ChatRequest{Agent: ai.WorkspaceGuide, Message: "where do I invite a teammate?"}, collect(&deltas))
 
 	require.NoError(t, err)
@@ -173,7 +173,7 @@ func TestAgentChatStream_roundLimitNoteIsStreamed(t *testing.T) {
 	}}
 	var deltas []string
 
-	reply, err := ai.NewAgent(stub, ai.Services{}).ChatStream(context.Background(),
+	reply, err := ai.NewAgent(stub).ChatStream(context.Background(),
 		&ai.ChatRequest{Message: "loop"}, collect(&deltas))
 
 	require.NoError(t, err)
@@ -185,7 +185,7 @@ func TestAgentChatStream_plainChatterSendsWholeReply(t *testing.T) {
 	stub := &stubChatter{responses: []*ai.Response{navCall("/x"), {Content: "Done."}}}
 	var deltas []string
 
-	reply, err := ai.NewAgent(stub, ai.Services{}).ChatStream(context.Background(),
+	reply, err := ai.NewAgent(stub).ChatStream(context.Background(),
 		&ai.ChatRequest{Message: "go"}, collect(&deltas))
 
 	require.NoError(t, err)
@@ -197,7 +197,7 @@ func TestAgentChatStream_deltaErrorAbortsTurn(t *testing.T) {
 	stub := &streamingStub{responses: []*ai.Response{{Content: "a b c"}}}
 	stop := errors.New("client gone")
 
-	_, err := ai.NewAgent(stub, ai.Services{}).ChatStream(context.Background(),
+	_, err := ai.NewAgent(stub).ChatStream(context.Background(),
 		&ai.ChatRequest{Message: "hi"}, func(string) error { return stop })
 
 	require.ErrorIs(t, err, stop)
@@ -211,14 +211,14 @@ func TestAgentChatStream_contextCancelStopsModelCall(t *testing.T) {
 		return nil, ctx.Err()
 	})
 
-	_, err := ai.NewAgent(blocking, ai.Services{}).ChatStream(ctx, &ai.ChatRequest{Message: "hi"}, nil)
+	_, err := ai.NewAgent(blocking).ChatStream(ctx, &ai.ChatRequest{Message: "hi"}, nil)
 
 	require.ErrorIs(t, err, context.Canceled)
 }
 
 func TestAgentValidateRejectsBeforeAnyCall(t *testing.T) {
 	stub := &streamingStub{}
-	err := ai.NewAgent(stub, ai.Services{}).Validate(&ai.ChatRequest{Message: ""})
+	err := ai.NewAgent(stub).Validate(&ai.ChatRequest{Message: ""})
 	require.ErrorIs(t, err, ai.ErrInvalidRequest)
 	assert.Zero(t, stub.calls)
 }
