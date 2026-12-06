@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { goto } from '$app/navigation';
 import { baseLocale, setLocale } from '#lib/paraglide/runtime.js';
 import { HttpError } from '#lib/errors.ts';
 import * as m from '#lib/paraglide/messages.js';
@@ -13,7 +14,14 @@ const { apiMock } = vi.hoisted(() => ({
 		getCashFlowAnalytics: vi.fn(),
 		listDeadlines: vi.fn(),
 		listTasks: vi.fn(),
-		listWorkspaceMatters: vi.fn()
+		listWorkspaceMatters: vi.fn(),
+		createTenant: vi.fn(),
+		getCurrentUser: vi.fn(),
+		completeOnboarding: vi.fn(),
+		getTenant: vi.fn(),
+		updateTenant: vi.fn(),
+		listStarterTemplates: vi.fn(),
+		installStarterTemplate: vi.fn()
 	}
 }));
 
@@ -62,6 +70,7 @@ describe('DashboardPage states', () => {
 		apiMock.listDeadlines.mockResolvedValue({ items: [], total: 0, limit: 5, offset: 0 });
 		apiMock.listTasks.mockResolvedValue({ items: [], total: 0, limit: 5, offset: 0 });
 		apiMock.listWorkspaceMatters.mockResolvedValue([]);
+		apiMock.getCurrentUser.mockResolvedValue({ id: 'u1', email: 'user@example.test', name: 'Synthetic User', created_at: '' });
 	});
 
 	afterEach(() => {
@@ -99,4 +108,112 @@ describe('DashboardPage states', () => {
 		expect(apiMock.getCashFlowAnalytics).not.toHaveBeenCalled();
 	});
 
+	it('shows the setup wizard instead of Today for an owner of an unfinished tenant', async () => {
+		apiMock.getMyTenants.mockResolvedValue([
+			{ ...membership, tenant: { ...membership.tenant, onboarding_completed: false } }
+		]);
+
+		render(DashboardPage);
+
+		expect(await screen.findByRole('heading', { name: m.practiceOnboarding_title() })).toBeVisible();
+		expect(screen.queryByRole('region', { name: 'Due & overdue' })).not.toBeInTheDocument();
+	});
+
+	it('never traps a member who cannot edit settings in the wizard', async () => {
+		apiMock.getMyTenants.mockResolvedValue([
+			{ ...membership, role: 'viewer', tenant: { ...membership.tenant, onboarding_completed: false } }
+		]);
+
+		render(DashboardPage);
+
+		expect(await screen.findByRole('region', { name: 'Due & overdue' })).toBeVisible();
+		expect(screen.queryByRole('heading', { name: m.practiceOnboarding_title() })).not.toBeInTheDocument();
+	});
+
+	it('points the URL at a newly created tenant before showing its wizard', async () => {
+		apiMock.getMyTenants.mockResolvedValue([]);
+		apiMock.createTenant.mockResolvedValue({
+			...membership.tenant,
+			id: 'tenant-new',
+			name: 'New Firm',
+			slug: 'new-firm',
+			onboarding_completed: false
+		});
+		let wizardShownAtGoto = true;
+		vi.mocked(goto).mockImplementation(async () => {
+			wizardShownAtGoto = !!screen.queryByRole('heading', { name: m.practiceOnboarding_title() });
+		});
+
+		render(DashboardPage);
+		await fireEvent.click(await screen.findByRole('button', { name: m.dashboard_createOrganization() }));
+		await fireEvent.input(screen.getByLabelText(m.modal_organizationName()), { target: { value: 'New Firm' } });
+		await fireEvent.click(screen.getByRole('button', { name: m.common_create() }));
+
+		expect(await screen.findByRole('heading', { name: m.practiceOnboarding_title() })).toBeVisible();
+		await waitFor(() => expect(goto).toHaveBeenCalledWith(expect.stringContaining('tenant=tenant-new'), expect.anything()));
+		expect(wizardShownAtGoto).toBe(false);
+	});
+
+	it('stores the completed tenant in the list and keeps any setup notice after the wizard closes', async () => {
+		const unfinished = { ...membership.tenant, onboarding_completed: false };
+		const other = { ...membership, is_default: false, tenant: { ...membership.tenant, id: 'tenant-2', name: 'Other Firm' } };
+		apiMock.getMyTenants.mockResolvedValue([{ ...membership, tenant: unfinished }, other]);
+		apiMock.getCurrentUser.mockRejectedValue(new Error('down'));
+		apiMock.completeOnboarding.mockResolvedValue({ success: true });
+		apiMock.getTenant.mockResolvedValue({ ...membership.tenant, onboarding_completed: true });
+		apiMock.updateTenant.mockResolvedValue(unfinished);
+		apiMock.listStarterTemplates.mockResolvedValue([
+			{ key: 'contract-review', name: 'Contract review', description: 'd', version: 1, reviewed: false, practice_areas: ['10'], stages: [], tasks: [] }
+		]);
+		apiMock.installStarterTemplate.mockRejectedValue(new Error('409'));
+
+		render(DashboardPage);
+		await fireEvent.click(await screen.findByRole('button', { name: m.practiceOnboarding_profileSkip() }));
+		await fireEvent.click(screen.getByRole('button', { name: m.onboarding_continue() }));
+		await screen.findByText('Contract review');
+		await fireEvent.click(screen.getByRole('button', { name: m.onboarding_continue() }));
+		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_finishWithoutSample() }));
+
+		expect(await screen.findByRole('region', { name: 'Due & overdue' })).toBeVisible();
+		expect(screen.getByText(m.practiceOnboarding_starterFailed())).toBeVisible();
+
+		const select = screen.getByRole('combobox', { name: m.modal_organizationName() });
+		await fireEvent.change(select, { target: { value: 'tenant-2' } });
+		await fireEvent.change(select, { target: { value: 'tenant-1' } });
+		expect(await screen.findByRole('region', { name: 'Due & overdue' })).toBeVisible();
+		expect(screen.queryByRole('heading', { name: m.practiceOnboarding_title() })).not.toBeInTheDocument();
+	});
+
+	it('a firm switch during the onboarding save keeps the new firm selected', async () => {
+		const unfinished = { ...membership.tenant, onboarding_completed: false };
+		const other = { ...membership, is_default: false, tenant: { ...membership.tenant, id: 'tenant-2', name: 'Other Firm' } };
+		apiMock.getMyTenants.mockResolvedValue([{ ...membership, tenant: unfinished }, other]);
+		apiMock.getCurrentUser.mockResolvedValue({ id: 'u1', email: 'user@example.test', name: 'Synthetic User', created_at: '' });
+		let resolveComplete!: (v: unknown) => void;
+		apiMock.completeOnboarding.mockReturnValue(new Promise((r) => (resolveComplete = r)));
+		apiMock.getTenant.mockResolvedValue({ ...membership.tenant, onboarding_completed: true });
+
+		render(DashboardPage);
+		await screen.findByRole('heading', { name: m.practiceOnboarding_title() });
+		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_skip() }));
+		await waitFor(() => expect(apiMock.completeOnboarding).toHaveBeenCalled());
+
+		const select = screen.getByRole('combobox', { name: m.modal_organizationName() });
+		await fireEvent.change(select, { target: { value: 'tenant-2' } });
+		await waitFor(() => expect(apiMock.listTasks).toHaveBeenCalledWith('tenant-2', expect.anything()));
+		vi.mocked(goto).mockClear();
+		apiMock.listTasks.mockClear();
+		resolveComplete({ success: true });
+		await waitFor(() => expect(apiMock.getTenant).toHaveBeenCalled());
+		await new Promise((r) => setTimeout(r, 0));
+
+		// Today stays on tenant-2: it is not re-rendered for tenant-1 and the URL is untouched.
+		expect(apiMock.listTasks).not.toHaveBeenCalledWith('tenant-1', expect.anything());
+		expect(select).toHaveValue('tenant-2');
+		expect(goto).not.toHaveBeenCalled();
+		// The cache still learned that tenant-1 finished: switching back shows Today, not the wizard.
+		await fireEvent.change(select, { target: { value: 'tenant-1' } });
+		expect(await screen.findByRole('region', { name: 'Due & overdue' })).toBeVisible();
+		expect(screen.queryByRole('heading', { name: m.practiceOnboarding_title() })).not.toBeInTheDocument();
+	});
 });
