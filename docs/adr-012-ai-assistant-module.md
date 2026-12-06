@@ -149,6 +149,23 @@ self-hosted installs. This amendment supersedes the paid-entitlement parts of th
 - Only the `assistant` module receives AI services: `Services.AI()` returns nil for every other module. Widening
   access is a deliberate core change.
 
+### Receipt contract and future billing
+
+Paid plans are on the roadmap, so the boundary is fixed now:
+
+- **The signed receipt is the stable contract** between installs and the licensing authority: the ADR-005 format, scoped
+  to installation, workspace and module, checked offline by core. Unlock receipts are irrevocable, so this format is
+  public from `v0.1.0` and changes only in a backward-compatible way.
+- **Billing stays outside core.** A separate billing system (likely [Keygate](https://github.com/tabloy/keygate):
+  customers, Stripe, plans, seats, trials) feeds the licensing authority, for example by webhook. The authority maps a
+  plan to modules and signs ordinary short-lived receipts. Core never talks to the billing system and never checks its
+  tokens.
+- **Why not check billing tokens in core:** Keygate's offline tokens always expire (a check-in interval, 7 days by
+  default), which breaks the never-expiring unlock, and it would tie every install to a third-party AGPL project.
+- **Open for the billing work:** `SaveModuleReceipt` keeps only the receipt with the highest (revision, issued) pair. A
+  paid assistant receipt would replace a workspace's unlock receipt, so when the paid plan lapses the workspace must
+  fall back to its unlock rather than lose read/write access. Settle this before selling the assistant.
+
 ### Out of scope
 
 Payment and billing, email unlock on hosted, expiry or check-ins for the unlock, and new AI features.
