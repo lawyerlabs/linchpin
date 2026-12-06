@@ -1150,5 +1150,15 @@
   "providerKeys_nameLabel": "Name",
   "providerKeys_baseUrl": "Base URL",
   "providerKeys_model": "Model",
-  "providerKeys_apiKey": "API key"
+  "providerKeys_apiKey": "API key",
+  "assist_unlockTitle": "Unlock AI",
+  "assist_unlockEmailLabel": "Email address",
+  "assist_unlockConsent": "We'll email you a 6-digit code. By unlocking, you agree we may email you product updates and marketing. You can unsubscribe at any time.",
+  "assist_unlockSendCode": "Email me a code",
+  "assist_unlockCodeSent": "We sent a 6-digit code to that address. It expires soon.",
+  "assist_unlockCodeLabel": "6-digit code",
+  "assist_unlockConfirm": "Unlock AI",
+  "assist_unlockChangeEmail": "Use a different email",
+  "assist_unlockDone": "AI is unlocked for this workspace.",
+  "assist_unlockFailed": "AI could not be unlocked. Try again."
 }
