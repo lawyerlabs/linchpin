@@ -930,10 +930,11 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Returns 404 when the assistant module is not installed or enabled for the workspace.",
                 "tags": [
                     "Tasks"
                 ],
-                "summary": "Generate a draft through the workspace provider using the assigned task and accessible files",
+                "summary": "Generate a draft with the assistant module using the assigned task and accessible files",
                 "parameters": [
                     {
                         "type": "string",
@@ -1102,7 +1103,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Natural-language turn for a configured workspace chat agent\nSend \"Accept: text/event-stream\" to stream the reply as server-sent events\n(delta, then done or error). Without it the reply is one JSON object.",
+                "description": "Natural-language turn with the Workspace Guide. Other agents come from the assistant module and get 403 here.\nSend \"Accept: text/event-stream\" to stream the reply as server-sent events\n(delta, then done or error). Without it the reply is one JSON object.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3552,119 +3553,6 @@ const docTemplate = `{
                             "properties": {
                                 "error": {
                                     "type": "string"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/tenants/{tenantID}/ai/conversations": {
-            "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "tags": [
-                    "AI"
-                ],
-                "summary": "List the signed-in user's saved conversations",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Workspace",
-                        "name": "tenantID",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/github_com_lawyerlabs_linchpin_internal_ai.Conversation"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/tenants/{tenantID}/ai/conversations/{conversationID}": {
-            "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "tags": [
-                    "AI"
-                ],
-                "summary": "Read a saved conversation",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Workspace",
-                        "name": "tenantID",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Conversation",
-                        "name": "conversationID",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/github_com_lawyerlabs_linchpin_internal_ai.Message"
-                            }
-                        }
-                    }
-                }
-            },
-            "delete": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "tags": [
-                    "AI"
-                ],
-                "summary": "Delete a saved conversation",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Workspace",
-                        "name": "tenantID",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Conversation",
-                        "name": "conversationID",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "success": {
-                                    "type": "boolean"
                                 }
                             }
                         }
@@ -11106,21 +10994,6 @@ const docTemplate = `{
         "github_com_lawyerlabs_linchpin_internal_ai.ChatReply": {
             "type": "object",
             "properties": {
-                "conversation_id": {
-                    "type": "string"
-                },
-                "feedback_id": {
-                    "type": "string"
-                },
-                "feedback_preview": {
-                    "type": "string"
-                },
-                "feedback_reply_address": {
-                    "type": "string"
-                },
-                "history_save_failed": {
-                    "type": "boolean"
-                },
                 "navigate": {
                     "$ref": "#/definitions/github_com_lawyerlabs_linchpin_internal_ai.NavAction"
                 },
@@ -11135,24 +11008,6 @@ const docTemplate = `{
                 "agent": {
                     "type": "string"
                 },
-                "attachments": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/github_com_lawyerlabs_linchpin_internal_ai.Attachment"
-                    }
-                },
-                "conversation_id": {
-                    "type": "string"
-                },
-                "feedback_id": {
-                    "type": "string"
-                },
-                "feedback_page": {
-                    "type": "string"
-                },
-                "feedback_reply": {
-                    "type": "boolean"
-                },
                 "history": {
                     "description": "prior turns (user+assistant pairs)",
                     "type": "array",
@@ -11164,30 +11019,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "page_context": {
-                    "description": "e.g. \"matters\" or \"tasks\"",
-                    "type": "string"
-                },
-                "save_conversation": {
-                    "type": "boolean"
-                },
-                "send_feedback": {
-                    "type": "boolean"
-                }
-            }
-        },
-        "github_com_lawyerlabs_linchpin_internal_ai.Conversation": {
-            "type": "object",
-            "properties": {
-                "agent": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "title": {
-                    "type": "string"
-                },
-                "updated_at": {
+                    "description": "e.g. \"dashboard\" or \"settings\"",
                     "type": "string"
                 }
             }

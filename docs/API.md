@@ -89,11 +89,11 @@ To share an existing file, display the destination and audience to the user, the
 
 A successful share returns updated file metadata and creates a reference to the existing bytes. Removing a secondary reference returns 204 and preserves the original. To add or remove a reference, the caller needs write access to both the original and the destination. A person with access only through a reference can download the file. Viewers cannot write.
 
-The reference runner sends an empty POST to `generate-draft` using the claimed run token. Linchpin loads the run instructions and authorized files, resolves the workspace provider after checking its data-sharing acknowledgement, and audits the provider call. It returns `body` and `source_refs` for versioned submission. Each run permits two generation attempts. The input supports up to 64 files and 8 MiB total. Text is sent as text, images and binary documents use the configured provider’s OpenAI-compatible attachment support. Public providers require HTTPS. For a private provider the operator can pin the exact base URL with `AI_TRUSTED_PROVIDER_URL`. Private HTTP sends credentials and content over the configured network in cleartext. Pinning grants network access only. The workspace must still supply its own endpoint, model, key and data-sharing acknowledgement. Provider errors are returned without matter content or secrets.
+The reference runner sends an empty POST to `generate-draft` using the claimed run token. Draft generation needs the private assistant module: without it, or when the module is not enabled for the workspace, the endpoint returns `404`. Linchpin checks the run, loads the run instructions and authorized files, passes them to the module, resolves the workspace provider for the module's model call after checking its data-sharing acknowledgement, and audits the provider call. After the call it checks the run and files again. It returns `body` and `source_refs` for versioned submission. Each run permits two generation attempts. The input supports up to 64 files and 8 MiB total. Text is sent as text, images and binary documents use the configured provider’s OpenAI-compatible attachment support. Public providers require HTTPS. For a private provider the operator can pin the exact base URL with `AI_TRUSTED_PROVIDER_URL`. Private HTTP sends credentials and content over the configured network in cleartext. Pinning grants network access only. The workspace must still supply its own endpoint, model, key and data-sharing acknowledgement. Provider errors are returned without matter content or secrets.
 
 ## AI Chat
 
-Send a natural-language request to a workspace chat agent. The endpoint may return an optional action hint for frontend navigation or other supported UI actions.
+Send a natural-language request to the Workspace Guide. Core serves only the Guide; the Matter Assistant, Product Feedback, saved conversations and attachments come from the private assistant module under its own routes. The endpoint may return an optional action hint for frontend navigation or other supported UI actions.
 
 ```http
 POST /tenants/{tenantId}/ai/chat
@@ -101,8 +101,8 @@ Content-Type: application/json
 Authorization: Bearer <access-token>
 
 {
-  "agent": "matter",
-  "message": "What is due on this matter this week?",
+  "agent": "guide",
+  "message": "Where do I invite a team member?",
   "history": [],
   "page_context": "dashboard"
 }
@@ -112,48 +112,19 @@ The endpoint returns a JSON chat reply. Each turn runs on the provider and model
 
 Requests are validated before any model call:
 
-- `agent` selects `matter`, `guide` or `feedback`. Selecting an agent requires a signed-in JWT access token and the agent must be enabled and available in the workspace. Omitted IDs select Matter Assistant.
+- `agent` must be `guide` or omitted. Other agent IDs return `403`. Chat requires a signed-in JWT access token, and the Guide must be enabled and available in the workspace.
+- History messages may not carry `attachments` (`400`).
 - `model` is ignored. The model comes from the agent's assignment, so a client cannot choose a model.
 - `history` may hold at most 20 messages, each with role `user` or `assistant` only. `system` and `tool` messages return `400`.
 - `message` and each history message may be at most 8000 characters. Bodies over 256 KiB return `413`.
 
-Within one request the assistant may call tools for up to 4 rounds, for example to find a matter and then list its tasks. If it reaches that limit it answers without further tool calls, and the reply text ends with a note that the request needed too many steps and may be incomplete.If several `navigate` calls are made, the last one is returned.
+Within one request the Guide may call its `navigate` tool for up to 4 rounds. If it reaches that limit it answers without further tool calls, and the reply text ends with a note that the request needed too many steps and may be incomplete.If several `navigate` calls are made, the last one is returned.
 
 ### Workspace agent roster
 
-`GET /tenants/{tenantId}` includes `chat_agents`, a list of agent IDs, names, descriptions, starter prompts, and `enabled` and `available` flags. `enabled` is the workspace decision. `available` reflects installation configuration and the current actor’s permissions. New workspaces use the installation defaults, with the agents enabled.
+`GET /tenants/{tenantId}` includes `chat_agents`, a list of agent IDs, names, descriptions, starter prompts, and `enabled` and `available` flags. `enabled` is the workspace decision. `available` reflects installation configuration: the Guide needs the provider key store, and the other agents need the assistant module installed and enabled. New workspaces use the installation defaults, with the agents enabled.
 
 Owners and admins can update a single entry with `PUT /tenants/{tenantId}` and a standalone body such as `{"chat_agent":{"id":"guide","enabled":false}}`.
-
-### Private conversation history
-
-Signed-in users can send `save_conversation: true` on an explicit agent turn. A completed JSON or SSE reply includes `conversation_id`. Supply that ID on later turns to append to the same conversation. An expired, deleted, or inaccessible ID returns 404 before model execution. If the reply succeeds but storage fails, the reply includes `history_save_failed: true`. Retrying a completed task may repeat its actions.
-
-```http
-GET /tenants/{tenantId}/ai/conversations
-GET /tenants/{tenantId}/ai/conversations/{conversationId}
-DELETE /tenants/{tenantId}/ai/conversations/{conversationId}
-```
-
-List returns the caller’s conversation summaries. Getting one conversation returns its text transcript. Deleting it permanently removes the conversation and its turns. Each conversation belongs to one user and workspace. Stored answers are historical text. Reopening them does not replay tool calls or feedback delivery. Public shared-demo sessions use temporary chat history.
-
-Retention defaults to 30 days from the last completed turn. Owners and admins can change it in Team settings, or send a standalone `{"chat_retention_days":7}` to the tenant PUT endpoint. Allowed values are 1–3650 days. Shortening retention immediately removes older conversations. Reading a conversation does not extend its life. Expired entries are hidden immediately and the API purges expired conversations and their turns hourly while running. Operators manage database backup retention separately.
-
-### Product feedback
-
-A normal `agent: "feedback"` turn drafts a report and may return `feedback_preview` and its `feedback_id`. The server excludes page context and previous chat messages from this model call. After the user approves the edited text, send a new request:
-
-```json
-{
-  "agent": "feedback",
-  "send_feedback": true,
-  "feedback_id": "a91023d6-ecc8-4a2a-af6f-9866f0f6392e",
-  "message": "The task board does not scroll on my phone.",
-  "history": []
-}
-```
-
-The send bypasses the model and uses the private recipient configured on the API server. Optional `feedback_page` accepts Dashboard, Matters, Tasks, Contacts, or Settings. Optional `feedback_reply: true` includes the signed-in account email as Reply-To. Send the UUID returned with the preview and reuse it with the same payload on retry. A changed payload or an uncertain delivery status returns `409` so a retry cannot send a duplicate.
 
 ### Streaming replies
 

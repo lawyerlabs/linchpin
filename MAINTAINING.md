@@ -40,7 +40,7 @@ Keep a batch to about six PRs and one migration, unless the migrations belong to
 
 1. Fix each PR on its own branch first; each PR stays the unit of review.
 2. Create `integration/<topic>` from current `origin/dev` in `.worktrees/`. Merge each PR's head with `git merge --no-ff`, prerequisites first. Resolve conflicts on the integration branch and leave the PR branches as they are.
-3. Run the full local checks: `go build ./...`, `go vet ./...`, `go test ./...`, the `chatmcp` tests after building `mcp-server`, and the frontend lint, `check:prepared` and `test:prepared`. Confirm migration numbers are unique and in sequence.
+3. Run the full local checks: `go build ./...`, `go vet ./...`, `go test ./...`, and the frontend lint, `check:prepared` and `test:prepared`. Confirm migration numbers are unique and in sequence.
 4. Open one PR against `dev` listing the PRs included, the PRs left out with the reason, and any named failures. Merge it with `scripts/merge-checked` once its CI is green.
 
 While the batch is open, its PRs are **frozen**: merge and push them only through the batch, and tell other sessions working in the repository. Cancel the included PRs' own CI runs, since the batch's CI covers them. If the batch's CI fails, drop the PR that caused it and ship the rest.

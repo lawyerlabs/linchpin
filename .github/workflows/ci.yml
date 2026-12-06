@@ -95,19 +95,6 @@ jobs:
       - name: Vet
         run: go vet ./...
 
-      - name: Install Bun for internal chat MCP
-        run: bash scripts/install-bun.sh "${{ env.BUN_VERSION }}"
-
-      - name: Verify internal chat MCP
-        run: |
-          bun install --cwd mcp-server --frozen-lockfile
-          (cd mcp-server && bun test && bun run build)
-          go test -race -tags=chatmcp ./internal/ai
-          # -v plus grep: a -run pattern that matches nothing exits 0, so require the test to report PASS.
-          out=$(go test -race -tags=chatmcp ./cmd/api -run "^TestMatterAssistantTaskToolsByRole$" -v)
-          printf '%s\n' "$out"
-          grep -q -- "--- PASS: TestMatterAssistantTaskToolsByRole" <<<"$out"
-
       - name: Unit tests
         run: go test -race ./...
 
