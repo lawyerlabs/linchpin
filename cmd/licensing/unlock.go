@@ -91,13 +91,13 @@ func (a *authority) unlockStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.send(r.Context(), u.Email, code); err != nil {
-		// go-mail errors carry the recipient address, so log only the SMTP reply code.
+		// go-mail send errors carry the recipient address, so log only their SMTP reply code.
 		var se *gomail.SendError
-		code := 0
 		if errors.As(err, &se) {
-			code = se.ErrorCode()
+			log.Printf("send unlock code failed (SMTP reply %d)", se.ErrorCode())
+		} else {
+			log.Print("send unlock code failed before an SMTP reply")
 		}
-		log.Printf("send unlock code failed (SMTP reply %d)", code)
 		http.Error(w, "email unavailable", http.StatusBadGateway)
 		return
 	}
@@ -134,7 +134,8 @@ func (a *authority) unlockConfirm(w http.ResponseWriter, r *http.Request) {
 
 // allowStart spends one token per IP (IPv6 /64), per email and from the global send cap.
 func (a *authority) allowStart(r *http.Request, email string) bool {
-	return a.ipLimit.allow(ipKey(a.clientIP.Resolve(r))) && a.emailLimit.allow(email) && a.sendLimit.allow("")
+	// Global cap first, so a request it refuses does not spend the victim email's token.
+	return a.sendLimit.allow("") && a.ipLimit.allow(ipKey(a.clientIP.Resolve(r))) && a.emailLimit.allow(email)
 }
 
 // hashCode keys the HMAC with the server pepper and the request salt, so a database copy alone cannot brute-force codes.

@@ -9,7 +9,7 @@ Generate a signing key with `licensing keygen`; installations get the printed pu
 |---|---|
 | `POST /v1/events` | Signed billing events that set a paid grant. |
 | `POST /v1/check` | Installation check-in. Returns a receipt valid for at most one hour. |
-| `POST /v1/unlock/start` | `{installation, workspace, email}`. Emails a 6-digit code valid for 10 minutes. Always answers 202 with the same body. 503 when SMTP is not configured, 429 when a rate limit trips. |
+| `POST /v1/unlock/start` | `{installation, workspace, email}`. Emails a 6-digit code valid for 10 minutes. Answers 202 with the same body whether or not the email is known. 400 on bad input, 429 when a rate limit trips, 502 when sending fails, 503 when SMTP is not configured. |
 | `POST /v1/unlock/confirm` | `{installation, workspace, email, code}`. Records the lead and returns a never-expiring receipt for the `assistant` module. A wrong, expired, used or locked code (5 wrong attempts) returns 403. |
 
 Unlock rate limits are per client IP (IPv6 grouped by /64), per email, and a global cap of 30 codes a minute. They are
@@ -41,6 +41,9 @@ walks `X-Forwarded-For` from the right and takes the first untrusted address, or
 read `CF-Connecting-IP`. Behind a Cloudflare Tunnel, set the CIDR to the address `cloudflared` connects from (for example
 its container address or `127.0.0.1/32`). Cloudflare appends the visitor's address to `X-Forwarded-For`, so that address
 is used. If the CIDR is unset, every request appears to come from `cloudflared` and shares one per-IP limit.
+
+Trust only `cloudflared`'s own address (a `/32`), never a whole Docker network range: any host inside a trusted CIDR can
+forge `X-Forwarded-For`. Keep the listen port reachable only by `cloudflared`.
 
 ### Brevo SMTP
 
