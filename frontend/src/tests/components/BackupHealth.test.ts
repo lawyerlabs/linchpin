@@ -110,7 +110,7 @@ describe('BackupStatusCard', () => {
 		expect(await screen.findByTestId('backup-offsite-notice')).toHaveTextContent('kept only on this server');
 		const link = screen.getByRole('link', { name: 'How to keep a copy somewhere else' });
 		expect(link).toHaveAttribute('href', BACKUP_GUIDE_URL);
-		expect(BACKUP_GUIDE_URL).toContain('SELF_HOSTING.md#backups');
+		expect(BACKUP_GUIDE_URL).toContain('SETUP_HUMAN.md#backups');
 		expect(screen.getByText('Off-site copy:').parentElement).toHaveTextContent('Not set up');
 	});
 

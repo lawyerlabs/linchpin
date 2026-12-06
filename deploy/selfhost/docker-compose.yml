@@ -1,5 +1,5 @@
 # Linchpin self-hosted stack, reachable only over the firm's Tailscale tailnet.
-# Installed to /opt/linchpin by install.sh; see docs/SELF_HOSTING.md.
+# Installed to /opt/linchpin by install.sh; see docs/SETUP_HUMAN.md.
 #
 #   https://${APP_HOST}       -> frontend
 #   https://${APP_HOST}:8443  -> api
@@ -71,7 +71,7 @@ services:
       # Backup health shown to owners and admins; written by the backup service.
       - BACKUP_STATUS_FILE=/backup-status/status.json
       # Outgoing email (password resets, invitations, reminders). Off until SMTP_HOST and SMTP_FROM_EMAIL are set;
-      # see "Email" in docs/SELF_HOSTING.md. Port 465 uses TLS from connect (Cloudflare), 587 uses STARTTLS.
+      # see "Email" in docs/SETUP_HUMAN.md. Port 465 uses TLS from connect (Cloudflare), 587 uses STARTTLS.
       - PASSWORD_RESET_SMTP_HOST=${SMTP_HOST:-}
       - PASSWORD_RESET_SMTP_PORT=${SMTP_PORT:-465}
       - PASSWORD_RESET_SMTP_USERNAME=${SMTP_USERNAME:-}
