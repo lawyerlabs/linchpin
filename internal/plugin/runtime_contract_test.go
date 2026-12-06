@@ -22,7 +22,7 @@ import (
 )
 
 // sdkContractRouterFixture mirrors the runtime HTTP contract implemented by
-// github.com/lawtrepreneur/sdk-accounting (types.go, hooks.go, router.go) using
+// github.com/lawyerlabs/sdk-linchpin (types.go, hooks.go, router.go) using
 // fixed test fixtures without introducing a cross-repo build dependency.
 type sdkContractRouterFixture struct {
 	mu           sync.Mutex
