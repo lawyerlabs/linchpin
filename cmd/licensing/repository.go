@@ -19,10 +19,16 @@ CREATE TABLE IF NOT EXISTS unlock_leads(email text NOT NULL,installation uuid NO
 }
 
 // saveCode replaces any earlier code for the request, so a new code also resets its attempt count.
+// Expired codes are purged here, so the table stays bounded without a cleanup job.
 func (a *authority) saveCode(ctx context.Context, u unlockRequest, salt, hash []byte, expires time.Time) error {
-	_, err := a.db.Exec(ctx, `INSERT INTO unlock_codes(installation,workspace,email,salt,code_hash,expires_at) VALUES($1,$2,$3,$4,$5,$6)
+	return pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "DELETE FROM unlock_codes WHERE expires_at < now()"); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO unlock_codes(installation,workspace,email,salt,code_hash,expires_at) VALUES($1,$2,$3,$4,$5,$6)
  ON CONFLICT(installation,workspace,email) DO UPDATE SET salt=excluded.salt,code_hash=excluded.code_hash,attempts=0,expires_at=excluded.expires_at`, u.Installation, u.Workspace, u.Email, salt, hash, expires)
-	return err
+		return err
+	})
 }
 
 // confirmCode counts the attempt, and on a match consumes the code and records the lead in one transaction.

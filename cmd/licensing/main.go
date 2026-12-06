@@ -31,9 +31,11 @@ type authority struct {
 	signing ed25519.PrivateKey
 	billing []byte
 	// send mails an unlock code; nil when SMTP is not configured.
-	send                func(ctx context.Context, to, code string) error
-	clientIP            *auth.ClientIPResolver
-	ipLimit, emailLimit *limiter
+	send func(ctx context.Context, to, code string) error
+	// pepper is a server secret mixed into every code hash.
+	pepper                         []byte
+	clientIP                       *auth.ClientIPResolver
+	ipLimit, emailLimit, sendLimit *limiter
 }
 type event struct {
 	modules.Scope
@@ -138,17 +140,13 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	smtp, err := loadUnlockSMTP()
-	if err != nil {
-		return err
-	}
 	clientIP, err := auth.NewClientIPResolver(os.Getenv("LINCHPIN_LICENSING_TRUSTED_PROXY_CIDRS"))
 	if err != nil {
 		return err
 	}
 	a := newAuthority(pool, ed25519.NewKeyFromSeed(key), []byte(secret), clientIP)
-	if smtp != nil {
-		a.send = smtpSender(smtp, &email.DefaultMailSender{})
+	if err = a.configureUnlock(&email.DefaultMailSender{}); err != nil {
+		return err
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/events", a.billingEvent)
@@ -163,8 +161,8 @@ func run() error {
 	return server.ListenAndServe()
 }
 func newAuthority(db *pgxpool.Pool, signing ed25519.PrivateKey, billing []byte, clientIP *auth.ClientIPResolver) authority {
-	// Per IP: 10 codes then one every 6 minutes. Per email: 3 codes then one every 10 minutes.
-	return authority{db: db, signing: signing, billing: billing, clientIP: clientIP, ipLimit: newLimiter(6*time.Minute, 10), emailLimit: newLimiter(10*time.Minute, 3)}
+	// Per IP (or IPv6 /64): 10 codes then one every 6 minutes. Per email: 3 then one every 10 minutes. All: 30 a minute.
+	return authority{db: db, signing: signing, billing: billing, clientIP: clientIP, ipLimit: newLimiter(6*time.Minute, 10), emailLimit: newLimiter(10*time.Minute, 3), sendLimit: newLimiter(2*time.Second, 30)}
 }
 
 func main() {

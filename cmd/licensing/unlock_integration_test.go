@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/lawyerlabs/linchpin/internal/modules"
@@ -25,6 +26,7 @@ func TestEmailUnlock(t *testing.T) {
 	pub, key, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
 	a := newAuthority(db, key, nil, nil)
+	a.pepper = []byte("test-pepper-of-at-least-32-bytes")
 	var code string
 	a.send = func(_ context.Context, _, c string) error { code = c; return nil }
 	u := unlockRequest{Installation: uuid.NewString(), Workspace: uuid.NewString(), Email: "owner@example.com"}
@@ -60,9 +62,10 @@ func TestEmailUnlock(t *testing.T) {
 
 	first := post("/v1/unlock/start", u, 202)
 	require.Len(t, code, 6)
-	var stored int
-	require.NoError(t, db.QueryRow(ctx, "SELECT count(*) FROM unlock_codes WHERE installation=$1 AND (code_hash=$2 OR encode(code_hash,'escape') LIKE '%'||$3||'%')", u.Installation, []byte(code), code).Scan(&stored))
-	require.Zero(t, stored, "no plaintext code is stored")
+	var hash []byte
+	require.NoError(t, db.QueryRow(ctx, "SELECT code_hash FROM unlock_codes WHERE installation=$1", u.Installation).Scan(&hash))
+	require.Len(t, hash, 32, "only an HMAC-SHA256 digest is stored")
+	require.NotContains(t, string(hash), code, "no plaintext code is stored")
 
 	// Five wrong attempts lock the request, even against the right code.
 	for range maxCodeAttempts {
@@ -76,7 +79,14 @@ func TestEmailUnlock(t *testing.T) {
 	require.NoError(t, err)
 	confirm(code, 403)
 
+	// The next start purges every expired code, including other requests'.
+	stale := unlockRequest{Installation: uuid.NewString(), Workspace: u.Workspace, Email: "stale@example.com"}
+	require.NoError(t, a.saveCode(ctx, stale, []byte("s"), make([]byte, 32), time.Now().Add(-time.Minute)))
+	defer db.Exec(context.Background(), "DELETE FROM unlock_codes WHERE installation=$1", stale.Installation)
 	post("/v1/unlock/start", u, 202)
+	var left int
+	require.NoError(t, db.QueryRow(ctx, "SELECT count(*) FROM unlock_codes WHERE installation=$1", stale.Installation).Scan(&left))
+	require.Zero(t, left, "expired codes are purged")
 	confirm(wrong(), 403)
 	receipt := confirm(code, 200)
 	confirm(code, 403) // A code works once.

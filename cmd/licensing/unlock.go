@@ -5,12 +5,14 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log"
 	"math/big"
+	"net"
 	"net/http"
 	"net/mail"
 	"os"
@@ -22,6 +24,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/lawyerlabs/linchpin/internal/email"
 	"github.com/lawyerlabs/linchpin/internal/modules"
+	gomail "github.com/wneessen/go-mail"
 	"golang.org/x/time/rate"
 )
 
@@ -47,14 +50,17 @@ type unlockRequest struct {
 func readUnlock(w http.ResponseWriter, r *http.Request) (unlockRequest, bool) {
 	var u unlockRequest
 	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&u)
-	if err != nil || uuid.Validate(u.Installation) != nil || uuid.Validate(u.Workspace) != nil || len(u.Email) > maxEmailLength {
+	installation, ierr := uuid.Parse(u.Installation)
+	workspace, werr := uuid.Parse(u.Workspace)
+	if err != nil || ierr != nil || werr != nil || len(u.Email) > maxEmailLength {
 		return u, false
 	}
 	addr, err := mail.ParseAddress(u.Email)
 	if err != nil || addr.Name != "" || addr.Address != strings.TrimSpace(u.Email) {
 		return u, false
 	}
-	u.Installation, u.Workspace, u.Email = strings.ToLower(u.Installation), strings.ToLower(u.Workspace), strings.ToLower(addr.Address)
+	// Canonical forms, so {braced}, urn:uuid: and upper-case IDs name the same scope as the receipt.
+	u.Installation, u.Workspace, u.Email = installation.String(), workspace.String(), strings.ToLower(addr.Address)
 	return u, true
 }
 
@@ -68,7 +74,7 @@ func (a *authority) unlockStart(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "email unlock is not configured", http.StatusServiceUnavailable)
 		return
 	}
-	if !a.ipLimit.allow(a.clientIP.Resolve(r)) || !a.emailLimit.allow(u.Email) {
+	if !a.allowStart(r, u.Email) {
 		w.Header().Set("Retry-After", "600")
 		http.Error(w, "too many unlock requests", http.StatusTooManyRequests)
 		return
@@ -80,12 +86,18 @@ func (a *authority) unlockStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	code := fmt.Sprintf("%06d", n.Int64())
-	if err := a.saveCode(r.Context(), u, salt, hashCode(salt, code), time.Now().Add(codeTTL)); err != nil {
+	if err := a.saveCode(r.Context(), u, salt, hashCode(a.pepper, salt, code), time.Now().Add(codeTTL)); err != nil {
 		http.Error(w, "store unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	if err := a.send(r.Context(), u.Email, code); err != nil {
-		log.Printf("send unlock code: %v", err)
+		// go-mail errors carry the recipient address, so log only the SMTP reply code.
+		var se *gomail.SendError
+		code := 0
+		if errors.As(err, &se) {
+			code = se.ErrorCode()
+		}
+		log.Printf("send unlock code failed (SMTP reply %d)", code)
 		http.Error(w, "email unavailable", http.StatusBadGateway)
 		return
 	}
@@ -102,7 +114,7 @@ func (a *authority) unlockConfirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g := modules.Grant{Scope: modules.Scope{Installation: u.Installation, Workspace: u.Workspace, Module: modules.PerpetualModule}, Active: true, Revision: 1, Issued: time.Now().Unix(), Perpetual: true}
-	err := a.confirmCode(r.Context(), u, func(salt, hash []byte) bool { return hmac.Equal(hashCode(salt, u.Code), hash) })
+	err := a.confirmCode(r.Context(), u, func(salt, hash []byte) bool { return hmac.Equal(hashCode(a.pepper, salt, u.Code), hash) })
 	if errors.Is(err, errBadCode) {
 		http.Error(w, err.Error(), http.StatusForbidden)
 		return
@@ -120,8 +132,14 @@ func (a *authority) unlockConfirm(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.WriteString(w, receipt)
 }
 
-func hashCode(salt []byte, code string) []byte {
-	mac := hmac.New(sha256.New, salt)
+// allowStart spends one token per IP (IPv6 /64), per email and from the global send cap.
+func (a *authority) allowStart(r *http.Request, email string) bool {
+	return a.ipLimit.allow(ipKey(a.clientIP.Resolve(r))) && a.emailLimit.allow(email) && a.sendLimit.allow("")
+}
+
+// hashCode keys the HMAC with the server pepper and the request salt, so a database copy alone cannot brute-force codes.
+func hashCode(pepper, salt []byte, code string) []byte {
+	mac := hmac.New(sha256.New, append(append([]byte{}, pepper...), salt...))
 	mac.Write([]byte(code))
 	return mac.Sum(nil)
 }
@@ -135,6 +153,20 @@ type limiter struct {
 	buckets map[string]*rate.Limiter
 }
 
+const maxBuckets = 100_000
+
+// ipKey groups IPv6 clients by /64, the block one subscriber usually holds.
+func ipKey(addr string) string {
+	ip := net.ParseIP(addr)
+	if ip == nil {
+		return addr
+	}
+	if ip.To4() != nil {
+		return ip.String()
+	}
+	return ip.Mask(net.CIDRMask(64, 128)).String() + "/64"
+}
+
 func newLimiter(every time.Duration, burst int) *limiter {
 	return &limiter{every: every, burst: burst, buckets: map[string]*rate.Limiter{}}
 }
@@ -144,8 +176,16 @@ func (l *limiter) allow(key string) bool {
 	defer l.mu.Unlock()
 	b, ok := l.buckets[key]
 	if !ok {
-		if len(l.buckets) >= 100_000 { // Bound memory; dropping all buckets only resets limits early.
-			clear(l.buckets)
+		if len(l.buckets) >= maxBuckets {
+			// A full bucket behaves like a new one, so dropping it loses no limit.
+			for k, old := range l.buckets {
+				if old.Tokens() >= float64(l.burst) {
+					delete(l.buckets, k)
+				}
+			}
+			if len(l.buckets) >= maxBuckets {
+				return false // Fail closed rather than grow without bound.
+			}
 		}
 		b = rate.NewLimiter(rate.Every(l.every), l.burst)
 		l.buckets[key] = b
@@ -181,6 +221,28 @@ func loadUnlockSMTP() (*email.SMTPConfig, error) {
 		return nil, errors.New("LINCHPIN_LICENSING_SMTP_TLS must be starttls (not on port 465) or implicit (port 465)")
 	}
 	return c, nil
+}
+
+// loadCodePepper reads LINCHPIN_LICENSING_CODE_PEPPER, a base64 secret of at least 32 bytes.
+func loadCodePepper() ([]byte, error) {
+	pepper, err := base64.StdEncoding.DecodeString(os.Getenv("LINCHPIN_LICENSING_CODE_PEPPER"))
+	if err != nil || len(pepper) < 32 {
+		return nil, errors.New("email unlock needs LINCHPIN_LICENSING_CODE_PEPPER: base64 of at least 32 random bytes")
+	}
+	return pepper, nil
+}
+
+// configureUnlock turns on email unlock when SMTP is set; it then requires the code pepper.
+func (a *authority) configureUnlock(sender email.MailSender) error {
+	smtp, err := loadUnlockSMTP()
+	if err != nil || smtp == nil {
+		return err
+	}
+	if a.pepper, err = loadCodePepper(); err != nil {
+		return err
+	}
+	a.send = smtpSender(smtp, sender)
+	return nil
 }
 
 func smtpSender(c *email.SMTPConfig, sender email.MailSender) func(context.Context, string, string) error {
