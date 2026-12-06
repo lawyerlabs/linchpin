@@ -105,7 +105,7 @@ func TestStartLimits(t *testing.T) {
 	}
 	require.False(t, start("late@example.com", "198.51.100.1"))
 
-	// IPv6 neighbours in one /64 share the per-IP bucket of 10.
+	// IPv6 neighbors in one /64 share the per-IP bucket of 10.
 	a = newAuthority(nil, nil, nil, nil)
 	for i := range 10 {
 		require.True(t, start(fmt.Sprintf("v6-%d@example.com", i), fmt.Sprintf("2001:db8::%x", i+1)))
