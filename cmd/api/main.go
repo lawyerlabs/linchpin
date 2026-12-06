@@ -359,7 +359,7 @@ func buildInstalledAPIApplication(ctx context.Context, cfg *Config, pgxPool *pgx
 		}
 	}
 	// Create handlers
-	handlers := &Handlers{licensing: licensing, moduleDB: taskDB,
+	handlers := &Handlers{licensing: licensing, unlock: modules.NewUnlockFromEnv(), moduleDB: taskDB,
 		agentMembers:             tenant.NewGORMRepository(taskDB),
 		chatHistory:              &ai.History{DB: taskDB},
 		taskRepo:                 taskRepo,
@@ -657,6 +657,9 @@ func setupRouter(cfg *Config, h *Handlers, tokenService *auth.TokenService) *chi
 				r.Use(h.TenantContext)
 				r.Use(h.RequireTenantWritePermission)
 
+				// Unlock routes check owner/admin and self-hosted state themselves, so they bypass the write table.
+				r.Post("/modules/assistant/unlock/start", h.startUnlock)
+				r.Post("/modules/assistant/unlock/confirm", h.confirmUnlock)
 				registerModuleRoutes(r, h)
 				registerTaskRoutes(r, h)
 				registerAgentMemberRoutes(r, h)

@@ -50,6 +50,9 @@ func tenantWriteRule(method, subPath string) writeRule {
 	if method == http.MethodDelete && len(segments) == 3 && first == "ai" && segments[1] == "conversations" {
 		return writeRule{exempt: true}
 	}
+	if method == http.MethodPost && (subPath == "modules/assistant/unlock/start" || subPath == "modules/assistant/unlock/confirm") {
+		return writeRule{exempt: true} // handlers enforce owner/admin and self-hosted state
+	}
 	if method == http.MethodPost && subPath == "ai/chat" {
 		return writeRule{exempt: true}
 	}

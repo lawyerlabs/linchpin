@@ -130,6 +130,21 @@ func SaveModuleReceipt(ctx context.Context, pool *pgxpool.Pool, workspace, id st
 var ErrModuleAdminRequired = errors.New("active workspace owner or admin required")
 
 func SetModuleEnabled(ctx context.Context, pool *pgxpool.Pool, workspace, id, actor string, on bool, verify func(string) error) error {
+	return setModuleEnabled(ctx, pool, workspace, id, actor, on, verify, nil)
+}
+
+// SetModuleEnabledWithReceipt stores a new receipt and enables the module in one transaction, after the same
+// admin check. The receipt is saved only if the actor may activate the module.
+func SetModuleEnabledWithReceipt(ctx context.Context, pool *pgxpool.Pool, workspace, id, actor string, receipt string, revision, issued int64, verify func(string) error) error {
+	return setModuleEnabled(ctx, pool, workspace, id, actor, true, verify, &storedReceipt{receipt, revision, issued})
+}
+
+type storedReceipt struct {
+	receipt          string
+	revision, issued int64
+}
+
+func setModuleEnabled(ctx context.Context, pool *pgxpool.Pool, workspace, id, actor string, on bool, verify func(string) error, store *storedReceipt) error {
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		// Recheck membership after the authority round trip and serialize against role changes.
 		var allowed bool
@@ -144,6 +159,13 @@ func SetModuleEnabled(ctx context.Context, pool *pgxpool.Pool, workspace, id, ac
 		if !on {
 			_, err := tx.Exec(ctx, "UPDATE public.tenant_modules SET enabled=false,enabled_by=$3,enabled_at=now() WHERE tenant_id=$1 AND module_id=$2", workspace, id, actor)
 			return err
+		}
+		if store != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO public.tenant_modules(tenant_id,module_id,revision,issued_at,receipt) VALUES($1,$2,$3,$4,$5)
+ ON CONFLICT(tenant_id,module_id) DO UPDATE SET revision=excluded.revision,issued_at=excluded.issued_at,receipt=excluded.receipt
+ WHERE (tenant_modules.revision,tenant_modules.issued_at)<(excluded.revision,excluded.issued_at)`, workspace, id, store.revision, store.issued, store.receipt); err != nil {
+				return err
+			}
 		}
 		var receipt string
 		if err := tx.QueryRow(ctx, "SELECT receipt FROM public.tenant_modules WHERE tenant_id=$1 AND module_id=$2 FOR UPDATE", workspace, id).Scan(&receipt); err != nil {
