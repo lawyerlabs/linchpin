@@ -92,7 +92,7 @@ Payment and billing, email unlock on hosted, unlock expiry or check-ins, backfil
 
 ## Sequencing
 
-Stable `v0.1.0` invites public self-host installs, so it conflicts with editing `001_core` in place. Pick one:
+Stable `v0.1.0` invites public self-host installs, so it conflicts with editing `001_core` in place. **Decided: A** (2026-12-06), implemented in #10.
 
 - **A (recommended): land PR 4's core half before `v0.1.0`.** Remove the chat tables from `001_core`. Until PR 5,
   core keeps creating them through a temporary core migration `002_chat_history`. Later that migration is replaced by
