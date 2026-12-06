@@ -56,5 +56,6 @@ func TestCoreSchemaBuildsPracticeTenant(t *testing.T) {
 		INSERT INTO tenant_firm.matters (tenant_id, contact_id, name) SELECT '11111111-1111-1111-1111-111111111111', id, 'First matter' FROM c RETURNING reference`).Scan(&reference))
 	assert.Equal(t, "MAT-00001", reference)
 
-	require.ErrorContains(t, migrateDown(ctx, pool, "../../migrations", 1), "cannot be migrated down")
+	// 002_chat_history rolls back; 001_core then refuses.
+	require.ErrorContains(t, migrateDown(ctx, pool, "../../migrations", 2), "cannot be migrated down")
 }
