@@ -240,7 +240,7 @@ Current limitation: package runtimes are supervised for startup, proxying, shutd
   - Unsupported or malformed `sdk_contract_version` fails with `ErrUnsupportedSDKContractVersion` (for example: `unsupported plugin SDK contract version: manifest declares v2, host supports v1; upgrade host or update plugin to contract v1`).
   - Unsatisfied `min_host_version` (host version older than required or unknown) fails with `ErrIncompatibleHostVersion` (for example: `plugin requires newer host version: host version 1.0.0 is older than plugin "my-plugin" min_host_version 2.0.0; upgrade host to >= 2.0.0`).
   - Failed startup/reload records `state: failed` and the actionable `last_error` in `GET /api/v1/admin/plugins/:id/runtime` (without secrets).
-  - Upgrade path: upgrade the Linchpin host to satisfy `min_host_version` or a newer `sdk_contract_version`, or update the plugin against `github.com/lawtrepreneur/sdk-accounting` targeting `sdk_contract_version: v1`, then re-install, re-enable, or restart the plugin runtime.
+  - Upgrade path: upgrade the Linchpin host to satisfy `min_host_version` or a newer `sdk_contract_version`, or update the plugin against `github.com/lawyerlabs/sdk-linchpin` targeting `sdk_contract_version: v1`, then re-install, re-enable, or restart the plugin runtime.
 
 ### Runtime Authentication and Secret Handling
 
