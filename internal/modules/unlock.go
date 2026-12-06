@@ -153,3 +153,8 @@ func (l *Licensing) EnableUnlock(ctx context.Context, workspace, id, actor, rece
 		return nil
 	})
 }
+
+// NewUnlockForTest points an Unlock at an arbitrary base URL, for integration tests.
+func NewUnlockForTest(installation, base string, key ed25519.PublicKey, client *http.Client) *Unlock {
+	return &Unlock{installation: installation, base: strings.TrimRight(base, "/"), key: key, client: client}
+}
