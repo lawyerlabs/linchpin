@@ -129,6 +129,9 @@ self-hosted installs. This amendment supersedes the paid-entitlement parts of th
 - **The module owns the chat tables.** `chat_conversations` and `chat_turns` move out of core `001_core` into the
   module's first migration. No production database exists, so the public demo is reset instead of migrated.
 - **No backfill.** There are no existing workspaces to grant.
+- **Irrevocable receipts.** Unlock receipts are irrevocable; anyone with a mailbox can obtain one for any installation
+  ID. Acceptable because the unlock captures leads and does not enforce payment. If the assistant becomes paid,
+  revoking them requires rotating the signing key.
 
 ### Unchanged
 
