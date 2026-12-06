@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"gorm.io/gorm"
@@ -17,30 +18,26 @@ import (
 	"github.com/lawyerlabs/linchpin/pkg/moduleapi"
 )
 
-var (
-	errWorkspaceRequired   = moduleapi.ErrWorkspaceRequired
-	errInteractiveRequired = moduleapi.ErrSessionRequired
-	errAIOff               = moduleapi.ErrAIOff
-	// errDemoPrivate wraps ErrSessionRequired so module routes can map it to 403.
-	errDemoPrivate = fmt.Errorf("%w: private data is unavailable on the public demo", moduleapi.ErrSessionRequired)
-)
+// errDemoPrivate wraps ErrSessionRequired so module routes can map it to 403.
+var errDemoPrivate = fmt.Errorf("%w: private data is unavailable on the public demo", moduleapi.ErrSessionRequired)
 
 // hostClaims is the one gate for module AI services. aiCall also requires the workspace AI
 // switch (ADR-012), so module code cannot reach a provider or chat history while AI is off.
-// private requires an interactive session off the public demo, matching the chat-history handlers.
-func (h *Handlers) hostClaims(ctx context.Context, aiCall, private bool) (*auth.Claims, error) {
+// session requires an interactive session, as core /ai/chat does. private marks personal
+// data, which is refused on the public demo, matching the chat-history handlers.
+func (h *Handlers) hostClaims(ctx context.Context, aiCall, session, private bool) (*auth.Claims, error) {
 	claims, ok := auth.GetClaims(ctx)
 	if !ok || claims.TenantID == "" || claims.UserID == "" {
-		return nil, errWorkspaceRequired
+		return nil, moduleapi.ErrWorkspaceRequired
 	}
-	if private && claims.TokenKind != auth.TokenKindAccessToken {
-		return nil, errInteractiveRequired
+	if session && claims.TokenKind != auth.TokenKindAccessToken {
+		return nil, moduleapi.ErrSessionRequired
 	}
 	if private && demoPublic() {
 		return nil, errDemoPrivate
 	}
 	if aiCall && !h.aiAllowed(ctx, claims.TenantID) {
-		return nil, errAIOff
+		return nil, moduleapi.ErrAIOff
 	}
 	return claims, nil
 }
@@ -49,6 +46,9 @@ func (h *Handlers) hostClaims(ctx context.Context, aiCall, private bool) (*auth.
 func hostErr(err error) error {
 	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, gorm.ErrRecordNotFound) || errors.Is(err, contacts.ErrMatterNotFound) {
 		return fmt.Errorf("%w: %w", moduleapi.ErrNotFound, err)
+	}
+	if errors.Is(err, tasks.ErrInvalid) {
+		return fmt.Errorf("%w: %w", moduleapi.ErrInvalid, err)
 	}
 	return err
 }
@@ -68,7 +68,7 @@ func (host moduleHost) Tasks() moduleapi.Tasks { return moduleHostTasks{host.h} 
 type moduleHostMatters struct{ h *Handlers }
 
 func (m moduleHostMatters) Search(ctx context.Context, query string) ([]moduleapi.MatterSummary, error) {
-	claims, err := m.h.hostClaims(ctx, false, false)
+	claims, err := m.h.hostClaims(ctx, false, false, false)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +84,7 @@ func (m moduleHostMatters) Search(ctx context.Context, query string) ([]moduleap
 }
 
 func (m moduleHostMatters) Get(ctx context.Context, id string) (*moduleapi.MatterSummary, error) {
-	claims, err := m.h.hostClaims(ctx, false, false)
+	claims, err := m.h.hostClaims(ctx, false, false, false)
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +98,7 @@ func (m moduleHostMatters) Get(ctx context.Context, id string) (*moduleapi.Matte
 type moduleHostChatHistory struct{ h *Handlers }
 
 func (c moduleHostChatHistory) List(ctx context.Context, agents []string) ([]moduleapi.ConversationSummary, error) {
-	claims, err := c.h.hostClaims(ctx, true, true)
+	claims, err := c.h.hostClaims(ctx, true, true, true)
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +117,7 @@ func (c moduleHostChatHistory) List(ctx context.Context, agents []string) ([]mod
 }
 
 func (c moduleHostChatHistory) Messages(ctx context.Context, id string, agents []string) ([]moduleapi.ChatMessage, error) {
-	claims, err := c.h.hostClaims(ctx, true, true)
+	claims, err := c.h.hostClaims(ctx, true, true, true)
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +136,7 @@ func (c moduleHostChatHistory) Messages(ctx context.Context, id string, agents [
 }
 
 func (c moduleHostChatHistory) Check(ctx context.Context, id string, agents []string) error {
-	claims, err := c.h.hostClaims(ctx, true, true)
+	claims, err := c.h.hostClaims(ctx, true, true, true)
 	if err != nil {
 		return err
 	}
@@ -147,12 +147,15 @@ func (c moduleHostChatHistory) Check(ctx context.Context, id string, agents []st
 }
 
 func (c moduleHostChatHistory) Append(ctx context.Context, conversationID, agent, question, answer string, attachments []moduleapi.Attachment) (string, error) {
-	claims, err := c.h.hostClaims(ctx, true, true)
+	claims, err := c.h.hostClaims(ctx, true, true, true)
 	if err != nil {
 		return "", err
 	}
 	if c.h.chatHistory == nil {
 		return "", errors.New("chat history unavailable")
+	}
+	if agent == "" || strings.TrimSpace(question) == "" || utf8.RuneCountInString(question) > ai.MaxMessageRunes || len(attachments) > ai.MaxAttachments {
+		return "", moduleapi.ErrInvalid
 	}
 	req := &ai.ChatRequest{TenantID: claims.TenantID, UserID: claims.UserID, ConversationID: conversationID, Agent: agent, Message: question, Attachments: toAIAttachments(attachments)}
 	id, err := c.h.chatHistory.Append(ctx, req, &ai.ChatReply{Text: answer})
@@ -160,12 +163,15 @@ func (c moduleHostChatHistory) Append(ctx context.Context, conversationID, agent
 }
 
 func (c moduleHostChatHistory) Delete(ctx context.Context, id string, agents []string) error {
-	claims, err := c.h.hostClaims(ctx, true, true)
+	claims, err := c.h.hostClaims(ctx, true, true, true)
 	if err != nil {
 		return err
 	}
 	if c.h.chatHistory == nil {
 		return errors.New("chat history unavailable")
+	}
+	if agents == nil {
+		agents = []string{} // nil means "any agent" to History.Delete; modules must name agents
 	}
 	deleted, err := c.h.chatHistory.Delete(ctx, claims.TenantID, claims.UserID, id, agents)
 	if err == nil && !deleted {
@@ -177,7 +183,7 @@ func (c moduleHostChatHistory) Delete(ctx context.Context, id string, agents []s
 type moduleHostChatModel struct{ h *Handlers }
 
 func (m moduleHostChatModel) ChatStream(ctx context.Context, agentID string, messages []moduleapi.ModelMessage, tools []moduleapi.ToolDef, onDelta moduleapi.ModelDelta) (*moduleapi.ModelResponse, error) {
-	claims, err := m.h.hostClaims(ctx, true, true)
+	claims, err := m.h.hostClaims(ctx, true, true, false)
 	if err != nil {
 		return nil, err
 	}
@@ -199,7 +205,7 @@ func (m moduleHostChatModel) ChatStream(ctx context.Context, agentID string, mes
 type moduleHostTasks struct{ h *Handlers }
 
 func (t moduleHostTasks) scope(ctx context.Context) (tasks.Scope, error) {
-	claims, err := t.h.hostClaims(ctx, false, false)
+	claims, err := t.h.hostClaims(ctx, false, false, false)
 	if err != nil {
 		return tasks.Scope{}, err
 	}
@@ -254,7 +260,7 @@ func (t moduleHostTasks) MyDeadlines(ctx context.Context, period string, limit, 
 	case "upcoming":
 		f.DueAfter = today.Format(time.DateOnly)
 	default:
-		return moduleapi.TaskPage{}, tasks.ErrInvalid
+		return moduleapi.TaskPage{}, hostErr(tasks.ErrInvalid)
 	}
 	return t.list(ctx, s, f)
 }
@@ -278,8 +284,7 @@ func toModuleTask(t tasks.Task) moduleapi.Task {
 		out.AssigneeUserID = *t.AssigneeUserID
 	}
 	if t.DueDate != nil {
-		// Postgres date columns may scan with a time suffix.
-		out.DueDate, _, _ = strings.Cut(*t.DueDate, "T")
+		out.DueDate = *t.DueDate
 	}
 	return out
 }

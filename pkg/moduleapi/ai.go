@@ -17,12 +17,14 @@ var (
 	ErrSessionRequired = errors.New("signed-in session required")
 	// ErrWorkspaceRequired means ctx carries no authenticated workspace and user.
 	ErrWorkspaceRequired = errors.New("authenticated workspace required")
+	// ErrInvalid means the host rejected the arguments.
+	ErrInvalid = errors.New("invalid request")
 )
 
 // AIServices exposes the narrow host services an assistant module needs. Every
-// method binds to the authenticated workspace and user in ctx and returns an
-// error when ctx has none. It is separate from Services so existing modules
-// keep their current surface.
+// method binds to the authenticated workspace and user in ctx and returns
+// ErrWorkspaceRequired when ctx has none. Route handlers reach it through
+// Services.AI().
 type AIServices interface {
 	Matters() Matters
 	ChatHistory() ChatHistory
@@ -75,8 +77,10 @@ type ChatHistory interface {
 	Check(ctx context.Context, id string, agents []string) error
 	// Append saves one completed turn and returns the conversation ID. An empty
 	// conversationID starts a new conversation. An expired or deleted one is not recreated.
+	// An empty agent or question, or one over the host's size limits, returns ErrInvalid.
 	Append(ctx context.Context, conversationID, agent, question, answer string, attachments []Attachment) (string, error)
-	// Delete removes the conversation only when its agent is in agents.
+	// Delete removes the conversation only when its agent is in agents. nil or
+	// empty agents deletes nothing.
 	Delete(ctx context.Context, id string, agents []string) error
 }
 
@@ -100,7 +104,8 @@ type TaskPage struct {
 type Tasks interface {
 	ListMatter(ctx context.Context, matterID string, limit, offset int) (TaskPage, error)
 	// MyDeadlines lists the user's incomplete assigned tasks. period is "overdue"
-	// or "upcoming"; upcoming includes today in the workspace timezone.
+	// or "upcoming"; upcoming includes today in the workspace timezone. Any other
+	// period or a bad limit returns ErrInvalid.
 	MyDeadlines(ctx context.Context, period string, limit, offset int) (TaskPage, error)
 	Get(ctx context.Context, id string) (*Task, error)
 }

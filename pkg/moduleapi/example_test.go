@@ -23,8 +23,9 @@ func assistantSketch(ctx context.Context, services moduleapi.Services) error {
 }
 
 func ExampleAIServices() {
-	var _ = moduleapi.Route{Method: http.MethodGet, Path: "/conversations", Permission: "view_reports", Handler: func(s moduleapi.Services) http.HandlerFunc {
+	var _ = moduleapi.Route{Method: http.MethodGet, Path: "/conversations", Permission: moduleapi.PermViewReports, Handler: func(s moduleapi.Services) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) { _ = assistantSketch(r.Context(), s) }
 	}}
 	fmt.Println("ok")
+	// Output: ok
 }

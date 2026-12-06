@@ -3,7 +3,11 @@ package main
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"gorm.io/gorm"
 
 	"github.com/lawyerlabs/linchpin/internal/ai"
 	"github.com/lawyerlabs/linchpin/internal/auth"
@@ -55,19 +59,19 @@ func TestModuleHostAIRequiresAuthenticatedWorkspace(t *testing.T) {
 	ctx := t.Context()
 
 	_, err := host.Matters().Search(ctx, "x")
-	require.ErrorIs(t, err, errWorkspaceRequired)
+	require.ErrorIs(t, err, moduleapi.ErrWorkspaceRequired)
 	_, err = host.Matters().Get(ctx, "m")
-	require.ErrorIs(t, err, errWorkspaceRequired)
+	require.ErrorIs(t, err, moduleapi.ErrWorkspaceRequired)
 	_, err = host.ChatHistory().List(ctx, nil)
-	require.ErrorIs(t, err, errWorkspaceRequired)
+	require.ErrorIs(t, err, moduleapi.ErrWorkspaceRequired)
 	_, err = host.ChatHistory().Messages(ctx, "c", nil)
-	require.ErrorIs(t, err, errWorkspaceRequired)
-	require.ErrorIs(t, host.ChatHistory().Delete(ctx, "c", nil), errWorkspaceRequired)
+	require.ErrorIs(t, err, moduleapi.ErrWorkspaceRequired)
+	require.ErrorIs(t, host.ChatHistory().Delete(ctx, "c", nil), moduleapi.ErrWorkspaceRequired)
 	require.ErrorIs(t, host.ChatHistory().Check(ctx, "c", nil), moduleapi.ErrWorkspaceRequired)
 	_, err = host.ChatHistory().Append(ctx, "", "matter", "q", "a", nil)
 	require.ErrorIs(t, err, moduleapi.ErrWorkspaceRequired)
 	_, err = host.ChatModel().ChatStream(ctx, "matter", nil, nil, nil)
-	require.ErrorIs(t, err, errWorkspaceRequired)
+	require.ErrorIs(t, err, moduleapi.ErrWorkspaceRequired)
 	_, err = host.Tasks().ListMatter(ctx, "m", 0, 0)
 	require.ErrorIs(t, err, moduleapi.ErrWorkspaceRequired)
 	_, err = host.Tasks().MyDeadlines(ctx, "overdue", 0, 0)
@@ -161,9 +165,9 @@ func TestModuleHostAIRespectsSwitchAndSessionKind(t *testing.T) {
 	ctx := contextWithClaims(t.Context(), session)
 
 	_, err := host.ChatModel().ChatStream(ctx, ai.MatterAssistant, nil, nil, func(string) error { return nil })
-	require.ErrorIs(t, err, errAIOff)
+	require.ErrorIs(t, err, moduleapi.ErrAIOff)
 	_, err = host.ChatHistory().List(ctx, nil)
-	require.ErrorIs(t, err, errAIOff)
+	require.ErrorIs(t, err, moduleapi.ErrAIOff)
 	require.ErrorIs(t, host.ChatHistory().Check(ctx, "c", nil), moduleapi.ErrAIOff)
 	_, err = host.ChatHistory().Append(ctx, "", "matter", "q", "a", nil)
 	require.ErrorIs(t, err, moduleapi.ErrAIOff)
@@ -172,8 +176,8 @@ func TestModuleHostAIRespectsSwitchAndSessionKind(t *testing.T) {
 	apiToken := createTestClaims("u1", "", "t1", "owner")
 	tokenCtx := contextWithClaims(t.Context(), apiToken)
 	_, err = host.ChatHistory().Messages(tokenCtx, "c", nil)
-	require.ErrorIs(t, err, errInteractiveRequired)
-	require.ErrorIs(t, host.ChatHistory().Delete(tokenCtx, "c", nil), errInteractiveRequired)
+	require.ErrorIs(t, err, moduleapi.ErrSessionRequired)
+	require.ErrorIs(t, host.ChatHistory().Delete(tokenCtx, "c", nil), moduleapi.ErrSessionRequired)
 	require.ErrorIs(t, host.ChatHistory().Check(tokenCtx, "c", nil), moduleapi.ErrSessionRequired)
 	_, err = host.ChatHistory().Append(tokenCtx, "", "matter", "q", "a", nil)
 	require.ErrorIs(t, err, moduleapi.ErrSessionRequired)
@@ -190,7 +194,7 @@ func TestModuleHostChatStreamRequiresSession(t *testing.T) {
 func TestModuleHostRefusesHistoryOnPublicDemo(t *testing.T) {
 	t.Setenv("DEMO_MODE", "true")
 	t.Setenv("DEMO_PUBLIC", "true")
-	h := &Handlers{chatLLM: fixedChatLLM(failingLLM{t}), tenantService: aiTenants(t, true), chatHistory: &ai.History{}}
+	h := &Handlers{chatLLM: fixedChatLLM(&streamOnlyLLM{}), tenantService: aiTenants(t, true), chatHistory: &ai.History{}}
 	host := moduleHost{h: h, id: "assistant"}
 	session := createTestClaims("u1", "", "t1", "owner")
 	session.TokenKind = auth.TokenKindAccessToken
@@ -204,8 +208,38 @@ func TestModuleHostRefusesHistoryOnPublicDemo(t *testing.T) {
 	_, err = host.ChatHistory().Append(ctx, "", "matter", "q", "a", nil)
 	require.ErrorIs(t, err, moduleapi.ErrSessionRequired)
 	require.ErrorIs(t, host.ChatHistory().Delete(ctx, "c", []string{"matter"}), moduleapi.ErrSessionRequired)
-	_, err = host.ChatModel().ChatStream(ctx, ai.MatterAssistant, nil, nil, func(string) error { return nil })
-	require.ErrorIs(t, err, moduleapi.ErrSessionRequired)
+	// An unsaved chat works on the demo, as core /ai/chat does.
+	resp, err := host.ChatModel().ChatStream(ctx, ai.MatterAssistant, nil, nil, func(string) error { return nil })
+	require.NoError(t, err)
+	require.Equal(t, "hi", resp.Content)
+}
+
+func TestModuleHostAppendValidates(t *testing.T) {
+	// History has no DB: a valid call would panic, so every case must stop before it.
+	h := &Handlers{tenantService: aiTenants(t, true), chatHistory: &ai.History{}}
+	history := moduleHost{h: h, id: "assistant"}.ChatHistory()
+	ctx := sessionCtx(t)
+	tooMany := make([]moduleapi.Attachment, ai.MaxAttachments+1)
+	for name, call := range map[string]func() error{
+		"empty agent":    func() error { _, err := history.Append(ctx, "", "", "q", "a", nil); return err },
+		"empty question": func() error { _, err := history.Append(ctx, "", "matter", " ", "a", nil); return err },
+		"long question": func() error {
+			_, err := history.Append(ctx, "", "matter", strings.Repeat("é", ai.MaxMessageRunes+1), "a", nil)
+			return err
+		},
+		"too many attached": func() error { _, err := history.Append(ctx, "", "matter", "q", "a", tooMany); return err },
+	} {
+		require.ErrorIs(t, call(), moduleapi.ErrInvalid, name)
+	}
+}
+
+func TestModuleHostMapsRepositoryErrors(t *testing.T) {
+	require.ErrorIs(t, hostErr(pgx.ErrNoRows), moduleapi.ErrNotFound)
+	require.ErrorIs(t, hostErr(gorm.ErrRecordNotFound), moduleapi.ErrNotFound)
+	require.ErrorIs(t, hostErr(contacts.ErrMatterNotFound), moduleapi.ErrNotFound)
+	require.ErrorIs(t, hostErr(tasks.ErrInvalid), moduleapi.ErrInvalid)
+	other := errors.New("other")
+	require.Equal(t, other, hostErr(other))
 }
 
 func TestModuleHostTasksRejectsUnknownPeriod(t *testing.T) {
@@ -213,5 +247,5 @@ func TestModuleHostTasksRejectsUnknownPeriod(t *testing.T) {
 	host := moduleHost{h: h, id: "assistant"}
 	ctx := contextWithClaims(t.Context(), createTestClaims("u1", "", "t1", "owner"))
 	_, err := host.Tasks().MyDeadlines(ctx, "someday", 0, 0)
-	require.ErrorIs(t, err, tasks.ErrInvalid)
+	require.ErrorIs(t, err, moduleapi.ErrInvalid)
 }
