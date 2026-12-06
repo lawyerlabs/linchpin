@@ -55,7 +55,9 @@ YAML
   mv "$release/before.dump.tmp" "$release/before.dump"
   printf '%s\n' "$sha" > "$state/migration-in-progress"
   "${compose[@]}" run --rm --no-deps migrate
-  "${compose[@]}" up -d --no-build --no-deps --wait --wait-timeout 120 api frontend
+  "${compose[@]}" up -d --no-build --no-deps --wait --wait-timeout 120 api frontend reset
+  # A fresh database has no demo users until seeded; demo data is disposable and resets hourly anyway.
+  "${compose[@]}" exec -T reset sh -c 'curl -fsS -m 300 -X POST -H "X-Demo-Secret: $DEMO_RESET_SECRET" http://api:8080/api/demo/reset' >/dev/null
   pair_matches
   rm "$state/migration-in-progress"
 fi
