@@ -59,9 +59,9 @@ func (h History) Messages(ctx context.Context, tenant, user, id string, agents [
 	return messages, nil
 }
 
-func (h History) Check(ctx context.Context, req *ChatRequest) error {
+func (h History) Check(ctx context.Context, tenant, user, id string, agents []string) error {
 	var count int64
-	err := h.visible(ctx, req.TenantID, req.UserID, []string{req.Agent}).Where("c.id = ?", req.ConversationID).Count(&count).Error
+	err := h.visible(ctx, tenant, user, agents).Where("c.id = ?", id).Count(&count).Error
 	if err == nil && count == 0 {
 		return pgx.ErrNoRows
 	}
@@ -109,8 +109,10 @@ func (h History) Append(ctx context.Context, req *ChatRequest, reply *ChatReply)
 	return id, err
 }
 
-func (h History) Delete(ctx context.Context, tenant, user, id string) error {
-	return h.DB.WithContext(ctx).Table("public.chat_conversations").Where("tenant_id = ? AND user_id = ? AND id = ?", tenant, user, id).Delete(nil).Error
+// Delete reports whether a conversation with one of agents was removed.
+func (h History) Delete(ctx context.Context, tenant, user, id string, agents []string) (bool, error) {
+	deleted := h.DB.WithContext(ctx).Table("public.chat_conversations").Where("tenant_id = ? AND user_id = ? AND id = ? AND agent IN ?", tenant, user, id, agents).Delete(nil)
+	return deleted.RowsAffected > 0, deleted.Error
 }
 
 func (h History) SetRetention(ctx context.Context, tenant string, days int) error {

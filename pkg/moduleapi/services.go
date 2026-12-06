@@ -11,6 +11,8 @@ import (
 // the operation result and audit together. Callbacks must finish before returning.
 type Services interface {
 	Transaction(context.Context, func(Transaction) error) error
+	// AI returns the host AI services, bound like every other method to ctx.
+	AI() AIServices
 }
 
 type Transaction interface {

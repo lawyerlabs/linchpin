@@ -3,21 +3,31 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"gorm.io/gorm"
 
 	"github.com/lawyerlabs/linchpin/internal/ai"
 	"github.com/lawyerlabs/linchpin/internal/auth"
+	"github.com/lawyerlabs/linchpin/internal/contacts"
+	"github.com/lawyerlabs/linchpin/internal/tasks"
 	"github.com/lawyerlabs/linchpin/pkg/moduleapi"
 )
 
 var (
-	errWorkspaceRequired   = errors.New("authenticated workspace required")
-	errInteractiveRequired = errors.New("signed-in session required")
-	errAIOff               = errors.New("AI is turned off for this workspace")
+	errWorkspaceRequired   = moduleapi.ErrWorkspaceRequired
+	errInteractiveRequired = moduleapi.ErrSessionRequired
+	errAIOff               = moduleapi.ErrAIOff
+	// errDemoPrivate wraps ErrSessionRequired so module routes can map it to 403.
+	errDemoPrivate = fmt.Errorf("%w: private data is unavailable on the public demo", moduleapi.ErrSessionRequired)
 )
 
 // hostClaims is the one gate for module AI services. aiCall also requires the workspace AI
 // switch (ADR-012), so module code cannot reach a provider or chat history while AI is off.
-// private requires an interactive session, matching the chat-history handlers.
+// private requires an interactive session off the public demo, matching the chat-history handlers.
 func (h *Handlers) hostClaims(ctx context.Context, aiCall, private bool) (*auth.Claims, error) {
 	claims, ok := auth.GetClaims(ctx)
 	if !ok || claims.TenantID == "" || claims.UserID == "" {
@@ -26,19 +36,34 @@ func (h *Handlers) hostClaims(ctx context.Context, aiCall, private bool) (*auth.
 	if private && claims.TokenKind != auth.TokenKindAccessToken {
 		return nil, errInteractiveRequired
 	}
+	if private && demoPublic() {
+		return nil, errDemoPrivate
+	}
 	if aiCall && !h.aiAllowed(ctx, claims.TenantID) {
 		return nil, errAIOff
 	}
 	return claims, nil
 }
 
+// hostErr maps repository misses to moduleapi.ErrNotFound at the host boundary.
+func hostErr(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, gorm.ErrRecordNotFound) || errors.Is(err, contacts.ErrMatterNotFound) {
+		return fmt.Errorf("%w: %w", moduleapi.ErrNotFound, err)
+	}
+	return err
+}
+
 var _ moduleapi.AIServices = moduleHost{}
+
+func (host moduleHost) AI() moduleapi.AIServices { return host }
 
 func (host moduleHost) Matters() moduleapi.Matters { return moduleHostMatters{host.h} }
 
 func (host moduleHost) ChatHistory() moduleapi.ChatHistory { return moduleHostChatHistory{host.h} }
 
 func (host moduleHost) ChatModel() moduleapi.ChatModel { return moduleHostChatModel{host.h} }
+
+func (host moduleHost) Tasks() moduleapi.Tasks { return moduleHostTasks{host.h} }
 
 type moduleHostMatters struct{ h *Handlers }
 
@@ -65,7 +90,7 @@ func (m moduleHostMatters) Get(ctx context.Context, id string) (*moduleapi.Matte
 	}
 	matter, err := m.h.contactsService.GetVisibleMatter(ctx, claims.TenantID, m.h.getSchemaName(ctx, claims.TenantID), id, claims.UserID)
 	if err != nil {
-		return nil, err
+		return nil, hostErr(err)
 	}
 	return &moduleapi.MatterSummary{ID: matter.ID, Name: matter.Name, ContactID: matter.ContactID}, nil
 }
@@ -101,7 +126,7 @@ func (c moduleHostChatHistory) Messages(ctx context.Context, id string, agents [
 	}
 	rows, err := c.h.chatHistory.Messages(ctx, claims.TenantID, claims.UserID, id, agents)
 	if err != nil {
-		return nil, err
+		return nil, hostErr(err)
 	}
 	out := make([]moduleapi.ChatMessage, 0, len(rows))
 	for _, r := range rows {
@@ -110,7 +135,7 @@ func (c moduleHostChatHistory) Messages(ctx context.Context, id string, agents [
 	return out, nil
 }
 
-func (c moduleHostChatHistory) Delete(ctx context.Context, id string) error {
+func (c moduleHostChatHistory) Check(ctx context.Context, id string, agents []string) error {
 	claims, err := c.h.hostClaims(ctx, true, true)
 	if err != nil {
 		return err
@@ -118,13 +143,41 @@ func (c moduleHostChatHistory) Delete(ctx context.Context, id string) error {
 	if c.h.chatHistory == nil {
 		return errors.New("chat history unavailable")
 	}
-	return c.h.chatHistory.Delete(ctx, claims.TenantID, claims.UserID, id)
+	return hostErr(c.h.chatHistory.Check(ctx, claims.TenantID, claims.UserID, id, agents))
+}
+
+func (c moduleHostChatHistory) Append(ctx context.Context, conversationID, agent, question, answer string, attachments []moduleapi.Attachment) (string, error) {
+	claims, err := c.h.hostClaims(ctx, true, true)
+	if err != nil {
+		return "", err
+	}
+	if c.h.chatHistory == nil {
+		return "", errors.New("chat history unavailable")
+	}
+	req := &ai.ChatRequest{TenantID: claims.TenantID, UserID: claims.UserID, ConversationID: conversationID, Agent: agent, Message: question, Attachments: toAIAttachments(attachments)}
+	id, err := c.h.chatHistory.Append(ctx, req, &ai.ChatReply{Text: answer})
+	return id, hostErr(err)
+}
+
+func (c moduleHostChatHistory) Delete(ctx context.Context, id string, agents []string) error {
+	claims, err := c.h.hostClaims(ctx, true, true)
+	if err != nil {
+		return err
+	}
+	if c.h.chatHistory == nil {
+		return errors.New("chat history unavailable")
+	}
+	deleted, err := c.h.chatHistory.Delete(ctx, claims.TenantID, claims.UserID, id, agents)
+	if err == nil && !deleted {
+		return moduleapi.ErrNotFound
+	}
+	return err
 }
 
 type moduleHostChatModel struct{ h *Handlers }
 
 func (m moduleHostChatModel) ChatStream(ctx context.Context, agentID string, messages []moduleapi.ModelMessage, tools []moduleapi.ToolDef, onDelta moduleapi.ModelDelta) (*moduleapi.ModelResponse, error) {
-	claims, err := m.h.hostClaims(ctx, true, false)
+	claims, err := m.h.hostClaims(ctx, true, true)
 	if err != nil {
 		return nil, err
 	}
@@ -140,6 +193,95 @@ func (m moduleHostChatModel) ChatStream(ctx context.Context, agentID string, mes
 		return nil, err
 	}
 	return &moduleapi.ModelResponse{Content: resp.Content, ToolCalls: toModuleToolCalls(resp.ToolCalls)}, nil
+}
+
+// moduleHostTasks reads tasks with the same scope and visibility as the task routes.
+type moduleHostTasks struct{ h *Handlers }
+
+func (t moduleHostTasks) scope(ctx context.Context) (tasks.Scope, error) {
+	claims, err := t.h.hostClaims(ctx, false, false)
+	if err != nil {
+		return tasks.Scope{}, err
+	}
+	if t.h.taskRepo == nil {
+		return tasks.Scope{}, errors.New("tasks unavailable")
+	}
+	return tasks.Scope{Schema: t.h.getSchemaName(ctx, claims.TenantID), Tenant: claims.TenantID, Actor: claims.UserID}, nil
+}
+
+func (t moduleHostTasks) list(ctx context.Context, s tasks.Scope, f tasks.Filter) (moduleapi.TaskPage, error) {
+	page, err := t.h.taskRepo.List(ctx, s, f)
+	if err != nil {
+		return moduleapi.TaskPage{}, hostErr(err)
+	}
+	out := moduleapi.TaskPage{Items: make([]moduleapi.Task, 0, len(page.Items)), Total: page.Total}
+	for _, task := range page.Items {
+		out.Items = append(out.Items, toModuleTask(task))
+	}
+	return out, nil
+}
+
+func (t moduleHostTasks) ListMatter(ctx context.Context, matterID string, limit, offset int) (moduleapi.TaskPage, error) {
+	s, err := t.scope(ctx)
+	if err != nil {
+		return moduleapi.TaskPage{}, err
+	}
+	if matterID == "" {
+		return moduleapi.TaskPage{}, moduleapi.ErrNotFound
+	}
+	return t.list(ctx, s, tasks.Filter{MatterID: matterID, Limit: limit, Offset: offset})
+}
+
+// MyDeadlines mirrors GET /deadlines.
+func (t moduleHostTasks) MyDeadlines(ctx context.Context, period string, limit, offset int) (moduleapi.TaskPage, error) {
+	s, err := t.scope(ctx)
+	if err != nil {
+		return moduleapi.TaskPage{}, err
+	}
+	workspace, err := t.h.tenantService.GetTenant(ctx, s.Tenant)
+	if err != nil {
+		return moduleapi.TaskPage{}, err
+	}
+	zone, err := time.LoadLocation(workspace.Settings.Timezone)
+	if err != nil {
+		return moduleapi.TaskPage{}, err
+	}
+	today := time.Now().In(zone)
+	f := tasks.Filter{Assignee: s.Actor, Incomplete: true, Limit: limit, Offset: offset}
+	switch period {
+	case "overdue":
+		f.DueBefore = today.AddDate(0, 0, -1).Format(time.DateOnly)
+	case "upcoming":
+		f.DueAfter = today.Format(time.DateOnly)
+	default:
+		return moduleapi.TaskPage{}, tasks.ErrInvalid
+	}
+	return t.list(ctx, s, f)
+}
+
+func (t moduleHostTasks) Get(ctx context.Context, id string) (*moduleapi.Task, error) {
+	s, err := t.scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	task, err := t.h.taskRepo.Get(ctx, s, id, "")
+	if err != nil {
+		return nil, hostErr(err)
+	}
+	out := toModuleTask(task)
+	return &out, nil
+}
+
+func toModuleTask(t tasks.Task) moduleapi.Task {
+	out := moduleapi.Task{ID: t.ID, MatterID: t.MatterID, BoardID: t.BoardID, ColumnID: t.ColumnID, Title: t.Title, Description: t.Description, WholeMatter: t.WholeMatter, HighPriority: t.HighPriority}
+	if t.AssigneeUserID != nil {
+		out.AssigneeUserID = *t.AssigneeUserID
+	}
+	if t.DueDate != nil {
+		// Postgres date columns may scan with a time suffix.
+		out.DueDate, _, _ = strings.Cut(*t.DueDate, "T")
+	}
+	return out
 }
 
 // streamChatter uses the streaming call when the client supports it. A plain Chatter
