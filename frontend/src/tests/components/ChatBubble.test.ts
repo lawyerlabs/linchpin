@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { goto } from '$app/navigation';
 import { HttpError, StreamError } from '#lib/errors.ts';
 
 const mockApi = vi.hoisted(() => ({
-	search: vi.fn(), getTenant: vi.fn(), listChatHistory: vi.fn(), getChatHistory: vi.fn(), deleteChatHistory: vi.fn(),
-	streamAIChat: vi.fn()
+	getTenant: vi.fn(), streamAIChat: vi.fn()
 }));
 
 vi.mock('#lib/api.ts', () => ({ api: mockApi }));
@@ -16,12 +15,11 @@ vi.mock('$app/state', () => ({
 
 import ChatBubble from '#lib/components/ChatBubble.svelte';
 
-const matter = { id: 'matter', name: 'Matter Assistant', description: 'Help with matters and tasks', starters: ['Find open tasks'], enabled: true, available: true };
-const guide = { ...matter, id: 'guide', name: 'Workspace Guide' };
-const feedback = { ...matter, id: 'feedback', name: 'Product Feedback' };
+const guide = { id: 'guide', name: 'Workspace Guide', description: 'Find your way around', starters: ['How do I invite a team member?'], enabled: true, available: true };
+const matter = { ...guide, id: 'matter', name: 'Matter Assistant' };
 
 beforeEach(() => {
-	mockApi.getTenant.mockResolvedValue({ chat_agents: [matter, guide, feedback] });
+	mockApi.getTenant.mockResolvedValue({ chat_agents: [matter, guide] });
 });
 afterEach(cleanup);
 
@@ -62,7 +60,7 @@ describe('ChatBubble streaming', () => {
 
 		expect(mockApi.streamAIChat).toHaveBeenCalledWith(
 			'tenant-1',
-			{ agent: 'matter', message: 'how many open tasks?', history: [], page_context: 'matters' },
+			{ agent: 'guide', message: 'how many open tasks?', history: [], page_context: 'matters' },
 			expect.objectContaining({ signal: expect.any(AbortSignal) })
 		);
 		const log = screen.getByRole('log', { name: 'Chat messages' });
@@ -217,91 +215,6 @@ it('aborts an in-flight reply when the workspace-keyed component is replaced', a
 	expect(goto).toHaveBeenCalledTimes(navigationCount);
 });
 
-it('searches a larger roster and restores a conversation with its original agent', async () => {
-	mockApi.getTenant.mockResolvedValue({ chat_agents: [
-		matter,
-		...Array.from({ length: 6 }, (_, i) => ({ ...guide, id: 'other-' + i, name: 'Agent ' + i })),
-		guide,
-		{ ...feedback, enabled: false }
-	] });
-	replyWith({ text: 'Matter reply' });
-	await openAndSend('Question about matters');
-	await screen.findByText('Matter reply');
-
-	await fireEvent.click(screen.getByRole('button', { name: 'Choose an agent' }));
-	await fireEvent.input(await screen.findByRole('searchbox'), { target: { value: 'Workspace Guide' } });
-	expect(screen.queryByRole('button', { name: 'Product Feedback' })).toBeNull();
-	await fireEvent.click(await screen.findByRole('button', { name: 'Workspace Guide' }));
-	expect(screen.queryByText('Matter reply')).toBeNull();
-
-	await fireEvent.click(screen.getByRole('button', { name: 'Chat history' }));
-	await fireEvent.click(await screen.findByRole('button', { name: /^Question about matters/ }));
-	expect(await screen.findByText('Matter reply')).toBeInTheDocument();
-	expect(screen.getByRole('button', { name: 'Choose an agent' })).toHaveTextContent('Matter Assistant');
-});
-
-it('hands off feedback without chat context and retries the reviewed payload', async () => {
-	replyWith({ text: 'Workspace answer' });
-	await openAndSend('Private workspace question');
-	await screen.findByText('Workspace answer');
-	await fireEvent.click(screen.getByRole('button', { name: 'Draft feedback' }));
-	expect(screen.queryByText('Private workspace question')).toBeNull();
-
-	replyWith({ text: 'Review your draft', feedback_preview: 'A control is hard to find.', feedback_id: 'a91023d6-ecc8-4a2a-af6f-9866f0f6392e', feedback_reply_address: 'person@example.test' });
-	await fireEvent.input(screen.getByRole('textbox'), { target: { value: 'Issue with navigation' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-	const preview = await screen.findByRole('textbox', { name: 'Feedback text' });
-	expect(screen.getByRole('checkbox', { name: 'Include person@example.test for a reply' })).not.toBeChecked();
-	expect(mockApi.streamAIChat).toHaveBeenLastCalledWith('tenant-1', expect.objectContaining({
-		agent: 'feedback', history: [], page_context: undefined
-	}), expect.anything());
-	expect(mockApi.streamAIChat.mock.calls.filter(([, body]) => body.send_feedback)).toHaveLength(0);
-
-	await fireEvent.input(preview, { target: { value: 'Reviewed feedback text' } });
-	mockApi.streamAIChat.mockRejectedValueOnce(new Error('network error'));
-	await fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }));
-	await screen.findByRole('alert');
-	const originalSend = mockApi.streamAIChat.mock.lastCall?.[1];
-	expect(originalSend).toMatchObject({
-		message: 'Reviewed feedback text', send_feedback: true, feedback_id: expect.any(String), feedback_reply: false
-	});
-	mockApi.streamAIChat.mockResolvedValueOnce({ text: 'Feedback sent.' });
-	await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-	expect(await screen.findByText('Feedback sent.')).toBeInTheDocument();
-	expect(mockApi.streamAIChat.mock.lastCall?.[1]).toEqual(originalSend);
-});
-
-it('restores private history after remount and deletes the selected conversation', async () => {
-	mockApi.getTenant.mockResolvedValue({ chat_agents: [guide], chat_retention_days: 30 });
-	const saved = { id: 'saved-thread', agent: 'guide', updated_at: '2026-12-04T08:00:00Z', title: 'A previous question' };
-	mockApi.listChatHistory.mockResolvedValue([saved]);
-	mockApi.getChatHistory.mockResolvedValue([
-		{ role: 'user', content: saved.title }, { role: 'assistant', content: 'A previous answer' }
-	]);
-	mockApi.deleteChatHistory.mockResolvedValue({ success: true });
-	render(ChatBubble, { props: { open: true } });
-	await screen.findByRole('heading', { name: 'Workspace Guide' });
-	await fireEvent.click(screen.getByRole('button', { name: 'Chat history' }));
-	await fireEvent.click(await screen.findByRole('button', { name: /^A previous question/ }));
-	expect(await screen.findByText('A previous answer')).toBeInTheDocument();
-	expect(mockApi.getChatHistory).toHaveBeenCalledWith('tenant-1', saved.id);
-	replyWith({ text: 'A second answer', conversation_id: saved.id });
-	await fireEvent.input(screen.getByRole('textbox'), { target: { value: 'Follow up' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-	await screen.findByText('A second answer');
-	expect(mockApi.streamAIChat.mock.lastCall?.[1]).toMatchObject({ save_conversation: true, conversation_id: saved.id });
-	await fireEvent.click(screen.getByRole('button', { name: 'Chat history' }));
-	const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
-	try {
-		const remove = await screen.findByRole('button', { name: /^Delete conversation/ });
-		await fireEvent.click(remove);
-		expect(mockApi.deleteChatHistory).not.toHaveBeenCalled();
-		await fireEvent.click(remove);
-		await waitFor(() => expect(mockApi.deleteChatHistory).toHaveBeenCalledWith('tenant-1', saved.id));
-		expect(screen.queryByText('A previous answer')).toBeNull();
-	} finally { confirm.mockRestore(); }
-});
-
 it('toggles with Ctrl/⌘ J but not while typing in a field outside the panel', async () => {
 	render(ChatBubble);
 	const strip = screen.getByRole('button', { name: 'AI Assistant' });
@@ -322,19 +235,16 @@ it('toggles with Ctrl/⌘ J but not while typing in a field outside the panel', 
 	outside.remove();
 });
 
-it('shows the page it reads, suggests for that page, and stops sharing it on request', async () => {
+it('shows the page it reads, offers Guide starters, and stops sharing the page on request', async () => {
 	replyWith({ text: 'ok' });
 	render(ChatBubble, { props: { open: true } });
 	expect(await screen.findByText('Reading: Matters')).toBeInTheDocument();
-	const group = screen.getByRole('group', { name: 'Suggested for this page' });
-	await fireEvent.click(within(group).getAllByRole('button')[0]);
-	expect(screen.getByRole('textbox')).not.toHaveValue('');
+	await fireEvent.click(screen.getByRole('button', { name: 'How do I invite a team member?' }));
+	expect(screen.getByRole('textbox')).toHaveValue('How do I invite a team member?');
 	expect(screen.getByRole('textbox')).toHaveAttribute('placeholder', 'Ask about Matters…');
 
 	await fireEvent.click(screen.getByRole('button', { name: 'Stop sharing this page with the assistant' }));
 	expect(screen.queryByText('Reading: Matters')).toBeNull();
-	// Falls back to the agent's own starters.
-	expect(screen.getByRole('button', { name: 'Find open tasks' })).toBeInTheDocument();
 	await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 	await waitFor(() => expect(mockApi.streamAIChat.mock.lastCall?.[1]).toMatchObject({ page_context: undefined }));
 
@@ -350,102 +260,19 @@ it('formats assistant replies as sanitized markdown and leaves user text as type
 	expect(document.querySelector('#chat-panel img')).toBeNull();
 });
 
-it('attaches records from search, sends them once, and clears the chips', async () => {
-	Element.prototype.scrollIntoView ??= () => {};
-	mockApi.search.mockResolvedValue({
-		matters: [{ id: 'mat-1', name: 'Lease review', client_name: 'Acme', contact_id: 'c-1' }],
-		contacts: [], tasks: []
-	});
+it('talks only to the Guide and offers no module chat controls', async () => {
 	replyWith({ text: 'ok' });
-	render(ChatBubble, { props: { open: true } });
-	await waitFor(() => expect(screen.getByRole('textbox')).toBeEnabled());
-
-	await fireEvent.click(screen.getByRole('button', { name: 'Attach a record' }));
-	await fireEvent.input(await screen.findByPlaceholderText('Search records…'), { target: { value: 'Lease' } });
-	await waitFor(() => expect(mockApi.search).toHaveBeenCalledWith('tenant-1', 'Lease'));
-	await fireEvent.click(await screen.findByText('Lease review'));
-	const chips = screen.getByRole('list', { name: 'Attached records' });
-	expect(within(chips).getByText('Lease review')).toBeInTheDocument();
-
-	await fireEvent.input(screen.getByRole('textbox'), { target: { value: 'Draft a reminder' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-	await waitFor(() => expect(mockApi.streamAIChat.mock.lastCall?.[1]).toMatchObject({
-		attachments: [{ type: 'matter', id: 'mat-1', label: 'Lease review' }]
-	}));
+	await openAndSend('hello');
 	await screen.findByText('ok');
-	expect(screen.queryByRole('button', { name: 'Remove Lease review' })).toBeNull();
-
-	const sent = mockApi.streamAIChat.mock.calls.length;
-	await fireEvent.input(screen.getByRole('textbox'), { target: { value: 'Next' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-	await waitFor(() => expect(mockApi.streamAIChat).toHaveBeenCalledTimes(sent + 1));
-	const followUp = mockApi.streamAIChat.mock.lastCall?.[1];
-	expect(followUp.attachments).toBeUndefined();
-	// The earlier turn keeps its record reference for follow-ups.
-	expect(followUp.history[0]).toMatchObject({ role: 'user', attachments: [{ type: 'matter', id: 'mat-1' }] });
+	expect(mockApi.streamAIChat.mock.lastCall?.[1]).toEqual({ agent: 'guide', message: 'hello', history: [], page_context: 'matters' });
+	for (const name of ['Chat history', 'Choose an agent', 'Attach a record', 'Draft feedback']) {
+		expect(screen.queryByRole('button', { name })).toBeNull();
+	}
 });
 
-it('trims long record labels to the server limit by code point', async () => {
-	Element.prototype.scrollIntoView ??= () => {};
-	const long = '😀'.repeat(250);
-	mockApi.search.mockResolvedValue({ matters: [{ id: 'mat-2', name: long, client_name: 'Acme', contact_id: 'c-1' }], contacts: [], tasks: [] });
-	replyWith({ text: 'ok' });
+it('shows the no-agents state when the Guide is disabled', async () => {
+	mockApi.getTenant.mockResolvedValue({ chat_agents: [matter, { ...guide, enabled: false }] });
 	render(ChatBubble, { props: { open: true } });
-	await waitFor(() => expect(screen.getByRole('textbox')).toBeEnabled());
-	await fireEvent.click(screen.getByRole('button', { name: 'Attach a record' }));
-	await fireEvent.input(await screen.findByPlaceholderText('Search records…'), { target: { value: 'Lease' } });
-	await fireEvent.click(await screen.findByText('😀'.repeat(200)));
-	await fireEvent.input(screen.getByRole('textbox'), { target: { value: 'hi' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-	await waitFor(() => expect(Array.from(mockApi.streamAIChat.mock.lastCall?.[1].attachments[0].label as string)).toHaveLength(200));
-});
-
-it('offers / commands, filters them, runs one by keyboard, and closes on Escape without clearing', async () => {
-	render(ChatBubble, { props: { open: true } });
-	const box = await screen.findByRole('textbox');
-	await waitFor(() => expect(box).toBeEnabled());
-
-	await fireEvent.input(box, { target: { value: '/' } });
-	const list = screen.getByRole('listbox', { name: 'Commands' });
-	expect(within(list).getAllByRole('option')).toHaveLength(2);
-
-	const sent = mockApi.streamAIChat.mock.calls.length;
-	await fireEvent.input(box, { target: { value: '/n' } });
-	expect(within(screen.getByRole('listbox', { name: 'Commands' })).getAllByRole('option')).toHaveLength(1);
-	await fireEvent.keyDown(box, { key: 'Enter' });
-	expect(screen.queryByRole('listbox', { name: 'Commands' })).toBeNull();
-	expect(box).toHaveValue('');
-	expect(mockApi.streamAIChat).toHaveBeenCalledTimes(sent);
-
-	await fireEvent.input(box, { target: { value: '/' } });
-	await fireEvent.keyDown(box, { key: 'ArrowDown' });
-	expect(box).toHaveAttribute('aria-activedescendant', 'chat-command-1');
-	await fireEvent.keyDown(box, { key: 'Escape' });
-	expect(screen.queryByRole('listbox', { name: 'Commands' })).toBeNull();
-	expect(box).toHaveValue('/');
-	expect(screen.getByRole('button', { name: 'AI Assistant' })).toHaveAttribute('aria-expanded', 'true');
-});
-
-it('runs an exact command typed then sent with the button, and runs options on click', async () => {
-	render(ChatBubble, { props: { open: true } });
-	const box = await screen.findByRole('textbox');
-	await waitFor(() => expect(box).toBeEnabled());
-	const sent = mockApi.streamAIChat.mock.calls.length;
-	await fireEvent.input(box, { target: { value: '/new' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-	expect(mockApi.streamAIChat).toHaveBeenCalledTimes(sent);
-
-	await fireEvent.input(box, { target: { value: '/' } });
-	await fireEvent.click(screen.getByRole('option', { name: /\/new/ }));
-	expect(mockApi.streamAIChat).toHaveBeenCalledTimes(sent);
-});
-
-it('hides /feedback when the feedback agent is off', async () => {
-	mockApi.getTenant.mockResolvedValue({ chat_agents: [matter, { ...feedback, enabled: false }] });
-	render(ChatBubble, { props: { open: true } });
-	const box = await screen.findByRole('textbox');
-	await waitFor(() => expect(box).toBeEnabled());
-	await fireEvent.input(box, { target: { value: '/' } });
-	expect(screen.queryByRole('option', { name: /\/feedback/ })).toBeNull();
-	expect(screen.getByRole('option', { name: /\/new/ })).toBeInTheDocument();
+	expect(await screen.findByText('There are no chat agents available in this workspace.')).toBeInTheDocument();
+	expect(screen.getByRole('textbox')).toBeDisabled();
 });
