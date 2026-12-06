@@ -74,8 +74,8 @@ today's prices):
   - AI features with your own AI key: you pay the AI provider directly for
     what you use.
 - **Linchpin itself:** practice management (matters, tasks, files, boards,
-  search) is free and open source. The books (Finance) are not included.
-  Finance and AI will be paid modules once they are released.
+  search) is free and open source. Bookkeeping (Finance) is not included.
+  Paid add-ons may be offered later; anything in the open edition stays free.
 
 **What you gain:**
 
