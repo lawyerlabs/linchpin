@@ -64,7 +64,7 @@ func TestModuleRoutePermission(t *testing.T) {
 	}
 	modules.Installed.Register(moduleapi.Module{
 		ID: "gated", Version: "1", Migrations: fstest.MapFS{},
-		Routes: []moduleapi.Route{{Method: http.MethodGet, Path: "/settings", Permission: "manage_settings", Handler: ok}},
+		Routes: []moduleapi.Route{{Method: http.MethodGet, Path: "/settings", Permission: moduleapi.PermManageSettings, Handler: ok}},
 	})
 	defer delete(modules.Installed, "gated")
 	repo := newMockTenantRepository()
