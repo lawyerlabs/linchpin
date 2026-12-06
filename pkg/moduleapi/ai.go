@@ -34,6 +34,11 @@ type AIServices interface {
 	ChatModel() ChatModel
 	DraftModel() DraftModel
 	Tasks() Tasks
+	// AgentEnabled reports the workspace's per-agent switch (settings.chat_agents) for a
+	// chat agent ID such as "matter" or "feedback". An agent unset in settings counts as
+	// enabled. The AI off switch is checked separately and still applies: a true result
+	// does not mean model calls are allowed. An unknown agent ID returns ErrInvalid.
+	AgentEnabled(ctx context.Context, agentID string) (bool, error)
 }
 
 // MatterSummary is a matter visible to the signed-in user. ClientName is set by

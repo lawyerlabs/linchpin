@@ -90,6 +90,10 @@ func TestModuleHostAIOnlyForAssistant(t *testing.T) {
 	require.Nil(t, services.AI())
 	_, ok := services.(moduleapi.AIServices)
 	require.False(t, ok, "other modules must not reach AI services by type assertion")
+	_, ok = services.(interface {
+		AgentEnabled(context.Context, string) (bool, error)
+	})
+	require.False(t, ok, "other modules must not reach the agent switches")
 }
 
 func TestModuleHostMattersConvertsTypes(t *testing.T) {
@@ -255,4 +259,37 @@ func TestModuleHostTasksRejectsUnknownPeriod(t *testing.T) {
 	ctx := contextWithClaims(t.Context(), createTestClaims("u1", "", "t1", "owner"))
 	_, err := host.Tasks().MyDeadlines(ctx, "someday", 0, 0)
 	require.ErrorIs(t, err, moduleapi.ErrInvalid)
+}
+
+func TestModuleHostAgentEnabled(t *testing.T) {
+	repo := newMockTenantRepository()
+	repo.addTestTenant("t1", "Workspace", "workspace").Settings.ChatAgents = map[string]bool{ai.MatterAssistant: false}
+	off := false
+	other := repo.addTestTenant("t2", "Other", "other")
+	other.Settings.ChatAgents = map[string]bool{ai.MatterAssistant: true, ai.ProductFeedback: false}
+	other.Settings.AIEnabled = &off
+	h := &Handlers{tenantService: newTestTenantService(repo)}
+	host := moduleHost{h: h, id: "assistant"}.AI()
+	// An API token is enough: the switch is policy, not chat data.
+	ctx := contextWithClaims(t.Context(), createTestClaims("u1", "", "t1", "member"))
+
+	for agent, want := range map[string]bool{ai.MatterAssistant: false, ai.ProductFeedback: true, ai.WorkspaceGuide: true} {
+		got, err := host.AgentEnabled(ctx, agent)
+		require.NoError(t, err)
+		require.Equal(t, want, got, agent)
+	}
+	_, err := host.AgentEnabled(ctx, "unknown")
+	require.ErrorIs(t, err, moduleapi.ErrInvalid)
+
+	// Each workspace reads only its own settings; the AI switch is not folded in.
+	otherCtx := contextWithClaims(t.Context(), createTestClaims("u2", "", "t2", "member"))
+	got, err := host.AgentEnabled(otherCtx, ai.MatterAssistant)
+	require.NoError(t, err)
+	require.True(t, got)
+	got, err = host.AgentEnabled(otherCtx, ai.ProductFeedback)
+	require.NoError(t, err)
+	require.False(t, got)
+
+	_, err = host.AgentEnabled(t.Context(), ai.MatterAssistant)
+	require.ErrorIs(t, err, moduleapi.ErrWorkspaceRequired)
 }

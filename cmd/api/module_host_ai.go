@@ -82,6 +82,24 @@ func (a moduleHostAI) Tasks() moduleapi.Tasks { return moduleHostTasks(a) }
 
 func (a moduleHostAI) DraftModel() moduleapi.DraftModel { return moduleHostDraftModel(a) }
 
+// AgentEnabled reads the same switch as the chat roster (TenantSettings.ChatAgentOn). It is
+// policy, not data, so it needs no session and ignores the AI switch, which model calls check.
+// Unknown IDs are refused like the settings update, which only stores known profiles.
+func (a moduleHostAI) AgentEnabled(ctx context.Context, agentID string) (bool, error) {
+	claims, err := a.h.hostClaims(ctx, false, false, false)
+	if err != nil {
+		return false, err
+	}
+	if !ai.KnownProfile(agentID) {
+		return false, fmt.Errorf("%w: unknown agent", moduleapi.ErrInvalid)
+	}
+	t, err := a.h.tenantService.GetTenant(ctx, claims.TenantID)
+	if err != nil {
+		return false, err
+	}
+	return t.Settings.ChatAgentOn(agentID), nil
+}
+
 // draftCompleter is the outbound call behind DraftModel. Tests replace it.
 type draftCompleter interface {
 	Complete(ctx context.Context, system string, parts []moduleapi.ContentPart) (string, error)
