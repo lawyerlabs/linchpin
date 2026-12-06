@@ -109,9 +109,14 @@ func (h History) Append(ctx context.Context, req *ChatRequest, reply *ChatReply)
 	return id, err
 }
 
-// Delete reports whether a conversation with one of agents was removed.
+// Delete reports whether a conversation was removed. nil agents removes it under any
+// agent, including IDs no longer in Profiles; an empty non-nil slice removes nothing.
 func (h History) Delete(ctx context.Context, tenant, user, id string, agents []string) (bool, error) {
-	deleted := h.DB.WithContext(ctx).Table("public.chat_conversations").Where("tenant_id = ? AND user_id = ? AND id = ? AND agent IN ?", tenant, user, id, agents).Delete(nil)
+	q := h.DB.WithContext(ctx).Table("public.chat_conversations").Where("tenant_id = ? AND user_id = ? AND id = ?", tenant, user, id)
+	if agents != nil {
+		q = q.Where("agent IN ?", agents)
+	}
+	deleted := q.Delete(nil)
 	return deleted.RowsAffected > 0, deleted.Error
 }
 
