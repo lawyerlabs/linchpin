@@ -899,6 +899,9 @@ func tenantCLICommand(method, path string) (string, bool) {
 	case "/ai/chat", "/ai/conversations", "/ai/conversations/{conversationID}":
 		// AI chat is an interactive frontend capability, not a CLI command.
 		return "", true
+	case "/modules/assistant/unlock/start", "/modules/assistant/unlock/confirm":
+		// Email unlock is an interactive, owner-only browser flow, not a CLI command.
+		return "", true
 	case "/complete-onboarding":
 		return commandForMethod(method, map[string]string{"POST": "tenant complete-onboarding"})
 	case "/audit-events":
