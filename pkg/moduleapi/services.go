@@ -21,4 +21,9 @@ type Transaction interface {
 type Route struct {
 	Method, Path string
 	Handler      func(Services) http.HandlerFunc
+	// Permission is an optional workspace role permission the host checks before
+	// Handler runs. Allowed values: "manage_users", "manage_settings",
+	// "create_entries", "view_reports", "manage_contacts". Empty means no extra check.
+	// The host refuses to start with any other value.
+	Permission string
 }
