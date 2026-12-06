@@ -380,7 +380,7 @@ func buildInstalledAPIApplication(ctx context.Context, cfg *Config, pgxPool *pgx
 		credentialService:        credentialService,
 		tenantService:            tenantService,
 		contactsService:          contactsService,
-		agentDraftProvider:       workspaceDraftResolver(credentialService),
+		draftCompleter:           workspaceDraftResolver(credentialService),
 		chatLLM:                  chatLLMResolver(credentialService),
 		agentDocumentStore:       documentStore,
 		workspaceFiles:           documents.NewWorkspaceFiles(taskDB, documentStore),

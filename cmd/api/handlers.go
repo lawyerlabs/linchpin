@@ -66,8 +66,8 @@ type Handlers struct {
 	credentialService        *credentials.Service
 	tenantService            *tenant.Service
 
-	contactsService    *contacts.Service
-	agentDraftProvider func(context.Context, tasks.Scope) (ai.DraftProvider, error)
+	contactsService *contacts.Service
+	draftCompleter  func(ctx context.Context, tenantID, userID string) (draftCompleter, error)
 	// chatLLM resolves the model client for one chat turn; its error is safe to show to users.
 	chatLLM            func(ctx context.Context, tenantID, userID, agentID string) (ai.Chatter, string, error)
 	agentDocumentStore documents.Store

@@ -1,7 +1,10 @@
 // Package moduleapi defines the compile-time contract for first-party modules.
 package moduleapi
 
-import "io/fs"
+import (
+	"context"
+	"io/fs"
+)
 
 // A migration filesystem contains ordered, immutable *.sql files relative to its root.
 type Module struct {
@@ -12,6 +15,11 @@ type Module struct {
 	Navigation   []NavigationEntry
 	Permissions  []string
 	Migrations   fs.FS
+	// DraftGenerator, when set on the "assistant" module, writes ADR-010 agent drafts for
+	// POST /agent-work/{taskID}/generate-draft. The host checks run access, file limits,
+	// the attempt reservation and the AI switch first, and revalidates access after it
+	// returns. Other modules' generators are ignored.
+	DraftGenerator func(ctx context.Context, ai AIServices, input DraftInput) (string, error)
 }
 
 type NavigationEntry struct {
