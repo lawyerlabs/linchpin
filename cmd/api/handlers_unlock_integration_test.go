@@ -178,3 +178,30 @@ func TestUnlockAIOffStaysBlocked(t *testing.T) {
 	// The AI switch still gates the AI routes after an unlock.
 	require.Equal(t, http.StatusForbidden, f.call(t, f.owner, http.MethodPost, "/ai/chat", map[string]string{"message": "hi"}).Code)
 }
+
+// The assistant module advertises unlock only where email unlock can run.
+func TestUnlockFlagOnModuleList(t *testing.T) {
+	f := newUnlockFixture(t)
+	assistantUnlock := func(t *testing.T) bool {
+		t.Helper()
+		w := f.call(t, f.owner, http.MethodGet, "/modules", nil)
+		require.Equal(t, http.StatusOK, w.Code)
+		var list []struct {
+			ID     string `json:"id"`
+			Unlock bool   `json:"unlock"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &list))
+		for _, m := range list {
+			if m.ID == modules.PerpetualModule {
+				return m.Unlock
+			}
+		}
+		t.Fatalf("assistant module missing from list")
+		return false
+	}
+	require.True(t, assistantUnlock(t))
+
+	t.Setenv("DEMO_PUBLIC", "true")
+	t.Setenv("DEMO_MODE", "true")
+	require.False(t, assistantUnlock(t), "public demo must not advertise unlock")
+}

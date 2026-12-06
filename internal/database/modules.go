@@ -120,6 +120,8 @@ func ModuleReceipt(ctx context.Context, pool *pgxpool.Pool, workspace, id string
 	return enabled, receipt, err
 }
 
+// Known limit: keeps only a strictly higher (revision, issued). Unlock receipts are revision 1, so a later
+// unlock receipt cannot replace an earlier one at the same revision. Upgrade by ordering on issued alone.
 func SaveModuleReceipt(ctx context.Context, pool *pgxpool.Pool, workspace, id string, revision, issued int64, receipt string) error {
 	_, err := pool.Exec(ctx, `INSERT INTO public.tenant_modules(tenant_id,module_id,revision,issued_at,receipt) VALUES($1,$2,$3,$4,$5)
  ON CONFLICT(tenant_id,module_id) DO UPDATE SET revision=excluded.revision,issued_at=excluded.issued_at,receipt=excluded.receipt

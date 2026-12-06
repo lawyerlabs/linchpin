@@ -21,11 +21,17 @@ type unlockConfirmRequest struct {
 	Code  string `json:"code"`
 }
 
+// unlockAvailable reports whether email unlock can run on this install: self-hosted, configured, and the
+// assistant is installed. Hosted and public demo installs never advertise it.
+func (h *Handlers) unlockAvailable() bool {
+	_, installed := modules.Installed[modules.PerpetualModule]
+	return !demoPublic() && signupFirstUserOnly() && h.unlock != nil && h.licensing != nil && installed
+}
+
 // authorizeUnlock is the self-hosted, interactive owner/admin gate for email unlock. Hosted and public demo
 // installs have no unlock, so they return 404 rather than advertising it.
 func (h *Handlers) authorizeUnlock(w http.ResponseWriter, r *http.Request) (*auth.Claims, bool) {
-	_, installed := modules.Installed[modules.PerpetualModule]
-	if demoPublic() || !signupFirstUserOnly() || h.unlock == nil || h.licensing == nil || !installed {
+	if !h.unlockAvailable() {
 		http.NotFound(w, r)
 		return nil, false
 	}

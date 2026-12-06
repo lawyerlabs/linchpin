@@ -61,7 +61,9 @@ func (h *Handlers) listModules(w http.ResponseWriter, r *http.Request) {
 			respondError(w, 503, "Module state unavailable")
 			return
 		}
-		list = append(list, map[string]any{"id": id, "version": m.Version, "access": a, "managed": h.licensing != nil, "capabilities": m.Capabilities, "navigation": m.Navigation, "permissions": m.Permissions})
+		// unlock is true only where email unlock can run: self-hosted, configured, and this is the assistant.
+		unlock := id == modules.PerpetualModule && h.unlockAvailable()
+		list = append(list, map[string]any{"id": id, "version": m.Version, "access": a, "managed": h.licensing != nil, "unlock": unlock, "capabilities": m.Capabilities, "navigation": m.Navigation, "permissions": m.Permissions})
 	}
 	respondJSON(w, 200, list)
 }
