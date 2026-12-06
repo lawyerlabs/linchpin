@@ -1,0 +1,89 @@
+# Licensing authority deploy
+
+Runs `cmd/licensing` with its own PostgreSQL behind the host's Cloudflare Tunnel. Separate compose project
+(`linchpin-licensing`) with its own network (`172.31.252.0/24`), database and volume. Settings and endpoints:
+[Licensing authority](../../docs/licensing-authority.md).
+
+Run one replica only: rate limits are held in memory.
+
+## One-time setup
+
+Run these from the repository root. None of them print a secret.
+
+1. Create the env file:
+
+   ```bash
+   (umask 077 && cp deploy/licensing/.env.example deploy/licensing/.env)
+   ```
+
+2. Build the image and append a signing key. `keygen` writes both lines straight into `.env`:
+
+   ```bash
+   docker build -f deploy/licensing/Dockerfile -t linchpin-licensing/authority .
+   sed -i '/^LINCHPIN_LICENSING_SIGNING_SEED=/d;/^LINCHPIN_LICENSING_PUBLIC_KEY=/d' deploy/licensing/.env
+   docker run --rm linchpin-licensing/authority keygen >> deploy/licensing/.env
+   ```
+
+   Copy `deploy/licensing/.env` to a password manager or another machine now. Losing the seed means every issued
+   receipt must be reissued. Unlock receipts can be revoked only by rotating it.
+
+3. Generate the other secrets:
+
+   ```bash
+   f=deploy/licensing/.env
+   set_env() { sed -i "/^$1=/d" "$f"; printf '%s=%s\n' "$1" "$2" >> "$f"; }
+   set_env LICENSING_DB_PASSWORD "$(openssl rand -hex 24)"
+   set_env LINCHPIN_BILLING_EVENT_SECRET "$(openssl rand -base64 48 | tr -d '\n')"
+   set_env LINCHPIN_LICENSING_CODE_PEPPER "$(openssl rand -base64 48 | tr -d '\n')"
+   ```
+
+4. Copy the Brevo SMTP values from the operator's env file (`$HOME/.env`, keys `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
+   `SMTP_PASSWORD`, `SMTP_FROM`) without showing them:
+
+   ```bash
+   for k in HOST PORT USER PASSWORD FROM; do
+     v=$(sed -n "s/^SMTP_$k=//p" "$HOME/.env" | tail -n 1 | sed 's/^["'\'']//;s/["'\'']$//')
+     set_env "LINCHPIN_LICENSING_SMTP_$k" "$v"
+   done
+   ```
+
+   Port 587 uses `LINCHPIN_LICENSING_SMTP_TLS=starttls`. Use `implicit` only on port 465.
+
+5. Add a public hostname to the tunnel (Cloudflare Zero Trust, **Networks > Tunnels**):
+
+   | Hostname | Path | Service |
+   |----------|------|---------|
+   | *licensing hostname* | *(empty)* | `http://172.31.252.10:8091` |
+
+   This assumes `cloudflared` runs on the host network, so it connects from the bridge gateway `172.31.252.1`, the only
+   address trusted to set `X-Forwarded-For`. If `cloudflared` runs elsewhere, set
+   `LINCHPIN_LICENSING_TRUSTED_PROXY_CIDRS` to its own address as a `/32`.
+
+## Run
+
+```bash
+docker compose -f deploy/licensing/docker-compose.yml --env-file deploy/licensing/.env up -d --build
+docker compose -p linchpin-licensing logs -f licensing
+```
+
+The service creates its schema on start. Back up the `licensing_pg` volume: it holds grants and leads (personal
+data).
+
+## Installs
+
+Each install reads two values at runtime. Give installs the public hostname and the public key from `.env`:
+
+```text
+LINCHPIN_LICENSING_URL=https://<licensing hostname>
+LINCHPIN_LICENSING_PUBLIC_KEY=<LINCHPIN_LICENSING_PUBLIC_KEY from deploy/licensing/.env>
+```
+
+## Verify
+
+Use a test mailbox you control. Each request body needs real UUIDs for `installation` and `workspace`.
+
+- `POST /v1/unlock/start` returns 202 for any well-formed email, known or not; 400 for bad input.
+- The code email arrives; `POST /v1/unlock/confirm` with it returns a receipt.
+- Send more than 10 starts from one client: it gets 429 while a second client (another network) still gets 202.
+  If both get 429, the trusted proxy CIDR is wrong and every visitor shares `cloudflared`'s limit.
+- `docker compose -p linchpin-licensing logs licensing` contains no email addresses.

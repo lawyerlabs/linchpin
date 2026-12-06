@@ -2,6 +2,7 @@
 
 `cmd/licensing` signs module receipts. It runs behind the operator's TLS proxy and is not part of a self-hosted install.
 Generate a signing key with `licensing keygen`; installations get the printed public key.
+Container image, compose file and setup steps: [`deploy/licensing`](../deploy/licensing/README.md).
 
 ## Endpoints
 
