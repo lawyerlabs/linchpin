@@ -39,6 +39,15 @@
 		loadTenants();
 	});
 
+	// A firm created from the shell dialog is in the URL before it is in this list: reload once per unknown id.
+	let reloadedFor: string | null = null;
+	$effect(() => {
+		const id = page.url.searchParams.get('tenant');
+		if (isLoading || !id || id === reloadedFor || tenants.some((t) => t.tenant.id === id)) return;
+		reloadedFor = id;
+		loadTenants();
+	});
+
 	async function loadTenants() {
 		try {
 			isLoading = true;

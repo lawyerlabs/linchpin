@@ -31,13 +31,14 @@ async function openDashboard(page: Page, testInfo: TestInfo) {
 }
 
 async function expectDashboardShell(page: Page) {
-	const tenantSelector = page.locator('.tenant-selector select').first();
+	const tenantSelector = page.locator('.tenant-selector button').first();
 	await expect(tenantSelector).toBeVisible();
-	const selectedTenant = await tenantSelector.locator('option:checked').textContent();
-	expect(selectedTenant?.trim().length, 'Tenant selector should have selected text').toBeGreaterThan(0);
+	await expect(tenantSelector).not.toHaveText(/^\s*(…|Select Organization)?\s*$/);
 
 	await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
-	await expect(page.getByRole('button', { name: /New Organization|uus organisatsioon|\+/i }).first()).toBeVisible();
+	await tenantSelector.click();
+	await expect(page.getByRole('menuitem', { name: 'Create Organization' })).toBeVisible();
+	await page.keyboard.press('Escape');
 
 	const nav = page.getByRole('navigation');
 	await expect(nav).toBeVisible();
