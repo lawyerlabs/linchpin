@@ -11,6 +11,10 @@
 	import * as Tabs from '#lib/components/ui/tabs/index.ts';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
 	import { toast } from 'svelte-sonner';
+	import PageHeader from '#lib/components/PageHeader.svelte';
+	import EmptyState from '#lib/components/EmptyState.svelte';
+	import SkeletonRows from '#lib/components/SkeletonRows.svelte';
+	import FileQuestion from '@lucide/svelte/icons/file-question';
 
 	type Status = 'paid' | 'sent' | 'overdue' | 'draft' | 'pending';
 	const invoices: { no: string; client: string; due: string; amount: string; status: Status }[] = [
@@ -38,7 +42,7 @@
 	<header class="flex flex-col gap-1">
 		<h1 class="text-2xl font-semibold">shadcn-svelte sample</h1>
 		<p class="text-muted-foreground text-sm">
-			Dev-only page (/dev/ui). LegalX tokens on shadcn components, next to the legacy styles.
+			Dev-only page (/dev/ui). Linchpin tokens on shadcn components, next to the legacy styles.
 		</p>
 	</header>
 
@@ -160,6 +164,43 @@
 			</Card.Root>
 		</Tabs.Content>
 	</Tabs.Root>
+
+	<!-- ── Shared page patterns ───────────────────────────────────────────── -->
+	<section class="flex flex-col gap-3">
+		<h2 class="text-lg font-semibold">PageHeader</h2>
+		<PageHeader
+			title="Invoices"
+			description="Review billing activity and send documents from one place."
+			backHref="/dashboard"
+			backLabel="Back to dashboard"
+		>
+			{#snippet actions()}
+				<Button variant="outline">Import</Button>
+				<Button>New invoice</Button>
+			{/snippet}
+		</PageHeader>
+	</section>
+
+	<section class="flex flex-col gap-3">
+		<h2 class="text-lg font-semibold">EmptyState</h2>
+		<EmptyState
+			icon={FileQuestion}
+			title="No invoices yet"
+			description="Create your first invoice to start billing clients."
+			action={{ label: 'New invoice', onclick: () => toast.info('New invoice (sample)') }}
+		/>
+		<Card.Root>
+			<Card.Header><Card.Title>Compact (in-card)</Card.Title></Card.Header>
+			<Card.Content>
+				<EmptyState compact icon={FileQuestion} title="No results" description="Adjust your filters to see invoices." />
+			</Card.Content>
+		</Card.Root>
+	</section>
+
+	<section class="flex flex-col gap-3">
+		<h2 class="text-lg font-semibold">SkeletonRows</h2>
+		<SkeletonRows rows={4} columns={3} />
+	</section>
 
 	<section class="flex flex-col gap-3">
 		<h2 class="text-lg font-semibold">Legacy form controls (unchanged)</h2>
