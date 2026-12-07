@@ -23,7 +23,7 @@ held in memory, so run one instance.
 | `LINCHPIN_LICENSING_SIGNING_SEED` | yes | Base64 Ed25519 seed from `licensing keygen`. |
 | `LINCHPIN_BILLING_EVENT_SECRET` | yes | Random secret, at least 32 bytes, that signs billing events. |
 | `LINCHPIN_LICENSING_DATABASE_URL` | yes | PostgreSQL URL for grants, unlock codes and leads. |
-| `LINCHPIN_LICENSING_LISTEN` | no | Listen address. Default `127.0.0.1:8091`. |
+| `LINCHPIN_LICENSING_LISTEN` | no | Listen address. Default `127.0.0.1:8091`; the container image sets `0.0.0.0:8091`. |
 | `LINCHPIN_LICENSING_TRUSTED_PROXY_CIDRS` | no | Comma-separated CIDRs of proxies allowed to set `X-Forwarded-For` or `X-Real-IP`. Empty trusts none. |
 | `LINCHPIN_LICENSING_SMTP_HOST` | for unlock | SMTP server. Unset turns email unlock off. |
 | `LINCHPIN_LICENSING_SMTP_PORT` | no | Default `587`. |

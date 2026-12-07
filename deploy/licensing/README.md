@@ -16,29 +16,28 @@ Run these from the repository root. None of them print a secret.
    (umask 077 && cp deploy/licensing/.env.example deploy/licensing/.env)
    ```
 
-2. Build the image and append a signing key. `keygen` writes both lines straight into `.env`:
+2. Build the image and write a signing key. `keygen` output goes straight into `.env`:
 
    ```bash
+   f=deploy/licensing/.env
+   set_env() { sed -i "/^$1=/d" "$f"; [ -z "$(tail -c1 "$f")" ] || echo >> "$f"; printf '%s=%s\n' "$1" "$2" >> "$f"; }
    docker build -f deploy/licensing/Dockerfile -t linchpin-licensing/authority .
-   sed -i '/^LINCHPIN_LICENSING_SIGNING_SEED=/d;/^LINCHPIN_LICENSING_PUBLIC_KEY=/d' deploy/licensing/.env
-   docker run --rm linchpin-licensing/authority keygen >> deploy/licensing/.env
+   docker run --rm linchpin-licensing/authority keygen | while read -r line; do set_env "${line%%=*}" "${line#*=}"; done
    ```
 
    Copy `deploy/licensing/.env` to a password manager or another machine now. Losing the seed means every issued
    receipt must be reissued. Unlock receipts can be revoked only by rotating it.
 
-3. Generate the other secrets:
+3. Generate the other secrets (same shell, so `f` and `set_env` are still set):
 
    ```bash
-   f=deploy/licensing/.env
-   set_env() { sed -i "/^$1=/d" "$f"; printf '%s=%s\n' "$1" "$2" >> "$f"; }
    set_env LICENSING_DB_PASSWORD "$(openssl rand -hex 24)"
    set_env LINCHPIN_BILLING_EVENT_SECRET "$(openssl rand -base64 48 | tr -d '\n')"
    set_env LINCHPIN_LICENSING_CODE_PEPPER "$(openssl rand -base64 48 | tr -d '\n')"
    ```
 
 4. Copy the Brevo SMTP values from the operator's env file (`$HOME/.env`, keys `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
-   `SMTP_PASSWORD`, `SMTP_FROM`) without showing them:
+   `SMTP_PASSWORD`, `SMTP_FROM`) without showing them. One pair of surrounding quotes is removed from each value:
 
    ```bash
    for k in HOST PORT USER PASSWORD FROM; do
