@@ -53,6 +53,8 @@
   let newCity = $state("");
   let newPostalCode = $state("");
   let newCountry = $state("CA");
+  let newCode = $state("");
+  let newRegCode = $state("");
   let activeFormKey = $state("");
 
   let isEditMode = $derived(Boolean(contact));
@@ -83,6 +85,8 @@
     newCity = "";
     newPostalCode = "";
     newCountry = "CA";
+    newCode = "";
+    newRegCode = "";
     error = "";
   }
 
@@ -95,6 +99,8 @@
     newCity = contact.city || "";
     newPostalCode = contact.postal_code || "";
     newCountry = contact.country_code || "CA";
+    newCode = contact.code || "";
+    newRegCode = contact.reg_code || "";
     error = "";
   }
 
@@ -108,20 +114,28 @@
     try {
       // Updates send "" so a cleared field is cleared; the API skips omitted fields.
       const optional = (value: string) => (contact ? value : value || undefined);
-      const contactPayload = {
-        name: newName,
-        email: optional(newEmail),
-        phone: optional(newPhone),
-        address_line1: optional(newAddress),
-        city: optional(newCity),
-        postal_code: optional(newPostalCode),
-        country_code: newCountry,
-      };
       const savedContact = contact
-        ? await api.updateContact(tenantId, contact.id, contactPayload)
+        ? await api.updateContact(tenantId, contact.id, {
+            name: newName,
+            email: optional(newEmail),
+            phone: optional(newPhone),
+            address_line1: optional(newAddress),
+            city: optional(newCity),
+            postal_code: optional(newPostalCode),
+            country_code: newCountry,
+            reg_code: optional(newRegCode),
+          })
         : await api.createContact(tenantId, {
-            ...contactPayload,
+            name: newName,
             contact_type: newType,
+            email: optional(newEmail),
+            phone: optional(newPhone),
+            address_line1: optional(newAddress),
+            city: optional(newCity),
+            postal_code: optional(newPostalCode),
+            country_code: newCountry,
+            code: newCode || undefined,
+            reg_code: newRegCode || undefined,
           });
       resetForm();
       activeFormKey = "";
@@ -244,6 +258,34 @@
             </NativeSelect.Root>
           </Field.Field>
         </div>
+
+        <details class="group">
+          <summary class="text-muted-foreground hover:text-foreground cursor-pointer select-none text-sm font-medium">
+            {m.contacts_identifiers()}
+          </summary>
+          <div class="mt-3 grid gap-4 sm:grid-cols-2">
+            <Field.Field>
+              <Field.Label for="contact-code">{m.contacts_code()}</Field.Label>
+              <Input
+                id="contact-code"
+                bind:value={newCode}
+                disabled={isEditMode}
+                placeholder="CUST-001"
+              />
+              {#if isEditMode}
+                <Field.Description>{m.contacts_codeReadOnlyHint()}</Field.Description>
+              {/if}
+            </Field.Field>
+            <Field.Field>
+              <Field.Label for="contact-reg-code">{m.contacts_regCode()}</Field.Label>
+              <Input
+                id="contact-reg-code"
+                bind:value={newRegCode}
+                placeholder="123456789"
+              />
+            </Field.Field>
+          </div>
+        </details>
       </Field.Group>
 
       <Dialog.Footer>

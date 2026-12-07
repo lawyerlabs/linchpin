@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
+	import FileStack from '@lucide/svelte/icons/file-stack';
 	import FileText from '@lucide/svelte/icons/file-text';
 	import Upload from '@lucide/svelte/icons/upload';
 	import { api, type FileScope, type WorkspaceFile } from '#lib/api.ts';
@@ -10,6 +11,8 @@
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { tenantRole, canWrite } from '#lib/stores/role.ts';
 	import * as m from '#lib/paraglide/messages.js';
+	import EmptyState from '#lib/components/EmptyState.svelte';
+	import SkeletonRows from '#lib/components/SkeletonRows.svelte';
 	import FileDestination from './FileDestination.svelte';
 
 	let { tenantId, scope }: { tenantId: string; scope?: FileScope } = $props();
@@ -129,7 +132,7 @@
 <section aria-label={scope ? m.files_attachments() : m.files_title()} class="grid min-w-0 gap-4">
 	{#if scope}<h2 class="text-lg font-semibold">{m.files_attachments()}</h2>{/if}
 	{#if canUpload}
-		<div class="grid gap-3 rounded-lg border p-4">
+		<div class="grid gap-3 rounded-lg border p-4 max-w-2xl">
 			{#if !scope}
 				<h2 class="text-lg font-semibold">{m.files_upload()}</h2>
 				<FileDestination {tenantId} bind:selected disabled={busy} />
@@ -170,8 +173,13 @@
 	{#if loadError}
 		<div role="alert" class="flex flex-wrap items-center gap-2"><span class="text-destructive">{loadError}</span>
 			<Button size="sm" variant="outline" onclick={loadFiles}>{m.files_retry()}</Button></div>
-	{:else if loading}<p role="status">{m.common_loading()}</p>
-	{:else if !shown.length}<p class="text-muted-foreground">{query ? m.files_noMatch() : m.files_none()}</p>
+	{:else if loading}<SkeletonRows rows={4} columns={2} />
+	{:else if !shown.length}
+		{#if query}
+			<p class="text-muted-foreground">{m.files_noMatch()}</p>
+		{:else}
+			<EmptyState icon={FileStack} title={m.files_emptyTitle()} description={m.files_emptyDesc()} compact />
+		{/if}
 	{:else}
 		<ul class="divide-y rounded-lg border">
 			{#each shown as file (file.id)}

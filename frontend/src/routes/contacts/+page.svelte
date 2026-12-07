@@ -31,6 +31,7 @@
   import StatusBadge, {
     type StatusConfig,
   } from "#lib/components/StatusBadge.svelte";
+  import SkeletonRows from "#lib/components/SkeletonRows.svelte";
 
   let tenantId = $derived(page.url.searchParams.get("tenant") || "");
   let contacts = $state<Contact[]>([]);
@@ -322,7 +323,9 @@
   {/if}
 
   {#if isLoading}
-    <p>{m.common_loading()}</p>
+    <Card.Root class="p-4">
+      <SkeletonRows rows={5} columns={4} />
+    </Card.Root>
   {:else if contacts.length === 0}
     <Card.Root class="empty-state">
       <Empty.Root>

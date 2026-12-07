@@ -141,12 +141,32 @@ describe("ContactFormModal", () => {
           city: "Toronto",
           postal_code: "10111",
           country_code: "EE",
+          reg_code: "",
         },
       );
     });
     expect(onSave).toHaveBeenCalledWith(
       createContact({ id: "updated-contact" }),
     );
+  });
+
+  it("keeps an imported registration number on edit and locks the internal code", async () => {
+    render(ContactFormModal, {
+      open: true,
+      tenantId: "tenant-1",
+      contact: createContact({ id: "imported-1", code: "CUST-001", reg_code: "123456789" }),
+      onSave: vi.fn(),
+      onClose: vi.fn(),
+    });
+
+    expect(screen.getByLabelText("Internal Code")).toBeDisabled();
+    expect(screen.getByLabelText("Internal Code")).toHaveValue("CUST-001");
+    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(apiMock.updateContact).toHaveBeenCalledTimes(1));
+    const payload = apiMock.updateContact.mock.calls[0][2];
+    expect(payload.reg_code).toBe("123456789");
+    expect(payload).not.toHaveProperty("code");
   });
 
   it("sends empty strings so clearing a field on edit clears it", async () => {
@@ -183,6 +203,7 @@ describe("ContactFormModal", () => {
           city: "",
           postal_code: "",
           country_code: "EE",
+          reg_code: "",
         },
       );
     });
