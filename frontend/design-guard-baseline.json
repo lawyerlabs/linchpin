@@ -1,4 +1,12 @@
 {
+  "src/app.css": {
+    "hex": 0,
+    "rgb": 1,
+    "palette": 0,
+    "arbitrary": 0,
+    "rawControl": 0,
+    "styleLiteral": 105
+  },
   "src/lib/components/AssistantSurface.svelte": {
     "hex": 0,
     "rgb": 0,
@@ -366,5 +374,13 @@
     "arbitrary": 12,
     "rawControl": 3,
     "styleLiteral": 0
+  },
+  "src/tailwind.css": {
+    "hex": 0,
+    "rgb": 0,
+    "palette": 0,
+    "arbitrary": 0,
+    "rawControl": 0,
+    "styleLiteral": 11
   }
 }

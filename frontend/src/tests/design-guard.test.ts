@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 // Plain Node module — import with explicit path; vitest resolves .mjs fine
-import { countLine, styleLiteralCounts } from '../../scripts/design-guard.mjs';
+import { countLine, styleLiteralCounts, maskTokenBlocks } from '../../scripts/design-guard.mjs';
 
 describe('countLine – hex', () => {
   it('counts colour hex in CSS value position', () => {
@@ -150,5 +150,67 @@ describe('styleLiteralCounts – svelte <style> blocks', () => {
   });
   it('does not count value inside var()', () => {
     expect(slTotal(wrap('transition: color var(--t-fast);'), true)).toBe(0);
+  });
+});
+
+describe('maskTokenBlocks', () => {
+  const css = [
+    ':root {',
+    '  --color-x: #fff;',
+    '  --gap: 12px;',
+    '}',
+    '.btn {',
+    '  padding: 12px;',
+    '}',
+    '.dark {',
+    '  --bg: #000;',
+    '}',
+    '@theme inline {',
+    '  --radius: 8px;',
+    '}',
+    '.card { margin: 1rem; }',
+  ].join('\n');
+
+  it('blanks :root, .dark and @theme blocks but keeps other rules and line numbers', () => {
+    const out = maskTokenBlocks(css).split('\n');
+    expect(out).toHaveLength(14);
+    expect(out[1]).toBe('');
+    expect(out[8]).toBe('');
+    expect(out[11]).toBe('');
+    expect(out[5]).toBe('  padding: 12px;');
+    expect(out[13]).toBe('.card { margin: 1rem; }');
+  });
+  it('leaves only non-token literals to count', () => {
+    expect(slTotal(maskTokenBlocks(css))).toBe(2);
+  });
+  it('handles nested braces inside a token block', () => {
+    const nested = ':root {\n  --a: 1px;\n  @media (x) {\n    --b: 2px;\n  }\n}\n.x { gap: 4px; }';
+    expect(slTotal(maskTokenBlocks(nested))).toBe(1);
+  });
+});
+
+describe('styleLiteralCounts – inline style attributes and directives', () => {
+  it('counts static style="…" literals', () => {
+    expect(slTotal('<div style="padding: 12px; color: red">x</div>', true)).toBe(1);
+    expect(slTotal('<div style="z-index: 5; font-weight: 700">x</div>', true)).toBe(2);
+  });
+  it('ignores style attribute values using var() or 0', () => {
+    expect(slTotal('<div style="padding: var(--space-3); margin: 0">x</div>', true)).toBe(0);
+  });
+  it('skips interpolated style attributes', () => {
+    expect(slTotal('<div style="width: {w}px">x</div>', true)).toBe(0);
+  });
+  it('counts static style: directives', () => {
+    expect(slTotal('<div style:width="12px">x</div>', true)).toBe(1);
+    expect(slTotal("<div style:min-width={'20rem'}>x</div>", true)).toBe(1);
+    expect(slTotal('<div style:z-index={50}>x</div>', true)).toBe(1);
+  });
+  it('skips dynamic style: directives', () => {
+    expect(slTotal('<div style:width={desktopWidth}>x</div>', true)).toBe(0);
+    expect(slTotal('<div style:min-width={gridWidth + "px"}>x</div>', true)).toBe(0);
+    expect(slTotal('<div style:height={`min(${h}px, 65vh)`}>x</div>', true)).toBe(0);
+  });
+  it('ignores token-valued style: directives', () => {
+    expect(slTotal('<div style:width="var(--w)">x</div>', true)).toBe(0);
   });
 });

@@ -188,9 +188,9 @@ const contact = await api.createContact(tenantId, {
 | `palette` | Raw Tailwind palette classes, e.g. `bg-blue-500`, `text-red-200` |
 | `arbitrary` | Tailwind arbitrary values, e.g. `mt-[12px]`, `w-[calc(100%-2rem)]` |
 | `rawControl` | Bare `<button>`, `<input>`, `<select>`, `<textarea>` in `src/routes/**` |
-| `styleLiteral` | CSS declarations (in `<style>` blocks and non-token `.css` files) with a raw `px`/`rem`/`em` length, `font-weight` number, `z-index` number or `ms`/`s` transition/animation duration, outside `var()`. `0` and `1px` borders are allowed. A multi-line value counts once. |
+| `styleLiteral` | CSS declarations (in `<style>` blocks, `style="…"` attributes, `style:prop` directives, and non-token `.css` files) with a raw `px`/`rem`/`em` length, `font-weight` number, `z-index` number or `ms`/`s` transition/animation duration, outside `var()`. `0` and `1px` hairline borders are allowed. A multi-line value counts once. Only static literal values count; interpolated expressions are skipped. |
 
-Excluded from scanning: token files (`tokens.css`, `tailwind.css`, `app.css`), vendored UI (`src/lib/components/ui`), generated files (`src/lib/paraglide`), dev routes, and tests.
+Excluded from scanning: `tokens.css` (fully excluded); `tailwind.css` and `app.css` are scanned but their `:root {}`, `.dark {}` and `@theme {}` token-definition blocks are masked. Vendored UI (`src/lib/components/ui`), generated files (`src/lib/paraglide`), dev routes, and tests are excluded entirely.
 
 ### Ratchet rule
 

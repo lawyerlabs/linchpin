@@ -17,11 +17,9 @@ import { fileURLToPath } from 'node:url';
 function getRoot() { return fileURLToPath(new URL('../', import.meta.url)); }
 
 // Files / dirs excluded from scanning
-const EXCLUDE_FILES = new Set([
-  'src/lib/styles/tokens.css',
-  'src/tailwind.css',
-  'src/app.css',
-]);
+const EXCLUDE_FILES = new Set(['src/lib/styles/tokens.css']);
+// Hold tokens next to ordinary rules: only their :root / .dark / @theme blocks are excluded.
+const TOKEN_BLOCK_FILES = new Set(['src/app.css', 'src/tailwind.css']);
 const EXCLUDE_DIRS = [
   'src/routes/dev',
   'src/lib/paraglide',
@@ -102,8 +100,73 @@ function hasStyleLiteral(prop, value) {
   return false;
 }
 
+/** Strip `/* *\/` comments from one line; `st.inComment` carries multi-line comments across calls. */
+function stripComments(seg, st) {
+  let clean = '';
+  for (let i = 0; i < seg.length;) {
+    if (st.inComment) {
+      const e = seg.indexOf('*/', i);
+      if (e < 0) break;
+      st.inComment = false;
+      i = e + 2;
+    } else {
+      const s = seg.indexOf('/*', i);
+      if (s < 0) { clean += seg.slice(i); break; }
+      clean += seg.slice(i, s);
+      st.inComment = true;
+      i = s + 2;
+    }
+  }
+  return clean;
+}
+
+const TOKEN_BLOCK_RE = /^\s*(?:(?::root|\.dark)(?:\s*,\s*(?::root|\.dark))*|@theme\b[^{]*)\s*\{/;
+
+/**
+ * Blank the lines of `:root {}`, `.dark {}` and `@theme {}` blocks (token definitions), keeping line numbers.
+ * Used for app.css and tailwind.css, which hold tokens next to ordinary rules.
+ */
+export function maskTokenBlocks(text) {
+  const st = { inComment: false };
+  let depth = 0, from = null;
+  return text.split('\n').map((line) => {
+    const code = stripComments(line, st);
+    let masked = from !== null;
+    if (from === null && TOKEN_BLOCK_RE.test(code)) { from = depth; masked = true; }
+    depth += (code.match(/{/g) ?? []).length - (code.match(/}/g) ?? []).length;
+    if (from !== null && depth <= from) from = null;
+    return masked ? '' : line;
+  }).join('\n');
+}
+
+/** A `style:` directive expression that is a plain string or number literal, e.g. `{'12px'}` or `{5}`. */
+const STATIC_EXPR_RE = /^\s*(?:(['"`])([^'"`$]*)\1|(-?\d+(?:\.\d+)?))\s*$/;
+
+/** Count raw literals in static `style="…"` attributes and `style:prop` directives on one markup line. */
+function inlineStyleCount(line) {
+  let n = 0;
+  for (const [, , css] of line.matchAll(/(?<![\w-])style=(["'])(.*?)\1/g)) {
+    for (const decl of css.split(';')) {
+      const m = /^\s*([a-z-]+|--[\w-]+)\s*:\s*(.*)$/i.exec(decl);
+      if (m && !m[2].includes('{') && hasStyleLiteral(m[1].toLowerCase(), m[2])) n++;
+    }
+  }
+  for (const [, prop, dq, sq, expr] of line.matchAll(/(?<![\w-])style:([\w-]+)=(?:"([^"]*)"|'([^']*)'|\{([^}]*)\})/g)) {
+    let value = dq ?? sq;
+    if (value?.includes('{')) continue; // interpolated, not static
+    if (value === undefined) {
+      const m = STATIC_EXPR_RE.exec(expr);
+      if (!m) continue;
+      value = m[2] ?? m[3];
+    }
+    if (hasStyleLiteral(prop.toLowerCase(), value)) n++;
+  }
+  return n;
+}
+
 /**
  * Count declarations with a raw style literal, per line.
+ * For .svelte also counts static inline `style` attributes and `style:` directives in the markup.
  * Scans <style> blocks when isSvelte, the whole text otherwise (.css). Ignores /* comments *\/.
  * Multi-line values (e.g. box-shadow lists) count once, on the first offending line.
  * @returns {number[]} one count per line of `text`
@@ -115,7 +178,7 @@ export function styleLiteralCounts(text, isSvelte) {
     if (isSvelte) {
       if (!st.inStyle) {
         const m = /<style(?:\s[^>]*)?>/.exec(line);
-        if (!m) return 0;
+        if (!m) return inlineStyleCount(line);
         st.inStyle = true;
         st.prop = null;
         seg = line.slice(m.index + m[0].length);
@@ -123,22 +186,7 @@ export function styleLiteralCounts(text, isSvelte) {
       const end = seg.indexOf('</style>');
       if (end >= 0) { seg = seg.slice(0, end); st.inStyle = false; }
     }
-    // strip /* */ comments, which may span lines
-    let clean = '';
-    for (let i = 0; i < seg.length;) {
-      if (st.inComment) {
-        const e = seg.indexOf('*/', i);
-        if (e < 0) break;
-        st.inComment = false;
-        i = e + 2;
-      } else {
-        const s = seg.indexOf('/*', i);
-        if (s < 0) { clean += seg.slice(i); break; }
-        clean += seg.slice(i, s);
-        st.inComment = true;
-        i = s + 2;
-      }
-    }
+    const clean = stripComments(seg, st);
     let n = 0;
     const parts = clean.split(/([;{}])/);
     for (let j = 0; j < parts.length; j += 2) {
@@ -178,7 +226,8 @@ function scanFiles(lineHits = {}) {
     const isRoute = rel.startsWith('src/routes/');
     const isCss   = file.endsWith('.css');
     const isSvelte = file.endsWith('.svelte');
-    const text    = readFileSync(file, 'utf8');
+    const raw     = readFileSync(file, 'utf8');
+    const text    = TOKEN_BLOCK_FILES.has(rel) ? maskTokenBlocks(raw) : raw;
     const lines   = text.split('\n');
     const totals  = { hex: 0, rgb: 0, palette: 0, arbitrary: 0, rawControl: 0, styleLiteral: 0 };
     lines.forEach((line, i) => {
