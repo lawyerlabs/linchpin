@@ -75,8 +75,8 @@
 	--destructive: #a51d2d;
 	--destructive-foreground: var(--primary-foreground);
 	--border: #d1d5db;
-	/* Form-control edges: 4.8:1 vs white, 4.4:1 vs muted (WCAG 1.4.11). --border stays a decorative divider. */
-	--control-border: #6b7280;
+	/* Form-control edges: 3.5:1 vs white, 3.1:1 vs muted (WCAG 1.4.11). --border stays a decorative divider. */
+	--control-border: #828a96;
 	--input: var(--control-border);
 	--ring: #0e5a96;
 	--success: #1f6b45;

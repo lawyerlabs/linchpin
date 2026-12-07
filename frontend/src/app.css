@@ -111,7 +111,7 @@
 	--color-text-secondary: var(--muted-foreground);
 	--color-text-muted: var(--muted-foreground);
 	--color-border: var(--border);
-	--color-border-strong: var(--border);
+	--color-border-strong: var(--control-border);
 	--color-focus: var(--ring);
 	--color-selection: #f1f3f5;
 	--color-inverse: #f8fafc;

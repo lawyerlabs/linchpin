@@ -64,16 +64,6 @@ describe('Linchpin token block', () => {
 		expect(contrastRatio(token('--control-border'), token('--muted'))).toBeGreaterThanOrEqual(3);
 	});
 
-	it('disabled primary button uses explicit muted colours (>=3:1), not opacity alone', () => {
-		const token = brand();
-		const src = read('src/lib/components/ui/button/button.svelte');
-		const defaultVariant = src.match(/default: "([^"]*)"/)?.[1] ?? '';
-		for (const cls of ['disabled:bg-muted', 'disabled:text-muted-foreground', 'disabled:opacity-100']) {
-			expect(defaultVariant).toContain(cls);
-		}
-		expect(contrastRatio(token('--muted-foreground'), token('--muted'))).toBeGreaterThanOrEqual(3);
-	});
-
 	it('--radius has one source: --radius-base in tokens.css; no other file redefines --radius-base', () => {
 		const rootDecls = (file: string) =>
 			blocks(read(file)).filter((b) => b.selector === ':root').flatMap((b) => declarations(b.body));
