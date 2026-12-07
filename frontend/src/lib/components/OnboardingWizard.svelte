@@ -36,12 +36,14 @@
 		oncomplete: (updated: Tenant, notice?: string) => void;
 	} = $props();
 
-	const STEPS = [
-		() => m.practiceOnboarding_about(),
-		() => m.practiceOnboarding_firm(),
-		() => m.practiceOnboarding_practice(),
-		() => m.practiceOnboarding_sample()
-	];
+	type StepId = 'about' | 'firm' | 'practice' | 'sample';
+	const STEP_LABELS: Record<StepId, () => string> = {
+		about: () => m.practiceOnboarding_about(),
+		firm: () => m.practiceOnboarding_firm(),
+		practice: () => m.practiceOnboarding_practice(),
+		sample: () => m.practiceOnboarding_sample()
+	};
+	const stepIds: StepId[] = ['about', 'firm', 'practice', 'sample'];
 	const licenseLabel = {
 		none: () => m.practiceOnboarding_license_none(),
 		lawyer: () => m.practiceOnboarding_license_lawyer(),
@@ -70,6 +72,7 @@
 	// svelte-ignore state_referenced_locally
 	const s = tenant.settings;
 	let step = $state(0);
+	const current = $derived(stepIds[step]);
 	// About you: loaded from /me. Fields stay hidden until the load settles so a late response
 	// never overwrites typing. On failure the user retries or explicitly skips the profile save.
 	let profile = $state<'loading' | 'loaded' | 'failed' | 'skipped'>('loading');
@@ -178,23 +181,23 @@
 
 	function next() {
 		error = '';
-		if (step === 0 && (profile === 'loading' || profile === 'failed')) return;
-		if (step === 0 && !aboutValid) {
+		if (current === 'about' && (profile === 'loading' || profile === 'failed')) return;
+		if (current === 'about' && !aboutValid) {
 			error = m.practiceOnboarding_invalidAbout();
 			return;
 		}
-		if (step === 1 && !workspaceValid) {
+		if (current === 'firm' && !workspaceValid) {
 			error = m.practiceOnboarding_workspaceRequired();
 			return;
 		}
 		// Leaving before the list settles would let a late response pick a starter the user never saw.
-		if (step === 2 && startersState === 'loading') return;
-		if (step === 2 && !areasValid) {
+		if (current === 'practice' && startersState === 'loading') return;
+		if (current === 'practice' && !areasValid) {
 			error = m.practiceOnboarding_invalidAreas();
 			return;
 		}
 		step += 1;
-		if (step === 2) void loadStarters();
+		if (current === 'practice') void loadStarters();
 	}
 
 	// Order: save profile → install starter → create sample → complete → refresh tenant.
@@ -277,9 +280,9 @@
 <section class="mx-auto max-w-2xl rounded-lg border p-6" aria-labelledby="onboarding-title">
 	<h2 id="onboarding-title" class="mb-4 text-2xl font-semibold">{m.practiceOnboarding_title()}</h2>
 	<ol class="mb-6 flex flex-wrap gap-4" aria-label={m.practiceOnboarding_steps()}>
-		{#each STEPS as label, i (i)}
+		{#each stepIds as id, i (id)}
 			<li aria-current={step === i ? 'step' : undefined} class={step === i ? 'font-semibold' : 'text-muted-foreground'}>
-				{i + 1}. {label()}
+				{i + 1}. {STEP_LABELS[id]()}
 			</li>
 		{/each}
 	</ol>
@@ -288,9 +291,9 @@
 		<p role="alert" class="mb-4 text-destructive">{error}</p>
 	{/if}
 
-	{#if step === 0 && profile === 'loading'}
+	{#if current === 'about' && profile === 'loading'}
 		<p role="status">{m.practiceOnboarding_profileLoading()}</p>
-	{:else if step === 0 && profile === 'failed'}
+	{:else if current === 'about' && profile === 'failed'}
 		<div class="grid gap-2">
 			<p role="alert" class="text-destructive">{m.practiceOnboarding_profileFailed()}</p>
 			<div class="flex flex-wrap gap-2">
@@ -298,9 +301,9 @@
 				<Button variant="outline" onclick={() => ((profile = 'skipped'), (step = 1))}>{m.practiceOnboarding_profileSkip()}</Button>
 			</div>
 		</div>
-	{:else if step === 0 && profile === 'skipped'}
+	{:else if current === 'about' && profile === 'skipped'}
 		<p role="status">{m.practiceOnboarding_profileSkipped()}</p>
-	{:else if step === 0}
+	{:else if current === 'about'}
 		<div class="grid gap-4">
 			<div class="grid gap-2">
 				<Label for="onboarding-full-name">{m.practiceOnboarding_fullName()}</Label>
@@ -333,7 +336,7 @@
 				</div>
 			{/if}
 		</div>
-	{:else if step === 1}
+	{:else if current === 'firm'}
 		<div class="grid gap-4">
 			<div class="grid gap-2">
 				<Label for="onboarding-workspace-name">{m.practiceOnboarding_workspaceName()}</Label>
@@ -368,7 +371,7 @@
 				<Input id="onboarding-matter-label" maxlength={40} bind:value={matterLabel} />
 			</div>
 		</div>
-	{:else if step === 2}
+	{:else if current === 'practice'}
 		<div class="grid gap-4">
 			<fieldset class="grid gap-2">
 				<legend class="mb-1 text-sm font-medium">{m.practiceOnboarding_areas()}</legend>
@@ -440,7 +443,7 @@
 		<p class="mb-4">{m.practiceOnboarding_sampleBody()}</p>
 	{/if}
 
-	{#if step === 2 && startersUnavailable}
+	{#if current === 'practice' && startersUnavailable}
 		<p role="status" class="mt-4 text-sm text-muted-foreground">{m.practiceOnboarding_startersUnavailable()}</p>
 	{/if}
 	{#if notice}
@@ -451,10 +454,10 @@
 		{#if step > 0}
 			<Button variant="outline" disabled={busy} onclick={() => ((error = ''), (step -= 1))}>{m.onboarding_back()}</Button>
 		{/if}
-		{#if step < STEPS.length - 1}
+		{#if step < stepIds.length - 1}
 			<Button disabled={busy ||
-					(step === 0 && (profile === 'loading' || profile === 'failed')) ||
-					(step === 2 && startersState === 'loading')}
+					(current === 'about' && (profile === 'loading' || profile === 'failed')) ||
+					(current === 'practice' && startersState === 'loading')}
 				onclick={next}>{m.onboarding_continue()}</Button>
 		{:else}
 			<Button disabled={busy} onclick={() => finish('sample')}>{m.practiceOnboarding_createSample()}</Button>
