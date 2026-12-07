@@ -38,6 +38,9 @@ type Repository interface {
 	// User operations
 	CreateUser(ctx context.Context, user *User) error
 	CreateFirstUser(ctx context.Context, user *User) error
+	// CreateFirstOwner creates the user, tenant, tenant schema, and owner membership atomically.
+	// It returns ErrRegistrationClosed when any active user already exists.
+	CreateFirstOwner(ctx context.Context, user *User, tenant *Tenant, settingsJSON []byte) error
 	HasUsers(ctx context.Context) (bool, error)
 	GetUserByEmail(ctx context.Context, email string) (*User, error)
 	GetUserByID(ctx context.Context, userID string) (*User, error)

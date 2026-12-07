@@ -274,9 +274,12 @@ func (h *Handlers) TenantContext(next http.Handler) http.Handler {
 // @Tags Auth
 // @Accept json
 // @Produce json
-// @Param request body object{email=string,password=string,name=string} true "Registration details"
-// @Success 201 {object} object{id=string,email=string,name=string}
+// @Param request body object{email=string,password=string,name=string,firm_name=string} true "Registration details. firm_name is optional and only accepted on first-user-only installs."
+// @Success 201 {object} object{id=string,email=string,name=string,tenant=object{id=string,slug=string,onboarding_completed=boolean}}
 // @Failure 400 {object} object{error=string}
+// @Failure 403 {object} object{error=string}
+// @Failure 409 {object} object{error=string}
+// @Failure 500 {object} object{error=string}
 // @Router /auth/register [post]
 func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 	if demoPublic() {
@@ -284,9 +287,10 @@ func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Email    string `json:"email"`
-		Password string `json:"password"`
-		Name     string `json:"name"`
+		Email    string  `json:"email"`
+		Password string  `json:"password"`
+		Name     string  `json:"name"`
+		FirmName *string `json:"firm_name"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		respondError(w, http.StatusBadRequest, "Invalid request body")
@@ -308,6 +312,48 @@ func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 		Password: req.Password,
 		Name:     req.Name,
 	}
+
+	if req.FirmName != nil {
+		if !signupFirstUserOnly() {
+			respondError(w, http.StatusBadRequest, "firm_name is only accepted on first-user-only installs")
+			return
+		}
+		if strings.TrimSpace(*req.FirmName) == "" {
+			respondError(w, http.StatusBadRequest, "firm_name must not be blank")
+			return
+		}
+		user, firm, err := h.tenantService.CreateFirstOwner(r.Context(), &tenant.CreateFirstOwnerRequest{
+			CreateUserRequest: *createReq,
+			FirmName:          *req.FirmName,
+		})
+		switch {
+		case errors.Is(err, tenant.ErrRegistrationClosed):
+			respondError(w, http.StatusForbidden, "Registration is closed. Ask an owner or admin for an invitation.")
+			return
+		case errors.Is(err, tenant.ErrFirmExists):
+			respondError(w, http.StatusConflict, "This installation already has a firm. Ask its owner or an admin for an invitation.")
+			return
+		case errors.Is(err, tenant.ErrInvalidFirstOwner):
+			respondError(w, http.StatusBadRequest, validationMessage(err))
+			return
+		case err != nil:
+			log.Error().Err(err).Msg("First owner registration failed")
+			respondError(w, http.StatusInternalServerError, "Failed to create account")
+			return
+		}
+		respondJSON(w, http.StatusCreated, map[string]interface{}{
+			"id":    user.ID,
+			"email": user.Email,
+			"name":  user.Name,
+			"tenant": map[string]interface{}{
+				"id":                   firm.ID,
+				"slug":                 firm.Slug,
+				"onboarding_completed": firm.OnboardingCompleted,
+			},
+		})
+		return
+	}
+
 	var user *tenant.User
 	var err error
 	if signupFirstUserOnly() {
@@ -329,6 +375,11 @@ func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 		"email": user.Email,
 		"name":  user.Name,
 	})
+}
+
+// validationMessage strips the ErrInvalidFirstOwner prefix, leaving the user-facing reason.
+func validationMessage(err error) string {
+	return strings.TrimPrefix(strings.TrimPrefix(err.Error(), tenant.ErrInvalidFirstOwner.Error()), ": ")
 }
 
 // signupFirstUserOnly reports whether self-service sign-up closes once the

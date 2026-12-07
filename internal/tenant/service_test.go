@@ -26,6 +26,7 @@ type MockRepository struct {
 
 	// Error injection
 	createTenantErr         error
+	createFirstOwnerErr     error
 	getTenantErr            error
 	getTenantBySlugErr      error
 	updateTenantErr         error
@@ -338,6 +339,28 @@ func (m *MockRepository) CreateFirstUser(ctx context.Context, user *User) error 
 		return ErrRegistrationClosed
 	}
 	return m.CreateUser(ctx, user)
+}
+
+func (m *MockRepository) CreateFirstOwner(ctx context.Context, user *User, tenant *Tenant, settingsJSON []byte) error {
+	if len(m.users) > 0 {
+		return ErrRegistrationClosed
+	}
+	if len(m.tenants) > 0 {
+		return ErrFirmExists
+	}
+	if m.createFirstOwnerErr != nil {
+		return m.createFirstOwnerErr
+	}
+	// Mirror the transactional write: the user and tenant are committed together or not at all.
+	if err := m.CreateTenant(ctx, tenant, settingsJSON, user.ID, false); err != nil {
+		return err
+	}
+	if err := m.CreateUser(ctx, user); err != nil {
+		delete(m.tenants, tenant.ID)
+		delete(m.tenantUsers, tenant.ID)
+		return err
+	}
+	return nil
 }
 
 func (m *MockRepository) HasUsers(ctx context.Context) (bool, error) {
@@ -1838,4 +1861,102 @@ func TestService_CreateTenantIgnoresAISwitch(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Nil(t, repo.tenants[created.ID].Settings.AIEnabled, "the switch changes only through the audited update")
+}
+
+func TestCreateFirstOwner(t *testing.T) {
+	ctx := context.Background()
+	req := func(firm string) *CreateFirstOwnerRequest {
+		return &CreateFirstOwnerRequest{
+			CreateUserRequest: CreateUserRequest{Email: "Owner@Example.com", Password: "securepassword123", Name: "Owner"},
+			FirmName:          firm,
+		}
+	}
+
+	t.Run("creates owner and tenant together", func(t *testing.T) {
+		repo := NewMockRepository()
+		svc := newTestServiceWithRepository(repo)
+		user, firm, err := svc.CreateFirstOwner(ctx, req("  Acme Law, LLP  "))
+		require.NoError(t, err)
+		assert.Equal(t, "owner@example.com", user.Email)
+		assert.Equal(t, "acme-law-llp", firm.Slug)
+		assert.Equal(t, "tenant_acme_law_llp", firm.SchemaName)
+		assert.False(t, firm.OnboardingCompleted)
+		require.Len(t, repo.tenantUsers[firm.ID], 1)
+		assert.Equal(t, RoleOwner, repo.tenantUsers[firm.ID][0].Role)
+	})
+
+	t.Run("blank firm name is rejected before writes", func(t *testing.T) {
+		repo := NewMockRepository()
+		_, _, err := newTestServiceWithRepository(repo).CreateFirstOwner(ctx, req("   "))
+		require.Error(t, err)
+		assert.Empty(t, repo.users)
+		assert.Empty(t, repo.tenants)
+	})
+
+	t.Run("non-ASCII firm name falls back to a stable valid slug", func(t *testing.T) {
+		repo := NewMockRepository()
+		_, firm, err := newTestServiceWithRepository(repo).CreateFirstOwner(ctx, req("法律事务所"))
+		require.NoError(t, err)
+		assert.Regexp(t, slugRegex, firm.Slug)
+		assert.True(t, strings.HasPrefix(firm.Slug, "firm-"))
+	})
+
+	t.Run("closed once a user exists", func(t *testing.T) {
+		repo := NewMockRepository()
+		svc := newTestServiceWithRepository(repo)
+		_, _, err := svc.CreateFirstOwner(ctx, req("Acme Law"))
+		require.NoError(t, err)
+		_, _, err = svc.CreateFirstOwner(ctx, req("Other Firm"))
+		assert.ErrorIs(t, err, ErrRegistrationClosed)
+		assert.Len(t, repo.tenants, 1)
+	})
+
+	t.Run("firm name over 120 runes is rejected before writes", func(t *testing.T) {
+		repo := NewMockRepository()
+		_, _, err := newTestServiceWithRepository(repo).CreateFirstOwner(ctx, req(strings.Repeat("é", 121)))
+		require.ErrorIs(t, err, ErrInvalidFirstOwner)
+		assert.Empty(t, repo.users)
+		assert.Empty(t, repo.tenants)
+	})
+
+	t.Run("firm name of exactly 120 runes is accepted", func(t *testing.T) {
+		repo := NewMockRepository()
+		_, firm, err := newTestServiceWithRepository(repo).CreateFirstOwner(ctx, req(strings.Repeat("a", 120)))
+		require.NoError(t, err)
+		assert.Len(t, firm.Slug, 50, "long names truncate to the 50-char slug limit")
+	})
+
+	t.Run("slug truncates to 50 chars", func(t *testing.T) {
+		repo := NewMockRepository()
+		_, firm, err := newTestServiceWithRepository(repo).CreateFirstOwner(ctx, req(strings.Repeat("ab cd ", 20)))
+		require.NoError(t, err)
+		assert.LessOrEqual(t, len(firm.Slug), 50)
+		assert.NotEmpty(t, firm.Slug)
+		assert.False(t, strings.HasSuffix(firm.Slug, "-"))
+	})
+
+	t.Run("two-char normalized name falls back to firm-prefixed slug", func(t *testing.T) {
+		repo := NewMockRepository()
+		_, firm, err := newTestServiceWithRepository(repo).CreateFirstOwner(ctx, req("AB"))
+		require.NoError(t, err)
+		assert.Regexp(t, `^firm-[0-9a-f]{8}$`, firm.Slug)
+	})
+
+	t.Run("orphan firm with zero users blocks creation and writes nothing", func(t *testing.T) {
+		repo := NewMockRepository()
+		repo.tenants["orphan"] = &Tenant{ID: "orphan", Slug: "orphan-firm"}
+		_, _, err := newTestServiceWithRepository(repo).CreateFirstOwner(ctx, req("Acme Law"))
+		assert.ErrorIs(t, err, ErrFirmExists)
+		assert.Empty(t, repo.users)
+		assert.Len(t, repo.tenants, 1)
+	})
+
+	t.Run("forced failure rolls back user and tenant", func(t *testing.T) {
+		repo := NewMockRepository()
+		repo.createFirstOwnerErr = errors.New("schema failed")
+		_, _, err := newTestServiceWithRepository(repo).CreateFirstOwner(ctx, req("Acme Law"))
+		require.Error(t, err)
+		assert.Empty(t, repo.users)
+		assert.Empty(t, repo.tenants)
+	})
 }

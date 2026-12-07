@@ -204,6 +204,34 @@ Content-Type: application/json
 }
 ```
 
+**First-owner mode (optional `firm_name`):** On self-hosted installs with `SIGNUP_FIRST_USER_ONLY=true` and `DEMO_PUBLIC` not enabled, send a non-empty `firm_name` to create the first owner and the firm atomically:
+
+```json
+{
+  "email": "owner@example.com",
+  "password": "securepassword",
+  "name": "Owner",
+  "firm_name": "Acme Law"
+}
+```
+
+**Response (201 Created):** the same fields plus `tenant`. Password hashes are never returned.
+
+```json
+{
+  "id": "uuid",
+  "email": "owner@example.com",
+  "name": "Owner",
+  "tenant": { "id": "uuid", "slug": "acme-law", "onboarding_completed": false }
+}
+```
+
+- The slug is derived server-side from `firm_name`. Non-ASCII names with no ASCII letters or digits fall back to `firm-<8 chars of tenant id>`.
+- Omitting `firm_name` keeps the original owner-only response. `"firm_name": null` is treated as absent.
+- `firm_name` present but blank returns 400. `firm_name` longer than 120 characters returns 400. `firm_name` outside first-user-only mode returns 400 and writes nothing.
+- An installation that already has a user returns 403. One that already has a firm, even one with no users, returns 409.
+- Validation failures return 400 with a user-facing reason. Unexpected server errors return a generic 500 with no internal detail.
+
 
 ### Registration Status
 

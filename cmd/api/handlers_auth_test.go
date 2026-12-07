@@ -3,8 +3,11 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,6 +35,7 @@ type mockTenantRepository struct {
 
 	// Error injection
 	createTenantErr       error
+	createFirstOwnerErr   error
 	getTenantErr          error
 	getUserByEmailErr     error
 	getUserByIDErr        error
@@ -274,6 +278,27 @@ func (m *mockTenantRepository) CreateFirstUser(ctx context.Context, user *tenant
 		return tenant.ErrRegistrationClosed
 	}
 	return m.CreateUser(ctx, user)
+}
+
+func (m *mockTenantRepository) CreateFirstOwner(ctx context.Context, user *tenant.User, t *tenant.Tenant, settingsJSON []byte) error {
+	if len(m.users) > 0 {
+		return tenant.ErrRegistrationClosed
+	}
+	if len(m.tenants) > 0 {
+		return tenant.ErrFirmExists
+	}
+	if m.createFirstOwnerErr != nil {
+		return m.createFirstOwnerErr
+	}
+	if err := m.CreateTenant(ctx, t, settingsJSON, user.ID, false); err != nil {
+		return err
+	}
+	if err := m.CreateUser(ctx, user); err != nil {
+		delete(m.tenants, t.ID)
+		delete(m.tenantUsers, t.ID)
+		return err
+	}
+	return nil
 }
 
 func (m *mockTenantRepository) HasUsers(ctx context.Context) (bool, error) {
@@ -1904,6 +1929,155 @@ func TestRegisterFirstUserOnly(t *testing.T) {
 	w = register("second@example.com")
 	assert.Equal(t, http.StatusForbidden, w.Code)
 	assert.Contains(t, w.Body.String(), "invitation")
+}
+
+func TestRegisterFirmNameContract(t *testing.T) {
+	register := func(h *Handlers, body map[string]any) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.Register(w, makeAuthenticatedRequest(http.MethodPost, "/auth/register", body, nil))
+		return w
+	}
+	base := func() map[string]any {
+		return map[string]any{"email": "owner@example.com", "password": "securepassword123", "name": "Owner"}
+	}
+
+	t.Run("missing firm_name keeps owner-only registration", func(t *testing.T) {
+		t.Setenv("SIGNUP_FIRST_USER_ONLY", "true")
+		h, repo := setupAuthTestHandlers()
+		w := register(h, base())
+		require.Equal(t, http.StatusCreated, w.Code, "response body: %s", w.Body.String())
+		assert.NotContains(t, w.Body.String(), "tenant")
+		assert.Empty(t, repo.tenants)
+	})
+
+	t.Run("firm_name outside first-user-only mode is rejected without writes", func(t *testing.T) {
+		t.Setenv("SIGNUP_FIRST_USER_ONLY", "")
+		h, repo := setupAuthTestHandlers()
+		body := base()
+		body["firm_name"] = "Acme Law"
+		w := register(h, body)
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+		assert.Empty(t, repo.users)
+		assert.Empty(t, repo.tenants)
+	})
+
+	t.Run("blank firm_name is rejected without writes", func(t *testing.T) {
+		t.Setenv("SIGNUP_FIRST_USER_ONLY", "true")
+		h, repo := setupAuthTestHandlers()
+		body := base()
+		body["firm_name"] = "   "
+		w := register(h, body)
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+		assert.Empty(t, repo.users)
+		assert.Empty(t, repo.tenants)
+	})
+
+	t.Run("valid firm_name creates owner and tenant", func(t *testing.T) {
+		t.Setenv("SIGNUP_FIRST_USER_ONLY", "true")
+		h, repo := setupAuthTestHandlers()
+		body := base()
+		body["firm_name"] = "Acme Law"
+		w := register(h, body)
+		require.Equal(t, http.StatusCreated, w.Code, "response body: %s", w.Body.String())
+		var resp struct {
+			ID     string `json:"id"`
+			Email  string `json:"email"`
+			Tenant struct {
+				ID                  string `json:"id"`
+				Slug                string `json:"slug"`
+				OnboardingCompleted bool   `json:"onboarding_completed"`
+			} `json:"tenant"`
+		}
+		require.NoError(t, json.NewDecoder(w.Body).Decode(&resp))
+		assert.Equal(t, "owner@example.com", resp.Email)
+		assert.Equal(t, "acme-law", resp.Tenant.Slug)
+		assert.False(t, resp.Tenant.OnboardingCompleted)
+		assert.NotContains(t, w.Body.String(), "password")
+		assert.Len(t, repo.tenants, 1)
+		assert.Len(t, repo.users, 1)
+	})
+
+	t.Run("null firm_name is treated as absent", func(t *testing.T) {
+		t.Setenv("SIGNUP_FIRST_USER_ONLY", "true")
+		h, repo := setupAuthTestHandlers()
+		body := base()
+		body["firm_name"] = nil
+		w := register(h, body)
+		require.Equal(t, http.StatusCreated, w.Code, "response body: %s", w.Body.String())
+		assert.NotContains(t, w.Body.String(), "tenant")
+		assert.Empty(t, repo.tenants)
+	})
+
+	t.Run("orphan firm with no users blocks first owner with 409 and no writes", func(t *testing.T) {
+		t.Setenv("SIGNUP_FIRST_USER_ONLY", "true")
+		h, repo := setupAuthTestHandlers()
+		repo.tenants["orphan"] = &tenant.Tenant{ID: "orphan", Slug: "orphan-firm"}
+		body := base()
+		body["firm_name"] = "Acme Law"
+		w := register(h, body)
+		assert.Equal(t, http.StatusConflict, w.Code, "response body: %s", w.Body.String())
+		assert.Empty(t, repo.users)
+		assert.Len(t, repo.tenants, 1)
+	})
+
+	t.Run("unexpected repository failure returns generic 500 without internal detail", func(t *testing.T) {
+		t.Setenv("SIGNUP_FIRST_USER_ONLY", "true")
+		h, repo := setupAuthTestHandlers()
+		repo.createFirstOwnerErr = errors.New(`pq: duplicate key value violates unique constraint "tenants_slug_key" INSERT INTO tenant_users`)
+		body := base()
+		body["firm_name"] = "Acme Law"
+		w := register(h, body)
+		assert.Equal(t, http.StatusInternalServerError, w.Code)
+		assert.Contains(t, w.Body.String(), "Failed to create account")
+		assert.NotContains(t, w.Body.String(), "tenants_slug_key")
+		assert.NotContains(t, w.Body.String(), "INSERT")
+		assert.NotContains(t, w.Body.String(), "pq:")
+	})
+
+	t.Run("blank firm_name returns 400 before the service runs", func(t *testing.T) {
+		t.Setenv("SIGNUP_FIRST_USER_ONLY", "true")
+		h, _ := setupAuthTestHandlers()
+		body := base()
+		body["firm_name"] = "   "
+		w := register(h, body)
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+		assert.JSONEq(t, `{"error":"firm_name must not be blank"}`, w.Body.String())
+	})
+
+	t.Run("service validation error returns 400 with the bare user-facing message", func(t *testing.T) {
+		t.Setenv("SIGNUP_FIRST_USER_ONLY", "true")
+		h, repo := setupAuthTestHandlers()
+		repo.createFirstOwnerErr = fmt.Errorf("%w: email already exists", tenant.ErrInvalidFirstOwner)
+		body := base()
+		body["firm_name"] = "Acme Law"
+		w := register(h, body)
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+		assert.JSONEq(t, `{"error":"email already exists"}`, w.Body.String())
+	})
+
+	t.Run("firm name over 120 runes returns 400 with the cap message", func(t *testing.T) {
+		t.Setenv("SIGNUP_FIRST_USER_ONLY", "true")
+		h, repo := setupAuthTestHandlers()
+		body := base()
+		body["firm_name"] = strings.Repeat("a", 121)
+		w := register(h, body)
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+		assert.JSONEq(t, `{"error":"firm name must be 120 characters or fewer"}`, w.Body.String())
+		assert.Empty(t, repo.users)
+		assert.Empty(t, repo.tenants)
+	})
+
+	t.Run("second first-owner attempt is closed", func(t *testing.T) {
+		t.Setenv("SIGNUP_FIRST_USER_ONLY", "true")
+		h, repo := setupAuthTestHandlers()
+		body := base()
+		body["firm_name"] = "Acme Law"
+		require.Equal(t, http.StatusCreated, register(h, body).Code)
+		body["email"] = "second@example.com"
+		body["firm_name"] = "Second Firm"
+		assert.Equal(t, http.StatusForbidden, register(h, body).Code)
+		assert.Len(t, repo.tenants, 1)
+	})
 }
 
 func TestRegistrationStatusDefaultsOpen(t *testing.T) {
