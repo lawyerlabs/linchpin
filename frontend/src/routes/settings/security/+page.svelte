@@ -8,13 +8,14 @@
 	import { api } from '#lib/api.ts';
 	import { parseApiError } from '#lib/utils/tenant.ts';
 	import * as m from '#lib/paraglide/messages.js';
+import { confirmAction } from '#lib/stores/confirm.svelte.ts';
 
 	let revokeError = $state('');
 	let revoked = $state('');
 	let revoking = $state(false);
 
 	async function revokeSessions() {
-		if (!confirm(m.security_revokeConfirm())) return;
+		if (!(await confirmAction({ title: m.security_revokeAll(), body: m.security_revokeConfirm(), confirmLabel: m.security_revokeAll(), destructive: true }))) return;
 		revoking = true;
 		revokeError = '';
 		revoked = '';

@@ -16,6 +16,8 @@ const navigation = vi.hoisted(() => ({ before: [] as Array<() => void> }));
 
 vi.mock('#lib/api.ts', () => ({ api: mockApi }));
 vi.mock('$app/navigation', () => ({ beforeNavigate: (fn: () => void) => navigation.before.push(fn) }));
+const mockConfirm = vi.hoisted(() => ({ confirmAction: vi.fn() }));
+vi.mock('#lib/stores/confirm.svelte.ts', () => mockConfirm);
 
 import ProviderKeys from '#lib/components/settings/ProviderKeys.svelte';
 
@@ -129,22 +131,19 @@ describe('Provider keys', () => {
 	});
 
 	it('removes keys and withdraws agreement after confirmation', async () => {
-		const confirm = vi.spyOn(window, 'confirm');
+		mockConfirm.confirmAction.mockResolvedValueOnce(false).mockResolvedValueOnce(true).mockResolvedValueOnce(true);
 		mockApi.listProviderKeys.mockResolvedValue([ai(true, true)]);
 		mockApi.removeProviderKeys.mockResolvedValue({ status: 'removed' });
 		mockApi.withdrawProviderAcknowledgement.mockResolvedValue({ status: 'withdrawn' });
 		render(ProviderKeys, { tenantId: 'tenant-1' });
 
-		confirm.mockReturnValueOnce(false);
 		await fireEvent.click(await screen.findByRole('button', { name: 'Remove keys' }));
 		expect(mockApi.removeProviderKeys).not.toHaveBeenCalled();
 
-		confirm.mockReturnValueOnce(true);
 		await fireEvent.click(screen.getByRole('button', { name: 'Remove keys' }));
 		expect(await screen.findByText('Keys removed.')).toBeVisible();
 		expect(mockApi.removeProviderKeys).toHaveBeenCalledWith('tenant-1', 'ai');
 
-		confirm.mockReturnValueOnce(true);
 		await fireEvent.click(await screen.findByRole('button', { name: 'Withdraw agreement' }));
 		expect(await screen.findByText('Agreement withdrawn.')).toBeVisible();
 		expect(mockApi.withdrawProviderAcknowledgement).toHaveBeenCalledWith('tenant-1', 'ai');
@@ -246,11 +245,11 @@ describe('Provider keys', () => {
 	it('shows the server message when a provider assigned to an agent cannot be removed', async () => {
 		mockApi.listProviderKeys.mockResolvedValue([ai(true, true)]);
 		mockApi.removeProviderKeys.mockRejectedValueOnce(new HttpError('Provider is assigned to chat agents', 409));
-		const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+		mockConfirm.confirmAction.mockResolvedValue(true);
 		render(ProviderKeys, { tenantId: 'tenant-1' });
 		await fireEvent.click(await screen.findByRole('button', { name: 'Remove keys' }));
 		expect(await screen.findByText('Provider is assigned to chat agents')).toBeVisible();
-		confirm.mockRestore();
+		mockConfirm.confirmAction.mockReset();
 	});
 
 	it('reports a failed list', async () => {

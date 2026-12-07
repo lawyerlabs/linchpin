@@ -41,9 +41,12 @@ export default tseslint.config(
 			'svelte/no-navigation-without-resolve': 'off',
 			'svelte/no-unused-svelte-ignore': 'off',
 			'svelte/prefer-svelte-reactivity': 'off',
-			'svelte/require-each-key': 'off'
+			'svelte/require-each-key': 'off',
+			'no-restricted-globals': ['error', { name: 'confirm', message: 'Use confirmAction from #lib/stores/confirm.svelte.ts.' }],
+			'no-restricted-properties': ['error', { object: 'window', property: 'confirm', message: 'Use confirmAction from #lib/stores/confirm.svelte.ts.' }]
 		}
 	},
+
 	{
 		files: ['**/*.svelte', '**/*.svelte.ts', '**/*.svelte.js'],
 		languageOptions: {

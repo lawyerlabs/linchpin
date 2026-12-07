@@ -8,6 +8,7 @@
 	import { authStore, isAuthenticated as authState } from '#lib/stores/auth.ts';
 	import { loadTenantRole, resetTenantRole, tenantMatterLabels, tenantRole } from '#lib/stores/role.ts';
 	import BackupHealthBanner from '#lib/components/BackupHealthBanner.svelte';
+	import ConfirmHost from '#lib/components/ConfirmHost.svelte';
 	import { pluginManager, type PluginNavigationItem } from '#lib/plugins/index.ts';
 	import ChatBubble from '#lib/components/ChatBubble.svelte';
 	import AppSidebar from '#lib/components/shell/AppSidebar.svelte';
@@ -149,6 +150,7 @@
 				{/key}
 			{/key}
 		{/if}
+		<ConfirmHost />
 	</Sidebar.Provider>
 {:else}
 	<div class="app">

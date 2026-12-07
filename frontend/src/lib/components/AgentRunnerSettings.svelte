@@ -6,6 +6,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import { confirmAction } from '#lib/stores/confirm.svelte.ts';
 	import { parseApiError } from '#lib/utils/tenant.ts';
 
 	let { tenantId, agent, paused }: { tenantId: string; agent: AgentMember; paused: boolean } = $props();
@@ -54,7 +55,8 @@
 	}
 
 	async function revoke(id: string) {
-		if (busy || !window.confirm(m.agentRunner_confirmRevoke())) return;
+		if (busy) return;
+		if (!(await confirmAction({ title: m.agentRunner_confirmRevoke(), confirmLabel: m.agentMembers_revoke(), destructive: true }))) return;
 		busy = true;
 		error = '';
 		try {

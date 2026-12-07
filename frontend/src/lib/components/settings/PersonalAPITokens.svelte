@@ -16,6 +16,7 @@
 	import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 	import { api, type APIToken } from '#lib/api.ts';
 	import * as m from '#lib/paraglide/messages.js';
+	import { confirmAction } from '#lib/stores/confirm.svelte.ts';
 	import { parseApiError } from '#lib/utils/tenant.ts';
 
 	let { tenantId }: { tenantId: string } = $props();
@@ -119,7 +120,7 @@
 	}
 
 	async function revoke(token: APIToken) {
-		if (!confirm(m.apiAccess_revokeConfirm({ name: token.name }))) return;
+		if (!(await confirmAction({ title: m.apiAccess_revoke(), body: m.apiAccess_revokeConfirm({ name: token.name }), confirmLabel: m.apiAccess_revoke(), destructive: true }))) return;
 		const requestedFor = tenantId;
 		const generation = requestGeneration;
 		revokingId = token.id;

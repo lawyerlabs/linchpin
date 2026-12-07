@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { confirmAction } from '#lib/stores/confirm.svelte.ts';
   import ReadOnlyList from "#lib/components/grid/ReadOnlyList.svelte";
   import { canWrite } from "#lib/stores/role.ts";
   import { parseApiError } from "#lib/utils/tenant.ts";
@@ -249,7 +250,7 @@
   async function deleteContact(contact: Contact) {
     const tenantId = page.url.searchParams.get("tenant");
     if (!tenantId || deletingContactId) return;
-    if (!window.confirm(m.contacts_confirmDelete({ name: contact.name })))
+    if (!(await confirmAction({ title: m.common_delete(), body: m.contacts_confirmDelete({ name: contact.name }), confirmLabel: m.common_delete(), destructive: true })))
       return;
 
     deletingContactId = contact.id;

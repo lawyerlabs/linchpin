@@ -14,6 +14,8 @@ const mockApi = vi.hoisted(() => ({
 
 vi.mock('#lib/api.ts', () => ({ api: mockApi }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+const mockConfirm = vi.hoisted(() => ({ confirmAction: vi.fn() }));
+vi.mock('#lib/stores/confirm.svelte.ts', () => mockConfirm);
 vi.mock('$app/state', () => ({
 	page: { url: new URL('http://localhost/matters?tenant=tenant-1') }
 }));
@@ -97,7 +99,7 @@ describe('assistant module chat', () => {
 		mockApi.getTenant.mockResolvedValue({ chat_agents: [matter, guide] });
 		mockApi.listAssistantConversations.mockResolvedValue([{ id: 'conv-9', agent: 'matter', title: 'Smith file', updated_at: '2026-01-01T00:00:00Z' }]);
 		mockApi.deleteAssistantConversation.mockResolvedValue(undefined);
-		vi.spyOn(window, 'confirm').mockReturnValue(true);
+		mockConfirm.confirmAction.mockResolvedValue(true);
 		render(ChatBubble, { props: { assistant: { readOnly: false } } });
 		await fireEvent.click(screen.getByRole('button', { name: 'AI Assistant' }));
 		await fireEvent.click(await screen.findByRole('button', { name: 'Chat history' }));
