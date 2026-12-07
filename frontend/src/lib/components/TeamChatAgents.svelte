@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { api, type AgentModelAssignment, type ChatAgent, type ProviderKeyStatus } from '#lib/api.ts';
+	import AssistantUnlock from '#lib/components/AssistantUnlock.svelte';
 	import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -10,6 +11,7 @@
 	import { HttpError } from '#lib/errors.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import { canWrite, tenantRole } from '#lib/stores/role.ts';
+	import { shouldShowAssistantUnlock } from '#lib/assistant-unlock.ts';
 	import { parseApiError } from '#lib/utils/tenant.ts';
 
 	let { tenantId }: { tenantId: string } = $props();
@@ -19,6 +21,8 @@
 	let days = $state<number | undefined>();
 	let savingDays = $state(false);
 	let aiOn = $state(true);
+	let assistantModule = $state<{ id: string; unlock: boolean; access: { enabled: boolean } } | undefined>();
+	let showUnlock = $derived(shouldShowAssistantUnlock(assistantModule, aiOn));
 	let savingAI = $state(false);
 	let loading = $state(true);
 	let loadFailed = $state(false);
@@ -52,6 +56,12 @@
 			agents = workspace.chat_agents ?? [];
 			days = savedDays = workspace.chat_retention_days ?? 0;
 			aiOn = workspace.ai_enabled !== false;
+			try {
+				assistantModule = (await api.listModules(tenantId)).find((item) => item.id === 'assistant');
+			} catch {
+				// Unlock is optional; a module-list failure only hides the unlock form.
+				assistantModule = undefined;
+			}
 		} catch (err) {
 			loadFailed = true;
 			error = parseApiError(err);
@@ -223,6 +233,9 @@
 						<Badge variant="secondary">{aiOn ? m.teamAgents_aiOn() : m.teamAgents_aiOff()}</Badge>
 					{/if}
 				</div>
+			{/if}
+			{#if showUnlock && canManage}
+				<AssistantUnlock {tenantId} onUnlocked={loadAgents} />
 			{/if}
 			<!-- 0 means no history store (core without the module); the server only accepts 1–3650. -->
 			{#if savedDays}

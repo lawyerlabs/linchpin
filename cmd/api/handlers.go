@@ -48,6 +48,7 @@ type Handlers struct {
 	chatHistory              *ai.History
 	moduleDB                 *gorm.DB
 	licensing                *modules.Licensing
+	unlock                   *modules.Unlock
 	taskRepo                 *tasks.Repository
 	taskSearch               taskSearcher
 	tokenService             *auth.TokenService

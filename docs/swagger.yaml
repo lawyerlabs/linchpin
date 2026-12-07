@@ -167,6 +167,18 @@ definitions:
       vertical:
         type: string
     type: object
+  cmd_api.unlockConfirmRequest:
+    properties:
+      code:
+        type: string
+      email:
+        type: string
+    type: object
+  cmd_api.unlockStartRequest:
+    properties:
+      email:
+        type: string
+    type: object
   github_com_lawyerlabs_linchpin_internal_ai.Attachment:
     properties:
       id:
@@ -5909,6 +5921,143 @@ paths:
       security:
       - BearerAuth: []
       summary: Enable or disable a purchased workspace module
+      tags:
+      - Modules
+  /tenants/{tenantID}/modules/assistant/unlock/confirm:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Email address and the 6-digit code
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/cmd_api.unlockConfirmRequest'
+      responses:
+        "204":
+          description: Assistant unlocked and enabled
+        "400":
+          description: Bad Request
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "502":
+          description: Bad Gateway
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Confirm the emailed code and enable the AI assistant
+      tags:
+      - Modules
+  /tenants/{tenantID}/modules/assistant/unlock/start:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Email address to send the code to
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/cmd_api.unlockStartRequest'
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            properties:
+              status:
+                type: string
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "502":
+          description: Bad Gateway
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Email a code to unlock the AI assistant
       tags:
       - Modules
   /tenants/{tenantID}/plugins:

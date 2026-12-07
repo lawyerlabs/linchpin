@@ -28,6 +28,15 @@ PUT /tenants/{tenantId}/modules/{moduleId}
 
 The list reports the installed modules and the workspace's enabled, read and write access. Owners and administrators send `{"enabled":true}` to enable a purchased module or `{"enabled":false}` to disable it. Activation returns 204, 403 when the workspace lacks a grant, or 503 when the licensing authority is unavailable.
 
+Each module entry has `unlock: true` only where email unlock can run for that module: self-hosted, licensing configured, and the assistant installed. Unlocked means `access.enabled` is true.
+
+```http
+POST /tenants/{tenantId}/modules/assistant/unlock/start
+POST /tenants/{tenantId}/modules/assistant/unlock/confirm
+```
+
+Email unlock for the AI assistant. Owners and administrators only, interactive sessions only (API tokens get 403). Self-hosted installs only; hosted and public demo installs get 404. `start` takes `{"email":"..."}` and returns 202 `{"status":"code_sent"}`. `confirm` takes `{"email":"...","code":"123456"}`, verifies the receipt, stores it and enables the module, returning 204. Codes are single-use and enforced by the licensing authority. Status mapping: 400 bad input, 403 bad or used code, 429 rate limited, 502 send failed, 503 email not configured on the authority. The server never logs the email address.
+
 ## Workspace agent members
 
 ```http

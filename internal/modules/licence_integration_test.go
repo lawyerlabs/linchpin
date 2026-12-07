@@ -5,8 +5,10 @@ package modules
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/fstest"
@@ -113,6 +115,12 @@ func TestPerpetualAssistantEnableAndHeartbeat(t *testing.T) {
 	require.NoError(t, err)
 	var calls atomic.Int32
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if !strings.Contains(string(body), workspace) {
+			// Other tests and packages share the CI database and leave enabled rows behind.
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
 		calls.Add(1)
 		w.Write([]byte(receipt))
 	}))
@@ -123,6 +131,6 @@ func TestPerpetualAssistantEnableAndHeartbeat(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, a.Write)
 	calls.Store(0)
-	require.NoError(t, l.RefreshEnabled(ctx))
+	_ = l.RefreshEnabled(ctx) // other workspaces' rows in the shared database fail against this fake authority
 	require.Zero(t, calls.Load(), "the heartbeat does not check a perpetual receipt")
 }

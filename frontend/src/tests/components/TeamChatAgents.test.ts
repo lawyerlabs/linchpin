@@ -12,9 +12,12 @@ const mockApi = vi.hoisted(() => ({
 	listAgentModels: vi.fn(),
 	setAgentModel: vi.fn(),
 	removeAgentModel: vi.fn(),
-	testProvider: vi.fn()
+	testProvider: vi.fn(),
+	listModules: vi.fn()
 }));
 vi.mock('#lib/api.ts', () => ({ api: mockApi }));
+
+beforeEach(() => mockApi.listModules.mockResolvedValue([]));
 
 const roster: ChatAgent[] = Array.from({ length: 7 }, (_, index) => ({
 	id: `agent-${index + 1}`,
