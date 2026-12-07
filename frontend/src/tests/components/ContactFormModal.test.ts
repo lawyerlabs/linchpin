@@ -93,11 +93,59 @@ describe("ContactFormModal", () => {
         postal_code: undefined,
         country_code: "CA",
         contact_type: "SUPPLIER",
+        // code and reg_code omitted (empty)
       });
     });
     expect(onSave).toHaveBeenCalledWith(
       createContact({ id: "created-contact" }),
     );
+  });
+
+  it("sends code and reg_code on create when provided, trims whitespace", async () => {
+    render(ContactFormModal, {
+      open: true,
+      tenantId: "tenant-1",
+      onSave: vi.fn(),
+      onClose: vi.fn(),
+    });
+
+    await fireEvent.input(screen.getByLabelText(/Name/i), {
+      target: { value: "New Client" },
+    });
+    // Open the identifiers section and fill in both fields
+    const details = document.querySelector("details") as HTMLDetailsElement;
+    details.open = true;
+    await fireEvent.input(screen.getByLabelText("Internal Code"), {
+      target: { value: "  CUST-001  " },
+    });
+    await fireEvent.input(screen.getByLabelText("Registration Number"), {
+      target: { value: "  123456789  " },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Create" }));
+
+    await waitFor(() => expect(apiMock.createContact).toHaveBeenCalledTimes(1));
+    const payload = apiMock.createContact.mock.calls[0][1];
+    expect(payload.code).toBe("CUST-001");
+    expect(payload.reg_code).toBe("123456789");
+  });
+
+  it("omits code and reg_code from create payload when blank", async () => {
+    render(ContactFormModal, {
+      open: true,
+      tenantId: "tenant-1",
+      onSave: vi.fn(),
+      onClose: vi.fn(),
+    });
+
+    await fireEvent.input(screen.getByLabelText(/Name/i), {
+      target: { value: "New Client" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Create" }));
+
+    await waitFor(() => expect(apiMock.createContact).toHaveBeenCalledTimes(1));
+    const payload = apiMock.createContact.mock.calls[0][1];
+    expect(payload.code).toBeUndefined();
+    expect(payload.reg_code).toBeUndefined();
   });
 
   it("updates an existing contact without changing its read-only type", async () => {
@@ -130,6 +178,7 @@ describe("ContactFormModal", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => {
+      // reg_code is omitted because it was not changed (both empty)
       expect(apiMock.updateContact).toHaveBeenCalledWith(
         "tenant-1",
         "supplier-1",
@@ -147,6 +196,81 @@ describe("ContactFormModal", () => {
     expect(onSave).toHaveBeenCalledWith(
       createContact({ id: "updated-contact" }),
     );
+  });
+
+  it("sends reg_code in update payload only when the value changed", async () => {
+    render(ContactFormModal, {
+      open: true,
+      tenantId: "tenant-1",
+      contact: createContact({ id: "c1", reg_code: "OLD-REG" }),
+      onSave: vi.fn(),
+      onClose: vi.fn(),
+    });
+
+    const details = document.querySelector("details") as HTMLDetailsElement;
+    details.open = true;
+    await fireEvent.input(screen.getByLabelText("Registration Number"), {
+      target: { value: "NEW-REG" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(apiMock.updateContact).toHaveBeenCalledTimes(1));
+    const payload = apiMock.updateContact.mock.calls[0][2];
+    expect(payload.reg_code).toBe("NEW-REG");
+  });
+
+  it("sends empty reg_code when a non-empty value is cleared on edit", async () => {
+    render(ContactFormModal, {
+      open: true,
+      tenantId: "tenant-1",
+      contact: createContact({ id: "c1", reg_code: "OLD-REG" }),
+      onSave: vi.fn(),
+      onClose: vi.fn(),
+    });
+
+    await fireEvent.input(screen.getByLabelText("Registration Number"), {
+      target: { value: "" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(apiMock.updateContact).toHaveBeenCalledTimes(1));
+    expect(apiMock.updateContact.mock.calls[0][2].reg_code).toBe("");
+  });
+
+  it("omits reg_code from update payload when unchanged", async () => {
+    render(ContactFormModal, {
+      open: true,
+      tenantId: "tenant-1",
+      contact: createContact({ id: "c1", reg_code: "SAME-REG" }),
+      onSave: vi.fn(),
+      onClose: vi.fn(),
+    });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(apiMock.updateContact).toHaveBeenCalledTimes(1));
+    const payload = apiMock.updateContact.mock.calls[0][2];
+    expect(payload).not.toHaveProperty("reg_code");
+  });
+
+  it("keeps an imported registration number on edit and locks the internal code", async () => {
+    render(ContactFormModal, {
+      open: true,
+      tenantId: "tenant-1",
+      contact: createContact({ id: "imported-1", code: "CUST-001", reg_code: "123456789" }),
+      onSave: vi.fn(),
+      onClose: vi.fn(),
+    });
+
+    expect(screen.getByLabelText("Internal Code")).toBeDisabled();
+    expect(screen.getByLabelText("Internal Code")).toHaveValue("CUST-001");
+    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(apiMock.updateContact).toHaveBeenCalledTimes(1));
+    const payload = apiMock.updateContact.mock.calls[0][2];
+    // reg_code unchanged — omitted from payload
+    expect(payload).not.toHaveProperty("reg_code");
+    expect(payload).not.toHaveProperty("code");
   });
 
   it("sends empty strings so clearing a field on edit clears it", async () => {
@@ -172,6 +296,7 @@ describe("ContactFormModal", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => {
+      // reg_code omitted: contact has no reg_code, field stayed ""
       expect(apiMock.updateContact).toHaveBeenCalledWith(
         "tenant-1",
         "customer-1",

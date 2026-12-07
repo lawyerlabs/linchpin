@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { api, type AgentModelAssignment, type ChatAgent, type ProviderKeyStatus } from '#lib/api.ts';
 	import AssistantUnlock from '#lib/components/AssistantUnlock.svelte';
+	import EmptyState from '#lib/components/EmptyState.svelte';
 	import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -23,6 +24,7 @@
 	let savingDays = $state(false);
 	let aiOn = $state(true);
 	let assistantModule = $state<{ id: string; unlock: boolean; access: { enabled: boolean } } | undefined>();
+	let moduleFailed = $state(false);
 	let showUnlock = $derived(shouldShowAssistantUnlock(assistantModule, aiOn));
 	let savingAI = $state(false);
 	let loading = $state(true);
@@ -60,7 +62,8 @@
 			try {
 				assistantModule = (await api.listModules(tenantId)).find((item) => item.id === 'assistant');
 			} catch {
-				// Unlock is optional; a module-list failure only hides the unlock form.
+				// listModules failure: hide unlock form but don't show "not installed" empty state.
+				moduleFailed = true;
 				assistantModule = undefined;
 			}
 		} catch (err) {
@@ -209,6 +212,16 @@
 </script>
 
 <section id="chat-agents" class="mb-6 scroll-mt-20" aria-labelledby="team-chat-agents-heading">
+	{#if !loading && !loadFailed && !moduleFailed && assistantModule === undefined}
+		<Card.Root>
+			<Card.Header>
+				<h2 id="team-chat-agents-heading" class="font-semibold">{m.teamAgents_title()}</h2>
+			</Card.Header>
+			<Card.Content>
+				<EmptyState compact title={m.settings_aiModuleNotInstalled()} description={m.settings_aiModuleNotInstalledDesc()} />
+			</Card.Content>
+		</Card.Root>
+	{:else}
 	<Card.Root>
 		<Card.Header>
 			<h2 id="team-chat-agents-heading" class="font-semibold">{m.teamAgents_title()}</h2>
@@ -374,4 +387,5 @@
 			<div role="status" class={message ? 'text-sm text-muted-foreground' : 'sr-only'}>{message}</div>
 		</Card.Content>
 	</Card.Root>
+	{/if}
 </section>

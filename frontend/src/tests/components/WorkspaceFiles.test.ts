@@ -79,4 +79,19 @@ describe('workspace files', () => {
 		await fireEvent.click(await screen.findByRole('button',{name:'Remove share'}));
 		expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
 	});
+
+	it('shows scoped empty-state copy (no "select a destination") when scoped and no files', async () => {
+		vi.mocked(api.listFiles).mockResolvedValue([]);
+		render(WorkspaceFiles, { tenantId: 'firm', scope: matter });
+		expect(await screen.findByText('No files yet')).toBeInTheDocument();
+		// must not say "select a destination" when scoped
+		expect(screen.queryByText(/a destination above/i)).toBeNull();
+	});
+
+	it('shows "select a destination" empty-state copy in unscoped view', async () => {
+		vi.mocked(api.listFiles).mockResolvedValue([]);
+		render(WorkspaceFiles, { tenantId: 'firm' });
+		expect(await screen.findByText('No files yet')).toBeInTheDocument();
+		expect(screen.getByText(/selecting a destination above/i)).toBeInTheDocument();
+	});
 });

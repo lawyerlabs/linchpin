@@ -1807,6 +1807,7 @@ export interface AgentMemberRoster {
 
 export interface TenantUser {
   name?: string;
+  email?: string;
   tenant_id: string;
   user_id: string;
   role: TenantRole | "agent";

@@ -11,10 +11,16 @@
 	import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.ts';
+	import Plus from '@lucide/svelte/icons/plus';
 	import { tenantSwitchUrl } from '#lib/utils/tenant.ts';
 	import { api, type TenantMembership } from '#lib/api.ts';
 	import * as m from '#lib/paraglide/messages.js';
 
+	interface Props {
+		oncreate?: () => void;
+	}
+
+	let { oncreate }: Props = $props();
 	let tenants = $state<TenantMembership[]>([]);
 	let isLoading = $state(true);
 
@@ -30,6 +36,15 @@
 	);
 
 	$effect(() => {
+		loadTenants();
+	});
+
+	// A firm created from the shell dialog is in the URL before it is in this list: reload once per unknown id.
+	let reloadedFor: string | null = null;
+	$effect(() => {
+		const id = page.url.searchParams.get('tenant');
+		if (isLoading || !id || id === reloadedFor || tenants.some((t) => t.tenant.id === id)) return;
+		reloadedFor = id;
 		loadTenants();
 	});
 
@@ -84,6 +99,13 @@
 						{/if}
 					</DropdownMenu.Item>
 				{/each}
+			{#if oncreate}
+					<DropdownMenu.Separator />
+					<DropdownMenu.Item onSelect={oncreate} class="gap-2">
+						<Plus class="size-4 shrink-0" aria-hidden="true" />
+						{m.dashboard_createOrganization()}
+					</DropdownMenu.Item>
+				{/if}
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 	</Sidebar.MenuItem>

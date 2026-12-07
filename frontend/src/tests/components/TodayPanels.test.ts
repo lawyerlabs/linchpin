@@ -10,6 +10,7 @@ vi.mock('#lib/api.ts', async () => ({ ...(await vi.importActual<typeof import('#
 
 import TodayPanels from '#lib/workflows/TodayPanels.svelte';
 import { recordMatterVisit, recentMatterIds } from '#lib/workflows/recentMatters.ts';
+import * as m from '#lib/paraglide/messages.js';
 
 const task = (id: string, title: string, matter_id: string, due_date: string | null): MatterTask => ({
 	id,
@@ -116,6 +117,6 @@ describe('TodayPanels', () => {
 
 		const due = await screen.findByRole('region', { name: 'Due & overdue' });
 		expect(await within(due).findByRole('alert')).toHaveTextContent('could not load');
-		expect(await screen.findByText('No drafts are waiting for your review.')).toBeInTheDocument();
+		expect(await screen.findByText(m.today_nothingWaitingDesc())).toBeInTheDocument();
 	});
 });

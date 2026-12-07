@@ -47,8 +47,9 @@ const PALETTE_RE = new RegExp(
 // Tailwind arbitrary values in class strings: `-[...]`
 const ARBITRARY_RE = /-\[[^\]]+\]/g;
 
-// raw HTML control elements in route svelte files
-const RAW_CONTROL_RE = /<(button|input|select|textarea)[\s>]/gi;
+// raw HTML control elements in route svelte files. Case-sensitive: `<Button>`/`<Input>` are
+// ui/ components, not raw controls. `$` catches a tag whose attributes wrap to the next line.
+const RAW_CONTROL_RE = /<(button|input|select|textarea)(?=[\s>/]|$)/g;
 
 /** Count matches per category for a single line.
  *  @returns {Record<string,number>}

@@ -19,10 +19,12 @@
 		action?: EmptyStateAction;
 		secondary?: Snippet;
 		compact?: boolean;
+		/** Set to expose the title as a heading at this aria-level (one below the surrounding heading); omitted = plain text. */
+		headingLevel?: number;
 		class?: string;
 	}
 
-	let { icon: Icon, title, description, action, secondary, compact = false, class: className }: Props = $props();
+	let { icon: Icon, title, description, action, secondary, compact = false, headingLevel, class: className }: Props = $props();
 </script>
 
 <Empty.Root class={cn(compact ? 'gap-3 border-0 p-4' : 'border', className)}>
@@ -32,7 +34,7 @@
 				<Icon aria-hidden="true" />
 			</Empty.Media>
 		{/if}
-		<Empty.Title>{title}</Empty.Title>
+		<Empty.Title role={headingLevel != null ? 'heading' : undefined} aria-level={headingLevel}>{title}</Empty.Title>
 		{#if description}
 			<Empty.Description>{description}</Empty.Description>
 		{/if}

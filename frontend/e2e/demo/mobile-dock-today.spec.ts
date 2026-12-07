@@ -90,7 +90,7 @@ test('Today wraps long references and both rails are reachable on a narrow dashb
 	}
 
 	await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-	const lastAction = page.locator('.quick-links').getByRole('link', { name: 'Contacts', exact: true });
+	const lastAction = page.getByTestId('today-quick-links').getByRole('link', { name: 'Contacts', exact: true });
 	const chat = page.getByRole('button', { name: 'Ask', exact: true });
 	await expect.poll(async () => {
 		const [actionBounds, chatBounds] = await Promise.all([lastAction.boundingBox(), chat.boundingBox()]);

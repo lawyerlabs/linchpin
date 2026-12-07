@@ -1,6 +1,12 @@
 import type { Page } from '$app/state';
+import type { Tenant } from '#lib/api.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { HttpError } from '#lib/errors.ts';
+
+export function hasCompanyProfile(tenant: Tenant): boolean {
+	const s = tenant.settings ?? {};
+	return Boolean(s.reg_code || s.address || s.email || s.phone);
+}
 
 /**
  * Result of tenant validation

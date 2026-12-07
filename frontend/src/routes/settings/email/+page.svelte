@@ -149,7 +149,6 @@
 		scope="workspace"
 		title={m.email_title()}
 		description={m.email_smtpConfigDesc()}
-		actions={[{ label: m.email_backToDashboard(), variant: 'secondary', href: `/dashboard?tenant=${selectedTenantId}` }]}
 	/>
 
 	{#if error}

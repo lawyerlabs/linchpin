@@ -19,6 +19,9 @@
 		type PermissionRisk
 	} from '#lib/api.ts';
 	import * as m from '#lib/paraglide/messages.js';
+	import SkeletonRows from '#lib/components/SkeletonRows.svelte';
+	import SettingsPageFrame from '#lib/components/settings/SettingsPageFrame.svelte';
+	import SettingsPageHeader from '#lib/components/settings/SettingsPageHeader.svelte';
 	import { useFlash } from '#lib/composables/useFlash.svelte.ts';
 
 	let plugins = $state<Plugin[]>([]);
@@ -252,21 +255,16 @@
 	<title>{m.plugins_title()} - Linchpin</title>
 </svelte:head>
 
-<div class="container">
-	<div class="header mb-6 flex flex-wrap items-start justify-between gap-3">
-		<div>
-			<h1>{m.plugins_title()}</h1>
-			<p class="subtitle text-muted-foreground m-0">{m.plugins_subtitle()}</p>
-		</div>
-		<div class="header-actions flex flex-wrap gap-2">
-			<Button variant="outline" onclick={() => (showSearch = true)}
-				>{m.plugins_searchPlugins()}</Button
-			>
-			<Button onclick={() => (showInstallPlugin = true)}>
-				{m.plugins_installFromUrl()}
-			</Button>
-		</div>
-	</div>
+<SettingsPageFrame width="wide">
+	<SettingsPageHeader
+		scope="workspace"
+		title={m.plugins_title()}
+		description={m.plugins_subtitle()}
+		actions={[
+			{ label: m.plugins_searchPlugins(), variant: 'secondary', onclick: () => (showSearch = true) },
+			{ label: m.plugins_installFromUrl(), onclick: () => (showInstallPlugin = true) }
+		]}
+	/>
 
 	{#if flashMsg.message}
 		<Alert.Root variant="success">{flashMsg.message}</Alert.Root>
@@ -296,7 +294,7 @@
 	</div>
 
 	{#if isLoading}
-		<div class="loading text-center p-12 text-muted-foreground">{m.common_loading()}</div>
+		<SkeletonRows rows={4} columns={3} />
 	{:else if activeTab === 'installed'}
 		{#if plugins.length === 0}
 			<Card.Root class="empty-state text-center p-12 p-4">
@@ -463,7 +461,7 @@
 			</div>
 		{/if}
 	{/if}
-</div>
+</SettingsPageFrame>
 
 <!-- Destructive confirmation (remove registry / uninstall plugin) -->
 {#if pendingConfirm}

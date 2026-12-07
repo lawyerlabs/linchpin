@@ -1,6 +1,8 @@
 <script lang="ts">
-  import * as Card from "#lib/components/ui/card/index.js";
+	import * as Card from '#lib/components/ui/card/index.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import type { Tenant } from '#lib/api.ts';
+	import { hasCompanyProfile } from '#lib/utils/tenant.ts';
 	import * as m from '#lib/paraglide/messages.js';
 
 	interface Props {
@@ -18,11 +20,6 @@
 	};
 
 	let { tenant }: Props = $props();
-
-	function hasCompanyProfile(tenantValue: Tenant): boolean {
-		const settings = tenantValue.settings ?? {};
-		return Boolean(settings.reg_code || settings.address || settings.email || settings.phone);
-	}
 
 	let tasks = $derived.by<SetupTask[]>(() => {
 		const candidateTasks: SetupTask[] = [
@@ -53,6 +50,12 @@
 	let completedCount = $derived(tasks.filter((task) => task.completed).length);
 	let completionRatio = $derived(tasks.length === 0 ? 0 : (completedCount / tasks.length) * 100);
 	let nextTask = $derived(tasks.find((task) => !task.completed) ?? null);
+
+	function statusVariant(status: SetupTask['status']): 'success' | 'info' | 'pending' {
+		if (status === 'done') return 'success';
+		if (status === 'next') return 'info';
+		return 'pending';
+	}
 
 	function statusLabel(status: SetupTask['status']): string {
 		switch (status) {
@@ -105,13 +108,11 @@
 		<a
 			class="border bg-muted setup-spotlight grid grid-cols-[minmax(0,_1fr)_auto] items-center gap-4 py-4 px-[1.1rem] mb-4 rounded-xl bg-card no-underline max-[900px]:grid-cols-1"
 			href={nextTask.href}
+			aria-label={`${nextTask.actionLabel}: ${nextTask.title}`}
 		>
 			<div class="setup-spotlight-copy">
 				<div class="setup-spotlight-meta flex items-center gap-[0.65rem] flex-wrap mb-[0.55rem]">
-					<span
-						class="task-status shrink-0 py-[0.15rem] px-2 text-xs font-semibold"
-						data-status={nextTask.status}>{statusLabel(nextTask.status)}</span
-					>
+					<Badge variant={statusVariant(nextTask.status)}>{statusLabel(nextTask.status)}</Badge>
 					<span class="setup-spotlight-link font-bold uppercase text-primary"
 						>{nextTask.actionLabel}</span
 					>
@@ -170,10 +171,7 @@
 				<div class="task-content">
 					<div class="task-header flex justify-between gap-2 items-start mb-[0.35rem]">
 						<h4>{task.title}</h4>
-						<span
-							class="task-status shrink-0 py-[0.15rem] px-2 text-xs font-semibold"
-							data-status={task.status}>{statusLabel(task.status)}</span
-						>
+						<Badge variant={statusVariant(task.status)}>{statusLabel(task.status)}</Badge>
 					</div>
 					<p>{task.description}</p>
 				</div>

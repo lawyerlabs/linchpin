@@ -5,6 +5,9 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { NativeSelect } from '#lib/components/ui/native-select/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
 	import { stageTone } from '#lib/components/statusTones.ts';
 	let { tenantId, matterId }: { tenantId: string; matterId?: string } =
 		$props();
@@ -158,26 +161,17 @@
 	{#if open}
 		<div class="flex flex-wrap gap-3">
 			{#each keys.filter((k) => k !== 'matter' || !matterId) as k (k)}
-				<label class="grid gap-1 text-xs"
-					>{labels[k]()}
+				<Field.Field>
+					<Field.Label for="ma-filter-{k}">{labels[k]()}</Field.Label>
 					{#if k === 'from' || k === 'through'}
-						<input
-							class="bg-background rounded-md border p-2"
-							type="date"
-							bind:value={filters[k]}
-						/>
+						<Input id="ma-filter-{k}" type="date" bind:value={filters[k]} />
 					{:else}
-						<select aria-label={labels[k]()}
-							class="bg-background max-w-full rounded-md border p-2"
-							bind:value={filters[k]}
-						>
+						<NativeSelect id="ma-filter-{k}" aria-label={labels[k]()} bind:value={filters[k]}>
 							<option value="">{m.matterActivity_all()}</option>
-							{#each options[k] as [id, name] (id)}<option value={id}
-									>{name}</option
-								>{/each}
-						</select>
+							{#each options[k] as [id, name] (id)}<option value={id}>{name}</option>{/each}
+						</NativeSelect>
 					{/if}
-				</label>
+				</Field.Field>
 			{/each}
 		</div>
 	{/if}

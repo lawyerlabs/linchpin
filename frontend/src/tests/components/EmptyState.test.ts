@@ -43,4 +43,14 @@ describe('EmptyState', () => {
 		expect(container.querySelector('[data-slot="empty-content"]')).toBeNull();
 		expect(container.querySelector('[data-slot="empty"]')).toHaveClass('border-0');
 	});
+
+	it('exposes no heading role by default', () => {
+		render(EmptyState, { title: 'No invoices yet' });
+		expect(screen.queryByRole('heading')).toBeNull();
+	});
+
+	it('exposes the title as a heading at the given level', () => {
+		render(EmptyState, { title: 'No invoices yet', headingLevel: 3 });
+		expect(screen.getByRole('heading', { name: 'No invoices yet', level: 3 })).toBeInTheDocument();
+	});
 });

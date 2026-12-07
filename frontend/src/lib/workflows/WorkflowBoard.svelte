@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import { Kanban, type ColumnConfig, type KanbanInstanceApi } from '@svar-ui/svelte-kanban';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Columns3 from '@lucide/svelte/icons/columns-3';
 	import Layers from '@lucide/svelte/icons/layers';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -26,6 +27,7 @@
 	import * as Empty from '#lib/components/ui/empty/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.ts';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
 	import { tenantRole } from '#lib/stores/role.ts';
@@ -89,7 +91,8 @@
 		onReturnToOrigin,
 		deadlinesHref = '',
 		gateway = apiWorkflowGateway,
-		onStateChange
+		onStateChange,
+		refreshing = $bindable(false)
 	}: {
 		tenantId: string | null;
 		matterId?: string;
@@ -107,10 +110,11 @@
 		deadlinesHref?: string;
 		gateway?: WorkflowGateway;
 		onStateChange?: (state: WorkflowFilterState) => void;
+		/** Bindable so the route's header Refresh button can show progress. */
+		refreshing?: boolean;
 	} = $props();
 
 	let loading = $state(true);
-	let refreshing = $state(false);
 	let loadError = $state('');
 	let actionError = $state('');
 
@@ -159,6 +163,12 @@
 
 	let kanbanApi: KanbanInstanceApi | null = null;
 	let boardContainer = $state<HTMLElement | null>(null);
+	let canScrollRight = $state(false);
+
+	function checkScrollRight() {
+		const el = boardContainer?.querySelector<HTMLElement>('.wx-scroll');
+		canScrollRight = !!el && el.scrollWidth > el.clientWidth + el.scrollLeft + 1;
+	}
 	let lastFocusedTrigger: HTMLElement | null = null;
 	let loadGeneration = 0;
 
@@ -748,17 +758,45 @@
 		tenantId;
 		void loadWorkspace(false);
 	});
+
+	$effect(() => {
+		if (!boardContainer) return;
+		const observer = new ResizeObserver(checkScrollRight);
+		observer.observe(boardContainer);
+		// also listen on the svar inner scroller which does the actual overflow
+		const scroller = boardContainer.querySelector<HTMLElement>('.wx-scroll');
+		scroller?.addEventListener('scroll', checkScrollRight, { passive: true });
+		checkScrollRight();
+		return () => {
+			observer.disconnect();
+			scroller?.removeEventListener('scroll', checkScrollRight);
+		};
+	});
+
+	const showReviewItem = $derived(boards.length > 0 && !crossBoardQueue);
+	const showManageItems = $derived(canManageBoards && !!selectedBoardId && !crossBoardQueue);
+	const showApplyItem = $derived(canEditTasks && !crossBoardQueue && columns.length > 0 && (context?.matters.length ?? 0) > 0 && templates.length > 0);
+	const hasMoreItems = $derived(showReviewItem || showManageItems || showApplyItem);
+	// A menu item that opens a dialog must keep focus in that dialog, not return it to the trigger.
+	let menuOpenedDialog = false;
+	function openFromMenu(open: () => void) {
+		menuOpenedDialog = true;
+		open();
+	}
+
+	/** Called by the route's PageHeader Refresh button. */
+	export function triggerRefresh() { void loadWorkspace(true); }
 </script>
 
 <div class="ui-root flex min-w-0 flex-col gap-5" data-testid="workflow-board-root">
 	<Card.Root>
 		<Card.Header class="gap-2 p-3">
 			<div class="flex min-w-0 flex-wrap items-center gap-2">
-				<h1 class={activeBoard && !crossBoardQueue ? 'sr-only' : 'text-lg font-semibold'}>
-					{crossBoardQueue ? m.workflows_queueScope() : activeBoard?.name ?? m.workflows_title()}
-				</h1>
+				{#if crossBoardQueue}
+					<h2 class="text-base font-semibold" data-testid="queue-heading">{m.workflows_queueScope()}</h2>
+				{/if}
 				{#if activeBoard && !crossBoardQueue}
-					<NativeSelect.Root id="filter-board" aria-label={m.workflows_boardLabel()} class="max-w-full font-semibold" value={selectedBoardId}
+					<NativeSelect.Root id="filter-board" aria-label={m.workflows_boardLabel()} class="max-w-full" value={selectedBoardId}
 						onchange={(e) => { selectedBoardId = e.currentTarget.value; void reloadBoardOnly(); }}>
 						{#each boards as board (board.id)}<option value={board.id}>{board.name}</option>{/each}
 					</NativeSelect.Root>
@@ -781,80 +819,74 @@
 					</Button>
 				{/if}
 				{#if canCreateInLane && selectedBoardId && columns.length}
+					<!-- Desktop: visible toolbar button; mobile FAB takes over below 1024px -->
+					<Button
+						type="button"
+						size="sm"
+						class="max-lg:hidden"
+						onclick={() => openLaneTask(filterColumnId || columns[0].id)}
+						data-testid="new-task-btn"
+					>
+						<Plus class="size-4" aria-hidden="true" />
+						{m.workflows_newTask()}
+					</Button>
+					<!-- Mobile FAB — fixed, hides when nav drawer is open -->
 					<Button
 						type="button"
 						class="board-task-action"
+						data-testid="new-task-fab"
 						aria-label={m.workflows_newTask()}
 						onclick={() => openLaneTask(filterColumnId || columns[0].id)}
-						data-testid="new-task-btn"
 					>
 						<Plus aria-hidden="true" />
 					</Button>
 				{/if}
-				<details>
-					<summary class="cursor-pointer rounded-md px-2 py-1 text-sm font-medium">{m.workflows_more()}</summary>
-					<div class="flex flex-wrap gap-2 py-2">
-						{#if boards.length && !crossBoardQueue}
-							<Button variant="outline" onclick={() => changeQueue(true)}>{m.workflows_queueScope()}</Button>
-						{/if}
-						{#if deadlinesHref}
-							<Button variant="outline" href={deadlinesHref}>
-								{m.workflows_deadlinesLink()}
+
+				{#if canManageBoards}
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						onclick={() => (showNewBoard = true)}
+						data-testid="new-board-btn"
+					>
+						<Plus class="size-4" aria-hidden="true" />
+						{m.workflows_newBoard()}
+					</Button>
+				{/if}
+				{#if hasMoreItems}
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger>
+						{#snippet child({ props })}
+							<Button {...props} variant="outline" size="sm" aria-label={m.boards_moreActions()} data-testid="more-actions-btn">
+								<ChevronDown class="size-4" aria-hidden="true" />
+								{m.workflows_more()}
 							</Button>
+						{/snippet}
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Content align="end" onCloseAutoFocus={(e) => { if (menuOpenedDialog) { e.preventDefault(); menuOpenedDialog = false; } }}>
+						{#if showReviewItem}
+							<DropdownMenu.Item onSelect={() => changeQueue(true)}>{m.boards_reviewQueue()}</DropdownMenu.Item>
 						{/if}
-						<Button
-							type="button"
-							variant="outline"
-							onclick={() => loadWorkspace(true)}
-							disabled={loading || refreshing}
-							data-testid="workflow-refresh"
-						>
-							<RefreshCw class="size-4 {refreshing ? 'animate-spin' : ''}" aria-hidden="true" />
-							{m.workflows_refresh()}
-						</Button>
-						{#if canManageBoards}
-							<Button
-								type="button"
-								variant="outline"
-								onclick={() => (showNewBoard = true)}
-								data-testid="new-board-btn"
-							>
-								<Plus class="size-4" aria-hidden="true" />
-								{m.workflows_newBoard()}
-							</Button>
-						{/if}
-						{#if canManageBoards && selectedBoardId && !crossBoardQueue}
-							<Button
-								type="button"
-								variant="outline"
-								onclick={() => (showManageColumns = true)}
-								data-testid="manage-columns-btn"
-							>
+						{#if showReviewItem && (showManageItems || showApplyItem)}<DropdownMenu.Separator />{/if}
+						{#if showManageItems}
+							<DropdownMenu.Item onSelect={() => openFromMenu(() => (showManageColumns = true))} data-testid="manage-columns-btn">
 								<Columns3 class="size-4" aria-hidden="true" />
 								{m.workflows_manageColumns()}
-							</Button>
-							<Button
-								type="button"
-								variant="outline"
-								onclick={() => (showManageTemplates = true)}
-								data-testid="manage-templates-btn"
-							>
+							</DropdownMenu.Item>
+							<DropdownMenu.Item onSelect={() => openFromMenu(() => (showManageTemplates = true))} data-testid="manage-templates-btn">
 								<Layers class="size-4" aria-hidden="true" />
 								{m.workflows_manageTemplates()}
-							</Button>
+							</DropdownMenu.Item>
 						{/if}
-						{#if canEditTasks && !crossBoardQueue && columns.length && context?.matters.length && templates.length > 0}
-								<Button
-									type="button"
-									variant="outline"
-									onclick={() => (showApplyTemplate = true)}
-									data-testid="apply-template-btn"
-								>
-									{m.workflows_applyTemplate()}
-								</Button>
-							{/if}
-					</div>
-				</details>
+						{#if showApplyItem}
+							<DropdownMenu.Item onSelect={() => openFromMenu(() => (showApplyTemplate = true))} data-testid="apply-template-btn">
+								{m.workflows_applyTemplate()}
+							</DropdownMenu.Item>
+						{/if}
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
+				{/if}
 			</div>
 			{#if appliedFilters.length}
 				<div class="flex flex-wrap gap-1">
@@ -1077,6 +1109,7 @@
 				{m.workflows_noTasksTitle()}
 			</p>
 		{/if}
+		<div class="workflow-lanes-wrap" class:can-scroll-right={canScrollRight}>
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex (The focusable board region scrolls lanes with arrow keys.) -->
 		<div
 			bind:this={boardContainer}
@@ -1112,6 +1145,7 @@
 					onmovecard={handleKanbanMove}
 				/>
 			</SvarRoot>
+		</div>
 		</div>
 	{/if}
 </div>
@@ -1181,8 +1215,25 @@
 {/if}
 
 <style>
+	.workflow-lanes-wrap {
+		position: relative;
+	}
+	/* Fade-out on the right edge to signal horizontal scroll (RTL-safe, only when scrollable) */
+	.workflow-lanes-wrap.can-scroll-right {
+		border-radius: var(--radius-xl);
+		overflow: hidden;
+	}
+	.workflow-lanes-wrap.can-scroll-right::after {
+		content: '';
+		pointer-events: none;
+		position: absolute;
+		inset-block: 0;
+		inset-inline-end: 0;
+		width: calc(var(--spacing) * 12);
+		background: linear-gradient(to inline-end, transparent, var(--background));
+	}
 	:global(.board-task-action) { display: none; }
-	@media (max-width: 1024px) {
+	@media (width < 64rem) {
 		:global(.board-task-action) {
 			display: inline-flex;
 			position: fixed;

@@ -363,8 +363,8 @@ test.describe('Cross-matter workflow board and personal deadlines (#129)', () =>
 		await installWorkflowMock(page, state);
 		await page.setViewportSize({ width: 320, height: 760 });
 		await page.goto(`${DEMO_URL}/boards?tenant=${TENANT_ID}`);
-		await expect(page.getByRole('heading', { name: 'Incorporation' })).toBeVisible();
-		await page.locator('summary').filter({ hasText: /^More$/ }).press('Enter');
+		await expect(page.getByLabel('Workflow board')).toHaveValue('board-inc');
+		await page.getByTestId('more-actions-btn').press('Enter');
 		await page.getByTestId('manage-columns-btn').press('Enter');
 		const row = page.getByTestId('column-editor-col-articles');
 		await row.getByLabel('Handler').focus();
@@ -396,7 +396,7 @@ test.describe('Cross-matter workflow board and personal deadlines (#129)', () =>
 		await installWorkflowMock(page, state);
 
 		await page.goto(`${DEMO_URL}/boards?tenant=${TENANT_ID}`);
-		await expect(page.getByRole('heading', { name: 'Incorporation' })).toBeVisible();
+		await expect(page.getByLabel('Workflow board')).toHaveValue('board-inc');
 		await expect(page.getByTestId('workflow-total-count')).toHaveText('4 tasks');
 		await page.getByRole('button', { name: 'Filters', exact: true }).click();
 		await expect(page.getByLabel('Engagement')).toBeVisible();
@@ -444,7 +444,7 @@ test.describe('Cross-matter workflow board and personal deadlines (#129)', () =>
 		expect(state.tasks.find((t) => t.id === 'task-obca-2')?.column_id).toBe('col-articles');
 		await expect(keyboardCard).toBeFocused();
 
-		await page.locator('summary').filter({ hasText: /^More$/ }).click();
+		await page.getByTestId('more-actions-btn').click();
 		// Rename column preserves existing tasks
 		await page.getByTestId('manage-columns-btn').click();
 		const colDialog = page.getByTestId('manage-columns-dialog');
@@ -475,7 +475,7 @@ test.describe('Cross-matter workflow board and personal deadlines (#129)', () =>
 		await expect(page).toHaveURL(/[?&]task=task-cbca-1/);
 		state.revokedMatters.add(MATTER_CBCA);
 		await page.reload();
-		await expect(page.getByRole('heading', { name: 'Incorporation' })).toBeVisible();
+		await expect(page.getByLabel('Workflow board')).toHaveValue('board-inc');
 		await expect(sheet).toBeHidden();
 		await expect(page.getByTestId('workflow-card-task-cbca-1')).toHaveCount(0);
 		// 4 seeded + 1 template task on the OBCA matter, minus the revoked Federal task
@@ -563,7 +563,10 @@ test.describe('Cross-matter workflow board and personal deadlines (#129)', () =>
 		await expect(page.getByRole('button', { name: 'High priority for Clear corporate name NUANS search' })).toBeDisabled();
 		await expect(page.getByTestId('task-detail-sheet')).toBeHidden();
 		await expect(page.getByRole('button', { name: /^Add card to / })).toHaveCount(0);
+		await page.getByTestId('more-actions-btn').click();
+		await expect(page.getByRole('menuitem', { name: 'Review queue' })).toBeVisible();
 		await expect(page.getByTestId('manage-columns-btn')).toHaveCount(0);
+		await page.keyboard.press('Escape');
 
 		await page.getByTestId('workflow-card-task-obca-2').click();
 		const sheet = page.getByTestId('task-detail-sheet');
@@ -611,9 +614,9 @@ test.describe('Cross-matter workflow board and personal deadlines (#129)', () =>
 		await page.setViewportSize({ width: 320, height: 568 });
 		await page.getByRole('button', { name: 'List', exact: true }).click();
 		await expect(page.locator('[data-testid^="workflow-list-item-"]')).toHaveCount(4);
-		await page.locator('summary').filter({ hasText: /^More$/ }).click();
-		await page.getByRole('button', { name: /Review queue · Across boards/ }).click();
-		await expect(page.getByRole('heading', { name: /Review queue · Across boards/ })).toBeVisible();
+		await page.getByTestId('more-actions-btn').click();
+		await page.getByRole('menuitem', { name: 'Review queue' }).click();
+		await expect(page.getByTestId('queue-heading')).toHaveText(/Review queue · Across boards/);
 		await page.getByRole('button', { name: 'Back to Incorporation' }).click();
 		await expect(page.locator('[data-testid^="workflow-list-item-"]')).toHaveCount(4);
 		const mobileOverflow = await page.evaluate(
