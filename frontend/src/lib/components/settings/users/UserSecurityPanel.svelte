@@ -72,7 +72,7 @@
 		<div>
 			<h2>{m.users_securityFor({ name: user.name ?? user.email ?? user.user_id })}</h2>
 			<p class="section-note text-muted-foreground text-sm">
-				Role: {formatRole(user.role)} · Status: {formatStatus(user)}
+				{m.users_securityMeta({ role: formatRole(user.role), status: formatStatus(user) })}
 			</p>
 		</div>
 		<div class="row-actions flex gap-2 flex-wrap">

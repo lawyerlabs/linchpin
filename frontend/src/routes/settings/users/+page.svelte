@@ -34,6 +34,13 @@
 		return u?.name ?? u?.email ?? u?.user_id;
 	}
 
+	/** Resolve a user_id to a display name; truncates unknown ids to 8 chars + '…'. */
+	function resolveId(id: string | null | undefined): string {
+		if (!id) return '-';
+		const u = users.find((u) => u.user_id === id);
+		return u?.name ?? u?.email ?? id.slice(0, 8) + '…';
+	}
+
 	let tenantId = $derived(page.url.searchParams.get('tenant') || '');
 	let canManageAgents = $derived($tenantRole === 'owner' || $tenantRole === 'admin');
 	let agentTab = $derived(canManageAgents && (page.url.searchParams.get('tab') === 'agents' || page.url.hash === '#chat-agents'));
@@ -692,7 +699,7 @@
 											>{formatRole(invitation.role)}</span
 										>
 									</Table.Cell>
-									<Table.Cell data-label={m.users_colInvitedBy()}>{userLabel(users.find(u => u.user_id === invitation.invited_by) ?? null) ?? invitation.invited_by}</Table.Cell>
+									<Table.Cell data-label={m.users_colInvitedBy()}>{resolveId(invitation.invited_by)}</Table.Cell>
 									<Table.Cell data-label={m.users_colExpires()}>{formatDateTime(invitation.expires_at)}</Table.Cell>
 									<Table.Cell data-label={m.users_colCreated()}>{formatDateTime(invitation.created_at)}</Table.Cell>
 									<Table.Cell data-label={m.common_actions()}>
