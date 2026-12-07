@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 // Plain Node module — import with explicit path; vitest resolves .mjs fine
-import { countLine } from '../../scripts/design-guard.mjs';
+import { countLine, styleLiteralCounts } from '../../scripts/design-guard.mjs';
 
 describe('countLine – hex', () => {
   it('counts colour hex in CSS value position', () => {
@@ -67,5 +67,88 @@ describe('countLine – rawControl (routes only)', () => {
   });
   it('counts select and textarea', () => {
     expect(countLine('<select name="x"><textarea>', true).rawControl).toBe(2);
+  });
+});
+
+// helper: sum all counts from styleLiteralCounts
+function slTotal(text: string, isSvelte = false) {
+  return (styleLiteralCounts(text, isSvelte) as number[]).reduce((a, b) => a + b, 0);
+}
+
+describe('styleLiteralCounts – plain CSS', () => {
+  it('counts px length', () => {
+    expect(slTotal('padding: 16px;')).toBe(1);
+  });
+  it('counts rem length', () => {
+    expect(slTotal('margin-top: 1.5rem;')).toBe(1);
+  });
+  it('counts em length', () => {
+    expect(slTotal('font-size: 0.875em;')).toBe(1);
+  });
+  it('does not count 0', () => {
+    expect(slTotal('margin: 0;')).toBe(0);
+  });
+  it('does not count hairline 1px border', () => {
+    expect(slTotal('border: 1px solid var(--color-border);')).toBe(0);
+    expect(slTotal('border-bottom: 1px solid #ccc;')).toBe(0);
+  });
+  it('does count non-hairline px on border (e.g. 2px)', () => {
+    expect(slTotal('border: 2px solid var(--color-border);')).toBe(1);
+  });
+  it('counts raw font-weight number', () => {
+    expect(slTotal('font-weight: 600;')).toBe(1);
+    expect(slTotal('font-weight: 400;')).toBe(1);
+  });
+  it('does not count named font-weight', () => {
+    expect(slTotal('font-weight: bold;')).toBe(0);
+    expect(slTotal('font-weight: var(--fw-normal);')).toBe(0);
+  });
+  it('counts raw z-index', () => {
+    expect(slTotal('z-index: 100;')).toBe(1);
+    expect(slTotal('z-index: -1;')).toBe(1);
+  });
+  it('counts transition/animation duration', () => {
+    expect(slTotal('transition: opacity 200ms ease;')).toBe(1);
+    expect(slTotal('animation-duration: 0.3s;')).toBe(1);
+  });
+  it('does not count 0s duration', () => {
+    expect(slTotal('transition: none 0s;')).toBe(0);
+  });
+  it('does not count values wrapped in var()', () => {
+    expect(slTotal('padding: var(--spacing-4);')).toBe(0);
+    expect(slTotal('transition: opacity var(--duration-fast) ease;')).toBe(0);
+    expect(slTotal('z-index: var(--z-modal);')).toBe(0);
+  });
+  it('does not count var() with a raw fallback', () => {
+    // the fallback is inside var() — excluded by stripVar
+    expect(slTotal('padding: var(--spacing, 16px);')).toBe(0);
+  });
+  it('ignores /* comments */', () => {
+    expect(slTotal('/* padding: 16px; */')).toBe(0);
+  });
+  it('counts multiple declarations on separate lines', () => {
+    const css = 'padding: 16px;\nmargin: 1rem;';
+    expect(slTotal(css)).toBe(2);
+  });
+});
+
+describe('styleLiteralCounts – svelte <style> blocks', () => {
+  const wrap = (css: string) => `<script>let x=1;</script>\n<div />\n<style>\n${css}\n</style>`;
+
+  it('only counts inside <style>', () => {
+    expect(slTotal(wrap('padding: 12px;'), true)).toBe(1);
+  });
+  it('does not count literals outside <style>', () => {
+    // "16px" in template markup, not in style
+    expect(slTotal('<div style="padding: 0">text 16px wide</div>\n<style>\n</style>', true)).toBe(0);
+  });
+  it('counts multiple hits in style block', () => {
+    expect(slTotal(wrap('font-size: 0.875rem;\nz-index: 50;'), true)).toBe(2);
+  });
+  it('hairline 1px border exemption works in svelte', () => {
+    expect(slTotal(wrap('border: 1px solid var(--color-border);'), true)).toBe(0);
+  });
+  it('does not count value inside var()', () => {
+    expect(slTotal(wrap('transition: color var(--t-fast);'), true)).toBe(0);
   });
 });

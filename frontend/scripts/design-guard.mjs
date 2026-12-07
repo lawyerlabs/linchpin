@@ -69,6 +69,90 @@ export function countLine(line, isRoute) {
   return counts;
 }
 
+// ── styleLiteral: raw lengths / font-weight / z-index / durations in CSS ─────
+
+const DURATION_RE = /(?<![\w.#])(\d*\.?\d+)m?s(?![\w-])/gi;
+
+/** Remove var(...) calls, fallbacks included, tracking paren depth. */
+function stripVar(v) {
+  for (let i = v.indexOf('var('); i !== -1; i = v.indexOf('var(')) {
+    let depth = 0, j = i + 3;
+    for (; j < v.length; j++) {
+      if (v[j] === '(') depth++;
+      else if (v[j] === ')' && --depth === 0) break;
+    }
+    v = v.slice(0, i) + ' ' + v.slice(j + 1);
+  }
+  return v;
+}
+
+/** Does `prop: value` hold a raw length, font-weight, z-index or duration (outside var())? */
+function hasStyleLiteral(prop, value) {
+  const v = stripVar(value);
+  // 1px is allowed for hairline borders; 0 is never a design value.
+  const hairline = /^(border|outline)/.test(prop);
+  for (const [, n, unit = ''] of v.matchAll(/(?<![\w.#])(\d*\.?\d+)(px|rem|em)(?![\w-])/gi)) {
+    if (parseFloat(n) !== 0 && !(hairline && n === '1' && unit.toLowerCase() === 'px')) return true;
+  }
+  if (prop === 'font-weight' && /^\s*\d{3}(?![\d.])/.test(v)) return true;
+  if (prop === 'z-index' && /^\s*-?\d+\s*(!important)?\s*$/.test(v)) return true;
+  if (/^(transition|animation)(-|$)/.test(prop)) {
+    for (const [, n] of v.matchAll(DURATION_RE)) if (parseFloat(n) !== 0) return true;
+  }
+  return false;
+}
+
+/**
+ * Count declarations with a raw style literal, per line.
+ * Scans <style> blocks when isSvelte, the whole text otherwise (.css). Ignores /* comments *\/.
+ * Multi-line values (e.g. box-shadow lists) count once, on the first offending line.
+ * @returns {number[]} one count per line of `text`
+ */
+export function styleLiteralCounts(text, isSvelte) {
+  const st = { inStyle: !isSvelte, inComment: false, prop: null, counted: false };
+  return text.split('\n').map((line) => {
+    let seg = line;
+    if (isSvelte) {
+      if (!st.inStyle) {
+        const m = /<style(?:\s[^>]*)?>/.exec(line);
+        if (!m) return 0;
+        st.inStyle = true;
+        st.prop = null;
+        seg = line.slice(m.index + m[0].length);
+      }
+      const end = seg.indexOf('</style>');
+      if (end >= 0) { seg = seg.slice(0, end); st.inStyle = false; }
+    }
+    // strip /* */ comments, which may span lines
+    let clean = '';
+    for (let i = 0; i < seg.length;) {
+      if (st.inComment) {
+        const e = seg.indexOf('*/', i);
+        if (e < 0) break;
+        st.inComment = false;
+        i = e + 2;
+      } else {
+        const s = seg.indexOf('/*', i);
+        if (s < 0) { clean += seg.slice(i); break; }
+        clean += seg.slice(i, s);
+        st.inComment = true;
+        i = s + 2;
+      }
+    }
+    let n = 0;
+    const parts = clean.split(/([;{}])/);
+    for (let j = 0; j < parts.length; j += 2) {
+      const chunk = parts[j];
+      const m = /^\s*(--[\w-]+|[a-z-]+)\s*:\s*(.*)$/i.exec(chunk);
+      if (m) { st.prop = m[1].toLowerCase(); st.counted = false; }
+      else if (!st.prop || !chunk.trim()) { if (parts[j + 1]) st.prop = null; continue; }
+      if (!st.counted && hasStyleLiteral(st.prop, m ? m[2] : chunk)) { n++; st.counted = true; }
+      if (parts[j + 1]) st.prop = null; // ; { } ends the declaration; no delimiter means it continues
+    }
+    return n;
+  });
+}
+
 // ── File walk ────────────────────────────────────────────────────────────────
 
 function walk(dir, ROOT, results = []) {
@@ -88,20 +172,29 @@ function walk(dir, ROOT, results = []) {
 function scanFiles(lineHits = {}) {
   const ROOT = getRoot();
   const SRC  = join(ROOT, 'src');
-  const counts = {}; // { relPath: { hex, rgb, palette, arbitrary, rawControl } }
+  const counts = {};
   for (const file of walk(SRC, ROOT)) {
     const rel     = relative(ROOT, file).replace(/\\/g, '/');
     const isRoute = rel.startsWith('src/routes/');
-    const lines   = readFileSync(file, 'utf8').split('\n');
-    const totals  = { hex: 0, rgb: 0, palette: 0, arbitrary: 0, rawControl: 0 };
+    const isCss   = file.endsWith('.css');
+    const isSvelte = file.endsWith('.svelte');
+    const text    = readFileSync(file, 'utf8');
+    const lines   = text.split('\n');
+    const totals  = { hex: 0, rgb: 0, palette: 0, arbitrary: 0, rawControl: 0, styleLiteral: 0 };
     lines.forEach((line, i) => {
       const lc = countLine(line, isRoute);
-      for (const k of Object.keys(totals)) {
+      for (const k of ['hex','rgb','palette','arbitrary','rawControl']) {
         totals[k] += lc[k];
         if (lc[k]) ((lineHits[rel] ??= {})[k] ??= []).push(i + 1);
       }
     });
-    // only record files with at least one hit
+    if (isCss || isSvelte) {
+      const slCounts = styleLiteralCounts(text, isSvelte);
+      slCounts.forEach((n, i) => {
+        totals.styleLiteral += n;
+        if (n) ((lineHits[rel] ??= {}).styleLiteral ??= []).push(i + 1);
+      });
+    }
     const any = Object.values(totals).some(v => v > 0);
     if (any) counts[rel] = totals;
   }
@@ -111,7 +204,7 @@ function scanFiles(lineHits = {}) {
 // ── Category totals ──────────────────────────────────────────────────────────
 
 function categoryTotals(counts) {
-  const totals = { hex: 0, rgb: 0, palette: 0, arbitrary: 0, rawControl: 0 };
+  const totals = { hex: 0, rgb: 0, palette: 0, arbitrary: 0, rawControl: 0, styleLiteral: 0 };
   for (const fc of Object.values(counts)) {
     for (const k of Object.keys(totals)) totals[k] += fc[k];
   }
