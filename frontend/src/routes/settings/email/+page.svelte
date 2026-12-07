@@ -21,6 +21,7 @@
 	import SettingsPageFrame from '#lib/components/settings/SettingsPageFrame.svelte';
 	import SettingsPageHeader from '#lib/components/settings/SettingsPageHeader.svelte';
 	import StatusBadge, { type StatusConfig } from '#lib/components/StatusBadge.svelte';
+	import { emailConfigTone, emailDeliveryTone } from '#lib/components/statusTones.ts';
 
 	let selectedTenantId = $state('');
 	let isLoading = $state(true);
@@ -133,9 +134,9 @@
 	}
 
 	const statusConfig: Record<EmailStatus, StatusConfig> = {
-		PENDING: { variant: 'secondary', label: 'PENDING' },
-		SENT: { variant: 'success', label: 'SENT' },
-		FAILED: { variant: 'destructive', label: 'FAILED' }
+		PENDING: { variant: emailDeliveryTone.PENDING, label: 'PENDING' },
+		SENT: { variant: emailDeliveryTone.SENT, label: 'SENT' },
+		FAILED: { variant: emailDeliveryTone.FAILED, label: 'FAILED' }
 	};
 </script>
 
@@ -168,13 +169,13 @@
 				<div class="flex flex-col gap-1">
 					<div class="flex items-center gap-2">
 						{#if emailConfigured}
-							<span class="inline-flex items-center gap-1 rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800 dark:bg-green-900/30 dark:text-green-400">
+							<Badge variant={emailConfigTone(true)}>
 								● {smtpConfig.is_default ? m.email_statusServerDefault() : m.email_statusFirmSettings()}
-							</span>
+							</Badge>
 						{:else}
-							<span class="inline-flex items-center gap-1 rounded-full bg-yellow-100 px-2 py-0.5 text-xs font-medium text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400">
+							<Badge variant={emailConfigTone(false)}>
 								● {m.email_statusNotSetUp()}
-							</span>
+							</Badge>
 						{/if}
 					</div>
 					{#if smtpConfig.smtp_from_email}

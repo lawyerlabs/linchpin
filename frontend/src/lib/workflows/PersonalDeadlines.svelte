@@ -12,6 +12,7 @@
 	} from '#lib/api.ts';
 	import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { stageTone } from '#lib/components/statusTones.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import * as Empty from '#lib/components/ui/empty/index.ts';
@@ -467,7 +468,7 @@
 										<div class="text-foreground mt-0.5 text-sm font-semibold">{task.title}</div>
 										<div class="mt-1 flex flex-wrap items-center gap-2 text-xs">
 											{#if col}
-												<Badge variant={col.completed ? 'success' : 'secondary'}>{col.name}</Badge>
+												<Badge variant={stageTone(col.completed)}>{col.name}</Badge>
 											{/if}
 											{#if task.due_date}
 												<span class="text-muted-foreground">

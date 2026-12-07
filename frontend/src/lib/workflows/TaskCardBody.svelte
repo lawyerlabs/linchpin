@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { runTone } from '#lib/components/statusTones.ts';
 	import * as Sheet from '#lib/components/ui/sheet/index.ts';
 	import type { MatterTask } from '#lib/api.ts';
 	import { formatDate } from '#lib/utils/formatting.ts';
@@ -39,7 +41,8 @@
 	<span class="text-muted-foreground text-xs">{#if matterLabel}<span class="sr-only">{matterLabel}: </span>{/if}{#if reference}{reference} · {/if}<span>{matterName}</span></span>
 	<span class="text-muted-foreground text-right text-xs">{#if detail}<span class="sr-only">{m.workflows_assigneeLabel()}: </span>{/if}{task.assignee_name || assignee}</span>
 	{#if task.run_status && runLabels[task.run_status]}
-		<span class="col-span-2 text-xs font-medium">{runLabels[task.run_status]()}
+		<span class="col-span-2 flex items-center gap-2 text-xs font-medium">
+			<Badge variant={runTone[task.run_status]}>{runLabels[task.run_status]()}</Badge>
 			{#if task.run_status === 'failed' && !detail}<span class="underline">{m.handoff_viewFailure()}</span>{/if}
 		</span>
 		{#if detail && (task.run_progress || task.run_status === 'failed')}
