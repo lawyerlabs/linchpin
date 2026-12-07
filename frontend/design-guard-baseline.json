@@ -125,7 +125,7 @@
     "palette": 0,
     "arbitrary": 0,
     "rawControl": 0,
-    "styleLiteral": 4
+    "styleLiteral": 5
   },
   "src/lib/components/shell/MobileTopBar.svelte": {
     "hex": 0,

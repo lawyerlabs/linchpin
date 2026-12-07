@@ -111,7 +111,7 @@
 		padding: 3px 0;
 		border: 1px solid var(--border);
 		border-radius: var(--radius-panel);
-		box-shadow: var(--shadow-soft);
+		box-shadow: var(--shadow-md);
 	}
 	.dock :global(.dock-item) {
 		display: flex;
@@ -150,6 +150,6 @@
 		border-radius: 50%;
 		color: var(--primary-foreground);
 		background: var(--primary);
-		box-shadow: var(--shadow-soft);
+		box-shadow: var(--shadow-sm);
 	}
 </style>

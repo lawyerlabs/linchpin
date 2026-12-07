@@ -66,7 +66,7 @@
 		background: var(--background);
 		color: var(--muted-foreground);
 		font-family: inherit;
-		font-size: var(--legacy-text-xs);
+		font-size: 0.6rem;
 		writing-mode: vertical-rl;
 		transform: rotate(180deg);
 	}
@@ -87,7 +87,7 @@
 		border-radius: var(--radius-panel) 0 0 var(--radius-panel);
 		background: var(--background);
 		color: var(--primary);
-		box-shadow: var(--shadow-soft);
+		box-shadow: var(--shadow-sm);
 		cursor: pointer;
 	}
 	.chat-tab:focus-visible {

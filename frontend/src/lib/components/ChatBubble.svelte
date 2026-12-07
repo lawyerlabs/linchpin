@@ -390,7 +390,7 @@
 			border: 1px solid var(--color-border);
 			border-radius: 0.75rem;
 			background: var(--color-surface);
-			box-shadow: var(--shadow-soft);
+			box-shadow: var(--shadow-lg);
 		}
 
 		.chat-empty {
@@ -506,7 +506,7 @@
 			border: 1px solid var(--color-border);
 			border-radius: 0.6rem;
 			background: var(--color-surface, var(--background));
-			box-shadow: var(--shadow-soft);
+			box-shadow: var(--shadow-lg);
 			list-style: none;
 		}
 		.chat-commands li {
