@@ -2,6 +2,8 @@
 	import { onMount } from 'svelte';
 	import { api, type PracticeArea, type StarterTemplate, type Tenant } from '#lib/api.ts';
 	import { parseApiError } from '#lib/utils/tenant.ts';
+	import { shouldShowAssistantUnlock } from '#lib/assistant-unlock.ts';
+	import AssistantUnlock from '#lib/components/AssistantUnlock.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -36,14 +38,20 @@
 		oncomplete: (updated: Tenant, notice?: string) => void;
 	} = $props();
 
-	type StepId = 'about' | 'firm' | 'practice' | 'sample';
+	type StepId = 'about' | 'firm' | 'practice' | 'unlock' | 'sample';
 	const STEP_LABELS: Record<StepId, () => string> = {
 		about: () => m.practiceOnboarding_about(),
 		firm: () => m.practiceOnboarding_firm(),
 		practice: () => m.practiceOnboarding_practice(),
+		unlock: () => m.practiceOnboarding_aiUnlock(),
 		sample: () => m.practiceOnboarding_sample()
 	};
-	const stepIds: StepId[] = ['about', 'firm', 'practice', 'sample'];
+	// The unlock step joins the list only when the install can unlock the assistant (see loadUnlock).
+	let unlockOffered = $state(false);
+	let unlocked = $state(false);
+	const stepIds = $derived<StepId[]>(
+		unlockOffered ? ['about', 'firm', 'practice', 'unlock', 'sample'] : ['about', 'firm', 'practice', 'sample']
+	);
 	const licenseLabel = {
 		none: () => m.practiceOnboarding_license_none(),
 		lawyer: () => m.practiceOnboarding_license_lawyer(),
@@ -164,6 +172,22 @@
 	}
 
 	onMount(loadProfile);
+
+	// Optional step: any failure leaves it out, since AI must never block onboarding. It is added only
+	// while the user is still before it, so the step list never shifts under them. The unlock itself
+	// happens in AssistantUnlock when the code is confirmed, never in finish().
+	async function loadUnlock() {
+		try {
+			const assistant = (await api.listModules(tenant.id)).find((item) => item.id === 'assistant');
+			if (step <= stepIds.indexOf('practice') && shouldShowAssistantUnlock(assistant, tenant.ai_enabled !== false)) {
+				unlockOffered = true;
+			}
+		} catch {
+			// left out silently
+		}
+	}
+
+	onMount(loadUnlock);
 
 	async function loadStarters() {
 		if (startersState !== 'idle') return;
@@ -439,6 +463,15 @@
 				</label>
 			</fieldset>
 		</div>
+	{:else if current === 'unlock'}
+		<div class="grid gap-4">
+			<p>{m.practiceOnboarding_aiUnlockBody()}</p>
+			{#if unlocked}
+				<p role="status">{m.practiceOnboarding_aiUnlockDone()}</p>
+			{:else}
+				<AssistantUnlock tenantId={tenant.id} onUnlocked={() => (unlocked = true)} />
+			{/if}
+		</div>
 	{:else}
 		<p class="mb-4">{m.practiceOnboarding_sampleBody()}</p>
 	{/if}
@@ -458,7 +491,7 @@
 			<Button disabled={busy ||
 					(current === 'about' && (profile === 'loading' || profile === 'failed')) ||
 					(current === 'practice' && startersState === 'loading')}
-				onclick={next}>{m.onboarding_continue()}</Button>
+				onclick={next}>{current === 'unlock' && !unlocked ? m.practiceOnboarding_aiUnlockSkip() : m.onboarding_continue()}</Button>
 		{:else}
 			<Button disabled={busy} onclick={() => finish('sample')}>{m.practiceOnboarding_createSample()}</Button>
 			<Button variant="outline" disabled={busy} onclick={() => finish('save')}>{m.practiceOnboarding_finishWithoutSample()}</Button>
