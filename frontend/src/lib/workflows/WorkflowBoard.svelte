@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import { Kanban, type ColumnConfig, type KanbanInstanceApi } from '@svar-ui/svelte-kanban';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Columns3 from '@lucide/svelte/icons/columns-3';
 	import Layers from '@lucide/svelte/icons/layers';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -26,6 +27,7 @@
 	import * as Empty from '#lib/components/ui/empty/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.ts';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
 	import { tenantRole } from '#lib/stores/role.ts';
@@ -754,11 +756,11 @@
 	<Card.Root>
 		<Card.Header class="gap-2 p-3">
 			<div class="flex min-w-0 flex-wrap items-center gap-2">
-				<h1 class={activeBoard && !crossBoardQueue ? 'sr-only' : 'text-lg font-semibold'}>
+				<h1 class="text-lg font-semibold">
 					{crossBoardQueue ? m.workflows_queueScope() : activeBoard?.name ?? m.workflows_title()}
 				</h1>
 				{#if activeBoard && !crossBoardQueue}
-					<NativeSelect.Root id="filter-board" aria-label={m.workflows_boardLabel()} class="max-w-full font-semibold" value={selectedBoardId}
+					<NativeSelect.Root id="filter-board" aria-label={m.workflows_boardLabel()} class="max-w-full" value={selectedBoardId}
 						onchange={(e) => { selectedBoardId = e.currentTarget.value; void reloadBoardOnly(); }}>
 						{#each boards as board (board.id)}<option value={board.id}>{board.name}</option>{/each}
 					</NativeSelect.Root>
@@ -791,70 +793,67 @@
 						<Plus aria-hidden="true" />
 					</Button>
 				{/if}
-				<details>
-					<summary class="cursor-pointer rounded-md px-2 py-1 text-sm font-medium">{m.workflows_more()}</summary>
-					<div class="flex flex-wrap gap-2 py-2">
-						{#if boards.length && !crossBoardQueue}
-							<Button variant="outline" onclick={() => changeQueue(true)}>{m.workflows_queueScope()}</Button>
-						{/if}
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					onclick={() => loadWorkspace(true)}
+					disabled={loading || refreshing}
+					data-testid="workflow-refresh"
+				>
+					<RefreshCw class="size-4 {refreshing ? 'animate-spin' : ''}" aria-hidden="true" />
+					{m.workflows_refresh()}
+				</Button>
+				{#if canManageBoards}
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						onclick={() => (showNewBoard = true)}
+						data-testid="new-board-btn"
+					>
+						<Plus class="size-4" aria-hidden="true" />
+						{m.workflows_newBoard()}
+					</Button>
+				{/if}
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger>
+						{#snippet child({ props })}
+							<Button {...props} variant="outline" size="sm" aria-label={m.boards_moreActions()}>
+								<ChevronDown class="size-4" aria-hidden="true" />
+								{m.workflows_more()}
+							</Button>
+						{/snippet}
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Content align="end">
 						{#if deadlinesHref}
-							<Button variant="outline" href={deadlinesHref}>
-								{m.workflows_deadlinesLink()}
-							</Button>
+							<DropdownMenu.Item>
+								{#snippet child({ props })}
+									<a {...props} href={deadlinesHref}>{m.boards_myDeadlines()}</a>
+								{/snippet}
+							</DropdownMenu.Item>
 						{/if}
-						<Button
-							type="button"
-							variant="outline"
-							onclick={() => loadWorkspace(true)}
-							disabled={loading || refreshing}
-							data-testid="workflow-refresh"
-						>
-							<RefreshCw class="size-4 {refreshing ? 'animate-spin' : ''}" aria-hidden="true" />
-							{m.workflows_refresh()}
-						</Button>
-						{#if canManageBoards}
-							<Button
-								type="button"
-								variant="outline"
-								onclick={() => (showNewBoard = true)}
-								data-testid="new-board-btn"
-							>
-								<Plus class="size-4" aria-hidden="true" />
-								{m.workflows_newBoard()}
-							</Button>
+						{#if boards.length && !crossBoardQueue}
+							<DropdownMenu.Item onSelect={() => changeQueue(true)}>{m.boards_reviewQueue()}</DropdownMenu.Item>
 						{/if}
 						{#if canManageBoards && selectedBoardId && !crossBoardQueue}
-							<Button
-								type="button"
-								variant="outline"
-								onclick={() => (showManageColumns = true)}
-								data-testid="manage-columns-btn"
-							>
+							<DropdownMenu.Separator />
+							<DropdownMenu.Item onSelect={() => (showManageColumns = true)} data-testid="manage-columns-btn">
 								<Columns3 class="size-4" aria-hidden="true" />
-								{m.workflows_manageColumns()}
-							</Button>
-							<Button
-								type="button"
-								variant="outline"
-								onclick={() => (showManageTemplates = true)}
-								data-testid="manage-templates-btn"
-							>
+								{m.boards_manageColumns()}
+							</DropdownMenu.Item>
+							<DropdownMenu.Item onSelect={() => (showManageTemplates = true)} data-testid="manage-templates-btn">
 								<Layers class="size-4" aria-hidden="true" />
-								{m.workflows_manageTemplates()}
-							</Button>
+								{m.boards_manageTemplates()}
+							</DropdownMenu.Item>
 						{/if}
 						{#if canEditTasks && !crossBoardQueue && columns.length && context?.matters.length && templates.length > 0}
-								<Button
-									type="button"
-									variant="outline"
-									onclick={() => (showApplyTemplate = true)}
-									data-testid="apply-template-btn"
-								>
-									{m.workflows_applyTemplate()}
-								</Button>
-							{/if}
-					</div>
-				</details>
+							<DropdownMenu.Item onSelect={() => (showApplyTemplate = true)} data-testid="apply-template-btn">
+								{m.boards_applyTemplate()}
+							</DropdownMenu.Item>
+						{/if}
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
 			</div>
 			{#if appliedFilters.length}
 				<div class="flex flex-wrap gap-1">
@@ -1078,6 +1077,7 @@
 			</p>
 		{/if}
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex (The focusable board region scrolls lanes with arrow keys.) -->
+		<div class="workflow-lanes-wrap">
 		<div
 			bind:this={boardContainer}
 			class="workflow-lanes max-md:[&_.wx-add]:size-11! max-md:[&_.wx-add]:basis-11! [&_.wx-card]:touch-auto! border-border w-full max-w-full min-w-0 overflow-x-auto overscroll-x-contain rounded-xl border"
@@ -1112,6 +1112,7 @@
 					onmovecard={handleKanbanMove}
 				/>
 			</SvarRoot>
+		</div>
 		</div>
 	{/if}
 </div>
@@ -1181,6 +1182,19 @@
 {/if}
 
 <style>
+	.workflow-lanes-wrap {
+		position: relative;
+	}
+	/* Fade-out on the right edge to signal horizontal scroll */
+	.workflow-lanes-wrap::after {
+		content: '';
+		pointer-events: none;
+		position: absolute;
+		inset-block: 0;
+		inset-inline-end: 0;
+		width: 3rem;
+		background: linear-gradient(to right, transparent, var(--background));
+	}
 	:global(.board-task-action) { display: none; }
 	@media (max-width: 1024px) {
 		:global(.board-task-action) {
