@@ -1,8 +1,8 @@
 # ADR-005: In-process modules, entitlement and distribution
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-07 (see [Amendment: first-party modules in `ee/`](#amendment-2026-12-07-first-party-modules-in-ee))
 **Date:** 2026-12-02
-**Related:** [ADR-004](adr-004-practice-core.md), [ADR-006](adr-006-trust-module.md), [ADR-003](adr-003-optional-trust-distribution.md)
+**Related:** [ADR-004](adr-004-practice-core.md), [ADR-006](adr-006-trust-module.md), [ADR-003](adr-003-optional-trust-distribution.md), [ADR-013](adr-013-finance-module.md)
 **Tracking:** #158
 
 ## Context
@@ -64,3 +64,34 @@ Go only lets code inside `github.com/lawyerlabs/linchpin` import that module's `
 - The frontend loads module routes only when they are present in the build and the tenant has the module enabled.
 
 The signed online check-in and bounded offline receipt implement #241 for hosted and self-hosted managed installations.
+
+## Amendment 2026-12-07: first-party modules in `ee/`
+
+The import options above assumed modules live in private repositories as separate Go modules. First-party modules now live in `ee/` inside the core Go module, and CI rejects any `go.mod` or `replace` under `ee/`. Go therefore lets them import core `internal/` packages. This amendment sets the rule for that case.
+
+### Imports
+
+- A first-party module in `ee/<id>` may import core `internal/` packages that its own allowlist names. A test in the module fails on any core import outside that list. Adding a package to the list is a reviewed change.
+- A module never imports another module. Module-to-module work goes through the host.
+- The plain core build never depends on `ee/`. A CI check fails if `go list -deps` on the core binaries, built without the `ee` tag, includes any `ee/` package.
+- Module-specific types live in the module, not in core packages such as `internal/models`. Otherwise module code would ship in the Apache 2.0 core.
+- `ee/assistant` keeps its stricter rule (only `pkg/moduleapi`) by choice. Its existing test enforces that.
+- `pkg/moduleapi` remains the contract for anything outside this repository. Third parties still ship runtime plugins.
+
+This is option B's review-only weakness, closed by the allowlist test. It is chosen over option A for first-party modules because publishing a host interface for every core package a large module uses (Finance uses about ten) would create a large versioned contract that protects nothing: core and module build and test together in one CI run.
+
+### Per-tenant migrations
+
+Core keeps one PostgreSQL schema per workspace (`create_tenant_schema`). A module's migrations run once in `public`, which cannot hold per-workspace tables. Modules therefore get a second migration set:
+
+- `moduleapi.Module.TenantMigrations` holds SQL applied inside each workspace schema.
+- The host applies it when it creates a workspace schema, inside the same transaction, and to every existing workspace when the module's migrations run.
+- Each applied file is recorded per module, workspace and file, so a rerun is a no-op and later migrations reach every workspace.
+- Every workspace gets a module's tables when the module is installed in the build, whether or not that workspace has enabled it. Entitlement still gates routes and writes. Workspace schemas therefore never differ by enablement history.
+- Disabling a module keeps its tables and data, as above.
+
+Finance ([ADR-013](adr-013-finance-module.md)) is the first user. Trust accounting ([ADR-006](adr-006-trust-module.md)) is a separate module and uses the same mechanism.
+
+### Frontend
+
+Module screens live under `ee/<id>/frontend/`. Only the ee frontend build links them into the app's routes. The core frontend image ships none of them, and the path-based licence boundary in `LICENSE` section 4 applies without change.
