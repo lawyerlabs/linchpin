@@ -53,9 +53,12 @@
   let newCity = $state("");
   let newPostalCode = $state("");
   let newCountry = $state("CA");
+  let newCode = $state("");
+  let newRegCode = $state("");
   let activeFormKey = $state("");
 
   let isEditMode = $derived(Boolean(contact));
+  let identifiersOpen = $derived(isEditMode && Boolean(contact?.code || contact?.reg_code));
 
   $effect(() => {
     if (!open) {
@@ -83,6 +86,8 @@
     newCity = "";
     newPostalCode = "";
     newCountry = "CA";
+    newCode = "";
+    newRegCode = "";
     error = "";
   }
 
@@ -95,6 +100,8 @@
     newCity = contact.city || "";
     newPostalCode = contact.postal_code || "";
     newCountry = contact.country_code || "CA";
+    newCode = contact.code || "";
+    newRegCode = contact.reg_code || "";
     error = "";
   }
 
@@ -106,23 +113,35 @@
     error = "";
 
     try {
-      // Updates send "" so a cleared field is cleared; the API skips omitted fields.
-      const optional = (value: string) => (contact ? value : value || undefined);
-      const contactPayload = {
-        name: newName,
-        email: optional(newEmail),
-        phone: optional(newPhone),
-        address_line1: optional(newAddress),
-        city: optional(newCity),
-        postal_code: optional(newPostalCode),
-        country_code: newCountry,
-      };
-      const savedContact = contact
-        ? await api.updateContact(tenantId, contact.id, contactPayload)
-        : await api.createContact(tenantId, {
-            ...contactPayload,
-            contact_type: newType,
-          });
+      let savedContact;
+      if (contact) {
+        // On update: send "" to clear a field; omit reg_code when unchanged.
+        const payload: Parameters<typeof api.updateContact>[2] = {
+          name: newName,
+          email: newEmail,
+          phone: newPhone,
+          address_line1: newAddress,
+          city: newCity,
+          postal_code: newPostalCode,
+          country_code: newCountry,
+        };
+        const trimmedRegCode = newRegCode.trim();
+        if (trimmedRegCode !== (contact.reg_code || "")) payload.reg_code = trimmedRegCode;
+        savedContact = await api.updateContact(tenantId, contact.id, payload);
+      } else {
+        savedContact = await api.createContact(tenantId, {
+          name: newName,
+          contact_type: newType,
+          email: newEmail || undefined,
+          phone: newPhone || undefined,
+          address_line1: newAddress || undefined,
+          city: newCity || undefined,
+          postal_code: newPostalCode || undefined,
+          country_code: newCountry,
+          code: newCode.trim() || undefined,
+          reg_code: newRegCode.trim() || undefined,
+        });
+      }
       resetForm();
       activeFormKey = "";
       onSave(savedContact);
@@ -244,6 +263,37 @@
             </NativeSelect.Root>
           </Field.Field>
         </div>
+
+        <details class="group" open={identifiersOpen}>
+          <summary class="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 cursor-pointer select-none rounded-md text-sm font-medium outline-none focus-visible:ring-3">
+            {m.contacts_identifiers()}
+          </summary>
+          <div class="mt-3 grid gap-4 sm:grid-cols-2">
+            <Field.Field>
+              <Field.Label for="contact-code">{m.contacts_code()}</Field.Label>
+              <Input
+                id="contact-code"
+                bind:value={newCode}
+                disabled={isEditMode}
+                maxlength={20}
+                placeholder={m.contacts_codePlaceholder()}
+                aria-describedby={isEditMode ? "contact-code-hint" : undefined}
+              />
+              {#if isEditMode}
+                <Field.Description id="contact-code-hint">{m.contacts_codeReadOnlyHint()}</Field.Description>
+              {/if}
+            </Field.Field>
+            <Field.Field>
+              <Field.Label for="contact-reg-code">{m.contacts_regCode()}</Field.Label>
+              <Input
+                id="contact-reg-code"
+                bind:value={newRegCode}
+                maxlength={50}
+                placeholder={m.contacts_regCodePlaceholder()}
+              />
+            </Field.Field>
+          </div>
+        </details>
       </Field.Group>
 
       <Dialog.Footer>
