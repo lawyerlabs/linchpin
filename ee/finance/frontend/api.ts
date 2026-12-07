@@ -125,6 +125,104 @@ export interface TaxCodeUpdateInput {
 	is_active?: boolean;
 }
 
+export type InvoiceType = 'SALES' | 'PURCHASE' | 'CREDIT_NOTE' | 'PURCHASE_CREDIT_NOTE';
+export type InvoiceStatus = 'DRAFT' | 'SENT' | 'PARTIALLY_PAID' | 'PAID' | 'OVERDUE' | 'VOIDED';
+export type TaxTreatment = 'STANDARD' | 'REVERSE_CHARGE';
+
+export interface InvoiceLine {
+	id: string;
+	invoice_id: string;
+	line_number: number;
+	description: string;
+	quantity: Decimal;
+	unit?: string;
+	unit_price: Decimal;
+	discount_percent: Decimal;
+	tax_rate: Decimal;
+	tax_treatment: TaxTreatment;
+	line_subtotal: Decimal;
+	line_tax: Decimal;
+	line_total: Decimal;
+	account_id?: string | null;
+	tax_code_id?: string | null;
+}
+
+export interface Invoice {
+	id: string;
+	invoice_number: string;
+	invoice_type: InvoiceType;
+	contact_id: string;
+	matter_id?: string | null;
+	issue_date: string;
+	due_date: string;
+	currency: string;
+	exchange_rate: Decimal;
+	subtotal: Decimal;
+	tax_amount: Decimal;
+	total: Decimal;
+	amount_paid: Decimal;
+	status: InvoiceStatus;
+	reference?: string;
+	notes?: string;
+	journal_entry_id?: string | null;
+	created_at: string;
+	lines: InvoiceLine[];
+}
+
+export interface InvoiceLineInput {
+	description: string;
+	quantity: string;
+	unit?: string;
+	unit_price: string;
+	discount_percent?: string;
+	tax_code_id?: string;
+	tax_code?: string;
+	account_id?: string;
+	tax_treatment?: TaxTreatment;
+}
+
+export interface CreateInvoiceInput {
+	invoice_type: InvoiceType;
+	contact_id: string;
+	matter_id?: string;
+	issue_date?: string;
+	due_date?: string;
+	currency?: string;
+	exchange_rate?: string;
+	reference?: string;
+	notes?: string;
+	lines: InvoiceLineInput[];
+}
+
+export interface InvoiceFilter {
+	type?: InvoiceType;
+	status?: InvoiceStatus;
+	matter_id?: string;
+	contact_id?: string;
+	from_date?: string;
+	to_date?: string;
+	search?: string;
+}
+
+export interface CreditApplication {
+	id: string;
+	credit_note_id: string;
+	invoice_id: string;
+	amount: Decimal;
+	applied_at: string;
+	reversed_at?: string | null;
+}
+
+export interface CreditAllocation {
+	invoice_id: string;
+	amount: string;
+}
+
+export interface ApplyCreditInput {
+	request_id: string;
+	allocations: CreditAllocation[];
+}
+
 const base = (tenantId: string) => `/api/v1/tenants/${encodeURIComponent(tenantId)}/modules/finance`;
 
 export const financeApi = {
@@ -160,5 +258,34 @@ export const financeApi = {
 	updateTaxCode: (tenantId: string, id: string, input: TaxCodeUpdateInput) =>
 		api.requestModule<TaxCode>('PUT', `${base(tenantId)}/tax-codes/${encodeURIComponent(id)}`, input),
 	setAccountTaxCode: (tenantId: string, accountId: string, taxCodeId: string | null) =>
-		api.requestModule<{ status: string }>('PUT', `${base(tenantId)}/accounts/${encodeURIComponent(accountId)}/tax-code`, { tax_code_id: taxCodeId })
+		api.requestModule<{ status: string }>('PUT', `${base(tenantId)}/accounts/${encodeURIComponent(accountId)}/tax-code`, { tax_code_id: taxCodeId }),
+
+	listInvoices: (tenantId: string, filter?: InvoiceFilter) => {
+		const params = new URLSearchParams();
+		if (filter?.type) params.set('type', filter.type);
+		if (filter?.status) params.set('status', filter.status);
+		if (filter?.matter_id) params.set('matter_id', filter.matter_id);
+		if (filter?.contact_id) params.set('contact_id', filter.contact_id);
+		if (filter?.from_date) params.set('from_date', filter.from_date);
+		if (filter?.to_date) params.set('to_date', filter.to_date);
+		if (filter?.search) params.set('search', filter.search);
+		const qs = params.toString();
+		return api.requestModule<Invoice[]>('GET', `${base(tenantId)}/invoices${qs ? '?' + qs : ''}`);
+	},
+	getInvoice: (tenantId: string, id: string) =>
+		api.requestModule<Invoice>('GET', `${base(tenantId)}/invoices/${encodeURIComponent(id)}`),
+	createInvoice: (tenantId: string, input: CreateInvoiceInput) =>
+		api.requestModule<Invoice>('POST', `${base(tenantId)}/invoices`, input),
+	sendInvoice: (tenantId: string, id: string) =>
+		api.requestModule<Invoice>('POST', `${base(tenantId)}/invoices/${encodeURIComponent(id)}/send`, {}),
+	voidInvoice: (tenantId: string, id: string) =>
+		api.requestModule<Invoice>('POST', `${base(tenantId)}/invoices/${encodeURIComponent(id)}/void`, {}),
+	listCreditApplications: (tenantId: string, creditNoteId: string, includeReversed = false) =>
+		api.requestModule<CreditApplication[]>('GET', `${base(tenantId)}/invoices/${encodeURIComponent(creditNoteId)}/credit-applications${includeReversed ? '?include_reversed=true' : ''}`),
+	applyCredit: (tenantId: string, creditNoteId: string, input: ApplyCreditInput) =>
+		api.requestModule<CreditApplication[]>('POST', `${base(tenantId)}/invoices/${encodeURIComponent(creditNoteId)}/credit-applications`, input),
+	unapplyCredit: (tenantId: string, applicationId: string) =>
+		api.requestModule<void>('DELETE', `${base(tenantId)}/credit-applications/${encodeURIComponent(applicationId)}`),
+	downloadInvoicePdf: (tenantId: string, id: string, invoiceNumber: string) =>
+		api.downloadModuleFile(`${base(tenantId)}/invoices/${encodeURIComponent(id)}/pdf`, `${invoiceNumber}.pdf`)
 };
