@@ -135,7 +135,7 @@ Validation runs before the stream starts, so a rejected request still gets a nor
 | Event | Data | Meaning |
 |-------|------|---------|
 | `delta` | `{"text": "..."}` | Next fragment of reply text. Zero or more, in order. |
-| `done` | the JSON chat reply: `{"text", "navigate"?, "feedback_preview"?}` | The turn finished. Ends the stream. |
+| `done` | the JSON chat reply: `{"text", "navigate"?}` | The turn finished. Ends the stream. |
 | `error` | `{"message": "..."}` | The model call failed or timed out. Ends the stream. The message is safe to show to the user. |
 
 ```text

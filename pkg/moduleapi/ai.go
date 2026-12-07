@@ -189,8 +189,9 @@ type ContentPart struct {
 
 // DraftModel runs one non-streaming completion on the workspace's default AI provider
 // entry and model. The host resolves credentials, checks the acknowledgement and audits
-// the call. It returns ErrProviderUnavailable when the provider cannot be used, and an
-// error for an empty, truncated or tool-calling reply.
+// the call. It returns ErrAIOff when the workspace switch is off, ErrProviderUnavailable
+// when the provider cannot be reached or is not configured, and another error for an
+// empty, truncated or tool-calling reply (the host maps that to 502).
 type DraftModel interface {
 	Generate(ctx context.Context, system string, parts []ContentPart) (string, error)
 }

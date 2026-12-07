@@ -18,7 +18,8 @@ type Module struct {
 	// DraftGenerator, when set on the "assistant" module, writes ADR-010 agent drafts for
 	// POST /agent-work/{taskID}/generate-draft. The host checks run access, file limits,
 	// the attempt reservation and the AI switch first, and revalidates access after it
-	// returns. Other modules' generators are ignored.
+	// returns. Other modules' generators are ignored. Errors from DraftModel.Generate
+	// (ErrAIOff, ErrProviderUnavailable) should be returned unwrapped or with %w.
 	DraftGenerator func(ctx context.Context, ai AIServices, input DraftInput) (string, error)
 }
 
