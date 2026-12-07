@@ -74,8 +74,8 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		z-index: 100;
-		padding: 1rem;
+		z-index: var(--z-dialog);
+		padding: var(--spacing-md);
 	}
 
 	.modal {
@@ -89,7 +89,7 @@
 	}
 
 	.modal-md {
-		max-width: 600px;
+		max-width: var(--content-narrow);
 	}
 
 	.modal-lg {
@@ -101,18 +101,18 @@
 	}
 
 	.modal h2 {
-		margin-bottom: 1.5rem;
+		margin-bottom: var(--spacing-lg);
 	}
 
 	.modal-footer {
 		display: flex;
 		justify-content: flex-end;
-		gap: 0.5rem;
-		margin-top: 1.5rem;
+		gap: var(--spacing-sm);
+		margin-top: var(--spacing-lg);
 	}
 
 	/* Mobile responsive styles */
-	@media (max-width: 768px) {
+	@media (width < 48rem) {
 		.modal-backdrop {
 			padding: 0;
 			align-items: flex-end;
@@ -130,7 +130,7 @@
 
 		.modal-footer :global(button) {
 			width: 100%;
-			min-height: 44px;
+			min-height: var(--touch-target);
 		}
 	}
 </style>

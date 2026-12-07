@@ -1,11 +1,11 @@
 {
   "src/app.css": {
     "hex": 0,
-    "rgb": 1,
+    "rgb": 0,
     "palette": 0,
     "arbitrary": 0,
     "rawControl": 0,
-    "styleLiteral": 99
+    "styleLiteral": 8
   },
   "src/lib/components/AssistantSurface.svelte": {
     "hex": 0,
@@ -45,7 +45,7 @@
     "palette": 0,
     "arbitrary": 0,
     "rawControl": 0,
-    "styleLiteral": 10
+    "styleLiteral": 3
   },
   "src/lib/components/SetupCenter.svelte": {
     "hex": 0,
@@ -165,31 +165,15 @@
     "palette": 0,
     "arbitrary": 0,
     "rawControl": 0,
-    "styleLiteral": 7
-  },
-  "src/lib/styles/public-interface.css": {
-    "hex": 3,
-    "rgb": 1,
-    "palette": 0,
-    "arbitrary": 0,
-    "rawControl": 0,
-    "styleLiteral": 22
+    "styleLiteral": 1
   },
   "src/lib/styles/svar-icons.css": {
     "hex": 0,
     "rgb": 0,
     "palette": 0,
-    "arbitrary": 1,
-    "rawControl": 0,
-    "styleLiteral": 4
-  },
-  "src/lib/styles/svar-theme.css": {
-    "hex": 0,
-    "rgb": 0,
-    "palette": 0,
     "arbitrary": 0,
     "rawControl": 0,
-    "styleLiteral": 15
+    "styleLiteral": 3
   },
   "src/lib/workflows/BoardAdminDialogs.svelte": {
     "hex": 0,
@@ -318,13 +302,5 @@
     "arbitrary": 12,
     "rawControl": 0,
     "styleLiteral": 0
-  },
-  "src/tailwind.css": {
-    "hex": 0,
-    "rgb": 0,
-    "palette": 0,
-    "arbitrary": 0,
-    "rawControl": 0,
-    "styleLiteral": 10
   }
 }
