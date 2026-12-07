@@ -208,6 +208,9 @@ func pathUUID(r *http.Request, param string) (string, error) {
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
+	if status == 0 {
+		return // response already written by the handler
+	}
 	if status == http.StatusNoContent {
 		w.WriteHeader(status)
 		return

@@ -272,3 +272,25 @@ func (e *ledgerEnv) getInvoice(t *testing.T, id string) invoiceDoc {
 	require.NoError(t, json.Unmarshal(body, &inv))
 	return inv
 }
+
+func TestGetInvoicePDF(t *testing.T) {
+	e := newLedgerEnv(t)
+	contact, _ := e.seedClient(t, "CUSTOMER", nil)
+	inv := e.createInvoice(t, "SALES", contact, "", "100")
+	e.invoiceAction(t, inv.ID, "send", http.StatusOK)
+
+	status, body := e.do(http.MethodGet, "/invoices/"+inv.ID+"/pdf", "")
+	require.Equal(t, http.StatusOK, status, string(body))
+	require.True(t, len(body) > 4 && string(body[:4]) == "%PDF", "expected PDF bytes")
+}
+
+func TestGetInvoicePDF_RestrictedMatter404(t *testing.T) {
+	e := newLedgerEnv(t)
+	restricted := true
+	contact, matter := e.seedClient(t, "CUSTOMER", &restricted)
+	inv := e.createInvoice(t, "SALES", contact, matter, "100")
+
+	other := e.as("accountant")
+	status, _ := other.do(http.MethodGet, "/invoices/"+inv.ID+"/pdf", "")
+	require.Equal(t, http.StatusNotFound, status)
+}

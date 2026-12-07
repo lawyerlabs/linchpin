@@ -76,6 +76,7 @@ func Module() moduleapi.Module {
 			{Method: http.MethodPut, Path: "/contacts/{contactID}/tax-code", Handler: ledger(setContactTaxCode), Permission: moduleapi.PermManageSettings},
 			{Method: http.MethodGet, Path: "/invoices", Handler: ledger(listInvoices), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/invoices/{invoiceID}", Handler: ledger(getInvoice), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodGet, Path: "/invoices/{invoiceID}/pdf", Handler: ledger(getInvoicePDF), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodPost, Path: "/invoices", Handler: ledger(createInvoice), Permission: moduleapi.PermCreateEntries},
 			{Method: http.MethodPost, Path: "/invoices/{invoiceID}/send", Handler: ledger(sendInvoice), Permission: moduleapi.PermCreateEntries},
 			{Method: http.MethodPost, Path: "/invoices/{invoiceID}/void", Handler: ledger(voidInvoice), Permission: moduleapi.PermCreateEntries},
