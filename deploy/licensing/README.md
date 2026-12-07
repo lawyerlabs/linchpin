@@ -66,8 +66,10 @@ docker compose -f deploy/licensing/docker-compose.yml --env-file deploy/licensin
 docker compose -p linchpin-licensing logs -f licensing
 ```
 
-The service creates its schema on start. Back up the `licensing_pg` volume: it holds grants and leads (personal
-data).
+The service creates its schema on start. The `backup` service dumps the database daily to `deploy/licensing/backups`
+(kept 30 days; `BACKUP_RETENTION_DAYS` changes it). The dumps hold grants and leads (personal data), so copy them to
+encrypted off-machine storage and keep them out of git. `docker compose -p linchpin-licensing ps` shows `healthy` when
+the service answers and its database is up.
 
 ## Installs
 

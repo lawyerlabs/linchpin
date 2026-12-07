@@ -252,7 +252,7 @@ jobs:
         id: changes
         run: |
           if [ "${{ github.event_name }}" != pull_request ] || git diff --name-only HEAD^1 HEAD |
-            grep -qE '^(Dockerfile|frontend/(Dockerfile|\.dockerignore|package\.json|bun\.lock|bunfig\.toml|patches/)|go\.(mod|sum)$|\.github/workflows/ci\.yml$)'; then
+            grep -qE '^(Dockerfile|deploy/licensing/|frontend/(Dockerfile|\.dockerignore|package\.json|bun\.lock|bunfig\.toml|patches/)|go\.(mod|sum)$|\.github/workflows/ci\.yml$)'; then
             echo build=true >> "$GITHUB_OUTPUT"
           else
             echo "No Dockerfile, dependency or workflow changes; skipping the image builds."
@@ -264,6 +264,10 @@ jobs:
       - name: Build API image
         if: steps.changes.outputs.build == 'true'
         run: docker build -t linchpin/api:ci-${{ github.run_id }}-${{ github.run_attempt }} .
+
+      - name: Build licensing image
+        if: steps.changes.outputs.build == 'true'
+        run: docker build -f deploy/licensing/Dockerfile -t linchpin/licensing:ci-${{ github.run_id }}-${{ github.run_attempt }} .
 
       - name: Build frontend image
         if: steps.changes.outputs.build == 'true'
@@ -296,4 +300,5 @@ jobs:
           docker rmi --force
           linchpin/api:ci-${{ github.run_id }}-${{ github.run_attempt }}
           linchpin/frontend:ci-${{ github.run_id }}-${{ github.run_attempt }}
+          linchpin/licensing:ci-${{ github.run_id }}-${{ github.run_attempt }}
           || true
