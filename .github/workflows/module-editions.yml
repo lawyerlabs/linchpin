@@ -1,7 +1,7 @@
 name: First-party module build
 on:
   pull_request:
-    paths: ['cmd/**', 'internal/**', 'modules/**', 'pkg/moduleapi/**', 'migrations/**', 'scripts/build-edition.sh', 'frontend/**', 'Dockerfile', 'mcp-server/**', 'scripts/generate-module-imports.sh', '.github/workflows/module-editions.yml']
+    paths: ['cmd/**', 'internal/**', 'modules/**', 'ee/**', 'pkg/moduleapi/**', 'migrations/**', 'scripts/build-edition.sh', 'frontend/**', 'Dockerfile', 'mcp-server/**', 'scripts/generate-module-imports.sh', '.github/workflows/module-editions.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,7 +14,12 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - name: No go.mod or replace inside ee/
+        run: |
+          if find ee/ -name 'go.mod' | grep -q .; then echo "ee/ must not contain go.mod files"; exit 1; fi
+          if grep -r '^replace ' ee/ 2>/dev/null | grep -q .; then echo "ee/ must not contain replace directives"; exit 1; fi
       - run: scripts/build-edition.sh edition "${GITHUB_SHA}"
+      - run: go build -tags ee ./cmd/api ./cmd/migrate
       - run: go test ./pkg/moduleapi ./internal/modules ./cmd/licensing
       - run: docker build --target builder frontend
       - run: tar -czf "linchpin-${GITHUB_SHA}.tar.gz" -C edition .
