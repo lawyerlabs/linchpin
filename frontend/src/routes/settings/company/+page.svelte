@@ -89,9 +89,9 @@
 				reg_code: regCode,
 				address, email, phone, logo, timezone,
 				date_format: dateFormat,
-				...(matterLabel.trim() ? { matter_label: matterLabel.trim() } : {}),
-				...(matterLabelPlural.trim() ? { matter_label_plural: matterLabelPlural.trim() } : {}),
-				...(practiceDescription.trim() ? { practice_description: practiceDescription.trim() } : {})
+				matter_label: matterLabel.trim(),
+				matter_label_plural: matterLabelPlural.trim(),
+				practice_description: practiceDescription.trim()
 			};
 
 			tenant = await api.updateTenant(tenantId, {

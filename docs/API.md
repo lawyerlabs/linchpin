@@ -723,7 +723,7 @@ Practice profile settings are available in every deployment mode, including prac
 - `practice_description`: up to 2000 characters. It is sent to the workspace AI provider with each agent draft request as context on the firm's work.
 - `matter_label`, `matter_label_plural`: up to 40 characters each.
 
-Omitted or empty fields are left unchanged. Invalid values return `400`.
+Omitted fields are left unchanged. For most fields, an empty string is also left unchanged. Exception: `matter_label`, `matter_label_plural`, and `practice_description` are cleared (set to empty) when the request explicitly sends `""`. Invalid values return `400`.
 
 `period_lock_date` is returned on tenant reads, but it is no longer mutable through the generic tenant settings endpoint. Use the explicit period close/reopen endpoints below so changes are audited.
 

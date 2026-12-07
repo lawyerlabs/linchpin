@@ -19,10 +19,13 @@
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
 	import { goto } from '$app/navigation';
 	import CreateOrganizationDialog from '#lib/components/CreateOrganizationDialog.svelte';
+	import { openCreateOrg } from '#lib/stores/createOrg.ts';
 
 	let { children } = $props();
 
 	let showCreate = $state(false);
+	// Any screen can open the layout-level dialog by setting this store to true.
+	$effect(() => { if ($openCreateOrg) { showCreate = true; openCreateOrg.set(false); } });
 
 	async function onTenantCreated(tenant: Tenant) {
 		await goto(`/dashboard?tenant=${tenant.id}`, { replace: true, reset: false });
