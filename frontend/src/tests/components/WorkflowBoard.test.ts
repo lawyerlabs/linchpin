@@ -50,7 +50,7 @@ describe('WorkflowBoard', () => {
 			props: { tenantId: TENANT_ID, gateway }
 		});
 
-		await screen.findByRole('heading', { name: 'Incorporation' });
+		await waitFor(() => expect(screen.getByLabelText('Workflow board')).toHaveValue('board-inc'));
 		await waitFor(() => {
 			expect(screen.getByTestId('workflow-total-count')).toHaveTextContent('5 tasks');
 		});
@@ -107,7 +107,7 @@ describe('WorkflowBoard', () => {
 		});
 		render(WorkflowBoard, { props: { tenantId: TENANT_ID, initialMatterId: matterId, initialReview: 'pending', gateway } });
 		const row = within(await screen.findByTestId('workflow-list-item-' + second.id)).getByRole('button', { name: /^(?!Pin |High priority for ).*Review lease terms/ });
-		expect(screen.getByRole('heading', { name: 'Review queue · Across boards' })).toBeVisible();
+		expect(screen.getByRole('heading', { name: 'Review queue · Across boards', level: 2 })).toBeVisible();
 		expect(screen.getByTestId('workflow-list-item-' + first.id)).toHaveTextContent('Incorporation');
 		expect(listMatterTasks).toHaveBeenCalled();
 		await fireEvent.click(row);
@@ -225,7 +225,7 @@ describe('WorkflowBoard', () => {
 			props: { tenantId: TENANT_ID, gateway, initialTaskId: 'task-lease-1' }
 		});
 
-		await screen.findByRole('heading', { name: 'Incorporation' });
+		await waitFor(() => expect(screen.getByLabelText('Workflow board')).toHaveValue('board-inc'));
 		expect(screen.queryByTestId('task-detail-sheet')).not.toBeInTheDocument();
 		expect(screen.getByLabelText('Workflow board')).toHaveValue('board-inc');
 	});
@@ -261,6 +261,8 @@ describe('WorkflowBoard', () => {
 		await screen.findByTestId('viewer-readonly-banner');
 		expect(screen.queryByRole('button', { name: /^Add card to / })).not.toBeInTheDocument();
 		expect(screen.queryByTestId('new-board-btn')).not.toBeInTheDocument();
+		// open the More menu to prove manage items are not inside it (not vacuous - showReviewItem still renders the dropdown)
+		await fireEvent.click(await screen.findByTestId('more-actions-btn'));
 		expect(screen.queryByTestId('manage-columns-btn')).not.toBeInTheDocument();
 		expect(screen.queryByTestId('manage-templates-btn')).not.toBeInTheDocument();
 
@@ -281,7 +283,7 @@ describe('WorkflowBoard', () => {
 			referenceDate: '2026-12-02'
 		});
 
-		const { container } = render(WorkflowBoard, { props: { tenantId: TENANT_ID, gateway } });
+		const { container, component } = render(WorkflowBoard, { props: { tenantId: TENANT_ID, gateway } });
 
 		const targetCard = await screen.findByTestId('workflow-card-task-cbca-1');
 		await fireEvent.click(targetCard);
@@ -290,7 +292,7 @@ describe('WorkflowBoard', () => {
 
 		// Revoke access to the Federal Subsidiary Incorporation matter
 		gateway.revokeMatterAccess('20000000-0000-0000-0000-000000000002');
-		await fireEvent.click(screen.getByTestId('workflow-refresh'));
+		component.triggerRefresh();
 
 		await waitFor(() => {
 			expect(screen.queryByTestId('workflow-card-task-cbca-1')).not.toBeInTheDocument();
@@ -306,10 +308,10 @@ describe('WorkflowBoard', () => {
 		const gateway = createFixtureWorkflowGateway({ tenantId: TENANT_ID });
 		const matter = '20000000-0000-0000-0000-000000000001';
 		const allTasks = vi.spyOn(gateway, 'listTasks');
-		render(WorkflowBoard, { props: { tenantId: TENANT_ID, initialMatterId: matter, initialReview: 'pending', initialTaskId: 'task-obca-2', gateway } });
+		const { component } = render(WorkflowBoard, { props: { tenantId: TENANT_ID, initialMatterId: matter, initialReview: 'pending', initialTaskId: 'task-obca-2', gateway } });
 		await screen.findByTestId('task-detail-sheet');
 		gateway.revokeMatterAccess(matter);
-		await fireEvent.click(screen.getByTestId('workflow-refresh'));
+		component.triggerRefresh();
 		await waitFor(() => expect(screen.queryByTestId('task-detail-sheet')).toBeNull());
 		expect(screen.queryByTestId('workflow-list-item-task-obca-2')).toBeNull();
 		expect(allTasks).not.toHaveBeenCalled();
@@ -341,13 +343,13 @@ describe('WorkflowBoard', () => {
 		vi.spyOn(gateway, 'patchTask').mockImplementationOnce(() => new Promise((_resolve, reject) => {
 			fail = () => reject(new HttpError('Rejected', 409));
 		}));
-		render(WorkflowBoard, {props: {tenantId:TENANT_ID, gateway}});
+		const { component } = render(WorkflowBoard, {props: {tenantId:TENANT_ID, gateway}});
 		await fireEvent.click(await screen.findByTestId('workflow-card-task-cbca-1'));
 		const sheet = await screen.findByTestId('task-detail-sheet');
 		await fireEvent.change(within(sheet).getByLabelText('Move to column'), {target:{value:'col-minutebook'}});
 		await fireEvent.click(within(sheet).getByRole('button', {name:'Move'}));
 		gateway.revokeMatterAccess('20000000-0000-0000-0000-000000000002');
-		await fireEvent.click(screen.getByTestId('workflow-refresh'));
+		component.triggerRefresh();
 		await waitFor(() => expect(screen.queryByTestId('task-detail-sheet')).toBeNull());
 		fail();
 		await Promise.resolve();
@@ -506,7 +508,7 @@ describe('WorkflowBoard', () => {
 		});
 
 		const { container } = render(WorkflowBoard, { props: { tenantId: TENANT_ID, gateway } });
-		await screen.findByRole('heading', { name: 'Incorporation' });
+		await waitFor(() => expect(screen.getByLabelText('Workflow board')).toHaveValue('board-inc'));
 
 		// Rename column col-articles -> Corporate Filings
 		await fireEvent.click(await screen.findByTestId('more-actions-btn'));
@@ -578,7 +580,7 @@ describe('WorkflowBoard', () => {
 			props: { tenantId: TENANT_ID, gateway, initialTaskId: 'task-lease-1' }
 		});
 
-		await screen.findByRole('heading', { name: 'Incorporation' });
+		await waitFor(() => expect(screen.getByLabelText('Workflow board')).toHaveValue('board-inc'));
 		expect(screen.queryByTestId('task-detail-sheet')).not.toBeInTheDocument();
 		expect(screen.getByLabelText('Workflow board')).toHaveValue('board-inc');
 	});
@@ -798,5 +800,40 @@ describe('WorkflowBoard', () => {
 				expect.objectContaining({ board_id: 'b-1', limit: 200 })
 			);
 		});
+	});
+
+	it('offers New Task as a toolbar button and a separate mobile FAB, with no h1 or board-name heading', async () => {
+		const gateway = createFixtureWorkflowGateway({ tenantId: TENANT_ID, role: 'admin' });
+		render(WorkflowBoard, { props: { tenantId: TENANT_ID, gateway } });
+		await screen.findByTestId('new-task-btn');
+		expect(screen.getByTestId('new-task-btn')).toHaveTextContent('New task');
+		expect(screen.getByTestId('new-task-fab')).toHaveAccessibleName('New task');
+		expect(screen.getByTestId('new-task-fab')).not.toBe(screen.getByTestId('new-task-btn'));
+		expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: 'Incorporation' })).not.toBeInTheDocument();
+	});
+
+	it('shows the queue label as an h2 only in cross-board queue mode', async () => {
+		const gateway = createFixtureWorkflowGateway({ tenantId: TENANT_ID, role: 'admin' });
+		render(WorkflowBoard, { props: { tenantId: TENANT_ID, gateway } });
+		await screen.findByTestId('more-actions-btn');
+		expect(screen.queryByTestId('queue-heading')).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByTestId('more-actions-btn'));
+		await fireEvent.click(await screen.findByRole('menuitem', { name: 'Review queue' }));
+		expect(await screen.findByRole('heading', { name: 'Review queue · Across boards', level: 2 })).toBeVisible();
+	});
+
+	it('labels the pin tooltip Pin to top, then Unpin once pinned', async () => {
+		const gateway = createFixtureWorkflowGateway({ tenantId: TENANT_ID, role: 'admin' });
+		render(WorkflowBoard, { props: { tenantId: TENANT_ID, gateway } });
+		const card = await screen.findByTestId('workflow-card-task-obca-2');
+		const footerOf = () => card.closest('.wx-card-wrap, .wx-card')?.parentElement ?? document.body;
+		const pin = () => within(footerOf()).getByRole('button', { name: /^Pin / });
+		await fireEvent.focus(pin());
+		await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent('Pin to top'));
+		await fireEvent.click(pin());
+		await fireEvent.blur(pin());
+		await fireEvent.focus(pin());
+		await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(/^Unpin/));
 	});
 });

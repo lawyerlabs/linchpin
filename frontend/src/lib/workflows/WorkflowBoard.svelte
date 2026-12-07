@@ -774,17 +774,22 @@
 		};
 	});
 
-	/** True when the More dropdown has at least one visible item. */
-	let hasMoreItems = $derived(
-		(boards.length && !crossBoardQueue) ||
-		(canManageBoards && !!selectedBoardId && !crossBoardQueue) ||
-		(canEditTasks && !crossBoardQueue && columns.length > 0 && (context?.matters.length ?? 0) > 0 && templates.length > 0)
-	);
+	const showReviewItem = $derived(boards.length > 0 && !crossBoardQueue);
+	const showManageItems = $derived(canManageBoards && !!selectedBoardId && !crossBoardQueue);
+	const showApplyItem = $derived(canEditTasks && !crossBoardQueue && columns.length > 0 && (context?.matters.length ?? 0) > 0 && templates.length > 0);
+	const hasMoreItems = $derived(showReviewItem || showManageItems || showApplyItem);
+	// A menu item that opens a dialog must keep focus in that dialog, not return it to the trigger.
+	let menuOpenedDialog = false;
+	function openFromMenu(open: () => void) {
+		menuOpenedDialog = true;
+		open();
+	}
 
 	/** Called by the route's PageHeader Refresh button. */
 	export function triggerRefresh() { void loadWorkspace(true); }
 </script>
 
+<Tooltip.Provider>
 <div class="ui-root flex min-w-0 flex-col gap-5" data-testid="workflow-board-root">
 	<Card.Root>
 		<Card.Header class="gap-2 p-3">
@@ -861,23 +866,23 @@
 							</Button>
 						{/snippet}
 					</DropdownMenu.Trigger>
-					<DropdownMenu.Content align="end">
-						{#if boards.length && !crossBoardQueue}
+					<DropdownMenu.Content align="end" onCloseAutoFocus={(e) => { if (menuOpenedDialog) { e.preventDefault(); menuOpenedDialog = false; } }}>
+						{#if showReviewItem}
 							<DropdownMenu.Item onSelect={() => changeQueue(true)}>{m.boards_reviewQueue()}</DropdownMenu.Item>
 						{/if}
-						{#if canManageBoards && selectedBoardId && !crossBoardQueue}
-							{#if boards.length && !crossBoardQueue}<DropdownMenu.Separator />{/if}
-							<DropdownMenu.Item onSelect={() => (showManageColumns = true)} data-testid="manage-columns-btn">
+						{#if showReviewItem && (showManageItems || showApplyItem)}<DropdownMenu.Separator />{/if}
+						{#if showManageItems}
+							<DropdownMenu.Item onSelect={() => openFromMenu(() => (showManageColumns = true))} data-testid="manage-columns-btn">
 								<Columns3 class="size-4" aria-hidden="true" />
 								{m.workflows_manageColumns()}
 							</DropdownMenu.Item>
-							<DropdownMenu.Item onSelect={() => (showManageTemplates = true)} data-testid="manage-templates-btn">
+							<DropdownMenu.Item onSelect={() => openFromMenu(() => (showManageTemplates = true))} data-testid="manage-templates-btn">
 								<Layers class="size-4" aria-hidden="true" />
 								{m.workflows_manageTemplates()}
 							</DropdownMenu.Item>
 						{/if}
-						{#if canEditTasks && !crossBoardQueue && columns.length && context?.matters.length && templates.length > 0}
-							<DropdownMenu.Item onSelect={() => (showApplyTemplate = true)} data-testid="apply-template-btn">
+						{#if showApplyItem}
+							<DropdownMenu.Item onSelect={() => openFromMenu(() => (showApplyTemplate = true))} data-testid="apply-template-btn">
 								{m.workflows_applyTemplate()}
 							</DropdownMenu.Item>
 						{/if}
@@ -1106,7 +1111,6 @@
 				{m.workflows_noTasksTitle()}
 			</p>
 		{/if}
-		<Tooltip.Provider>
 		<div class="workflow-lanes-wrap" class:can-scroll-right={canScrollRight}>
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex (The focusable board region scrolls lanes with arrow keys.) -->
 		<div
@@ -1145,9 +1149,9 @@
 			</SvarRoot>
 		</div>
 		</div>
-		</Tooltip.Provider>
 	{/if}
 </div>
+</Tooltip.Provider>
 
 <TaskDetailSheet
 	{today}

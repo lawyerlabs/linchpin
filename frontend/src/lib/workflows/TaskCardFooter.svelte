@@ -50,27 +50,23 @@
 				</Button>
 			{/snippet}
 		</Tooltip.Trigger>
-		<Tooltip.Content>{card.task.pinned ? m.taskCard_unpin({ task: card.task.title }) : m.boards_pinLabel()}</Tooltip.Content>
+		<Tooltip.Content>{card.task.pinned ? m.boards_unpinLabel() : m.boards_pinLabel()}</Tooltip.Content>
 	</Tooltip.Root>
 	<Tooltip.Root>
 		<Tooltip.Trigger>
 			{#snippet child({ props }: { props: Record<string, any> })}
-				{#if card.canFlag}
+				<!-- span trigger: a disabled button fires no pointer events, so the tooltip would never show -->
+				<span {...props} class="inline-flex" onpointerdown={(e) => { props.onpointerdown?.(e); e.stopPropagation(); }}>
 					<Button
-						{...props}
 						variant="ghost" size="icon" class="size-11"
 						aria-label={m.taskCard_flag({ task: card.task.title })}
 						aria-pressed={!!card.task.high_priority}
-						aria-disabled={saving || !!card.busy}
-						onpointerdown={(e) => { props.onpointerdown?.(e); e.stopPropagation(); }}
-						onclick={(e) => { props.onclick?.(e); e.stopPropagation(); void toggle('high_priority'); }}>
+						disabled={!card.canFlag}
+						aria-disabled={saving || !!card.busy || !card.canFlag}
+						onclick={(e) => { e.stopPropagation(); void toggle('high_priority'); }}>
 						<Flag class={card.task.high_priority ? 'text-destructive fill-current' : ''} aria-hidden="true"/>
 					</Button>
-				{:else}
-					<span {...props} class="inline-flex size-11 items-center justify-center opacity-50" aria-label={m.taskCard_flag({ task: card.task.title })}>
-						<Flag class={card.task.high_priority ? 'text-destructive fill-current' : ''} aria-hidden="true"/>
-					</span>
-				{/if}
+				</span>
 			{/snippet}
 		</Tooltip.Trigger>
 		<Tooltip.Content>{m.boards_flagLabel()}</Tooltip.Content>

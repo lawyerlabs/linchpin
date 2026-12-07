@@ -1,6 +1,5 @@
 {
   "taskCard_pin": "Pin {task}",
-  "taskCard_unpin": "Unpin {task}",
   "taskCard_flag": "High priority for {task}",
   "workflows_editTask": "Edit task",
   "taskCard_high": "High priority",
@@ -763,6 +762,7 @@
   "boards_allBoards": "All boards",
   "boards_moreActions": "More actions",
   "boards_pinLabel": "Pin to top",
+  "boards_unpinLabel": "Unpin",
   "boards_flagLabel": "Flag as high priority",
   "boards_reviewQueue": "Review queue",
   "boards_boardsDesc": "Track cross-matter workflow tasks and personal deadlines.",
