@@ -506,7 +506,7 @@ func errorClass(err error) string {
 		errors.Is(err, moduleapi.ErrSessionRequired), errors.Is(err, moduleapi.ErrWorkspaceRequired):
 		return "host"
 	default:
-		return "other" // provider or unrecognised host failure
+		return "other" // provider or unrecognized host failure
 	}
 }
 

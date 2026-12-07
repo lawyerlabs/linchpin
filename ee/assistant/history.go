@@ -107,7 +107,7 @@ func respondHistoryError(w http.ResponseWriter, err error) {
 }
 
 // respondHostError maps host sentinels to core's statuses with fixed messages. It never
-// echoes host or provider error text; anything unrecognised is 503.
+// echoes host or provider error text; anything unrecognized is 503.
 func respondHostError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, moduleapi.ErrNotFound):
