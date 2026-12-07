@@ -57,7 +57,7 @@
 		transform: rotate(180deg);
 		font-size: var(--legacy-text-xs);
 		font-weight: var(--font-weight-medium);
-		letter-spacing: var(--letter-spacing-tight);
+		letter-spacing: 0.02em; /* slight caps tracking; no token at this step */
 	}
 	.chat-strip kbd {
 		padding: 0 var(--spacing-xs);
