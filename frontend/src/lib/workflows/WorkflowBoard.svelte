@@ -38,6 +38,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import BoardAdminDialogs from './BoardAdminDialogs.svelte';
 	import TaskCardFooter, { type CardMark } from './TaskCardFooter.svelte';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import BoardCardContent, { type WorkflowKanbanCard } from './BoardCardContent.svelte';
 	import BoardTaskDialogs from './BoardTaskDialogs.svelte';
 	import {
@@ -92,7 +93,7 @@
 		deadlinesHref = '',
 		gateway = apiWorkflowGateway,
 		onStateChange,
-		showPageTitle = true
+		refreshing = $bindable(false)
 	}: {
 		tenantId: string | null;
 		matterId?: string;
@@ -110,12 +111,11 @@
 		deadlinesHref?: string;
 		gateway?: WorkflowGateway;
 		onStateChange?: (state: WorkflowFilterState) => void;
-		/** Set false when the route already renders a PageHeader above this component. */
-		showPageTitle?: boolean;
+		/** Bindable so the route's header Refresh button can show progress. */
+		refreshing?: boolean;
 	} = $props();
 
 	let loading = $state(true);
-	let refreshing = $state(false);
 	let loadError = $state('');
 	let actionError = $state('');
 
@@ -164,6 +164,12 @@
 
 	let kanbanApi: KanbanInstanceApi | null = null;
 	let boardContainer = $state<HTMLElement | null>(null);
+	let canScrollRight = $state(false);
+
+	function checkScrollRight() {
+		const el = boardContainer?.querySelector<HTMLElement>('.wx-scroll');
+		canScrollRight = !!el && el.scrollWidth > el.clientWidth + el.scrollLeft + 1;
+	}
 	let lastFocusedTrigger: HTMLElement | null = null;
 	let loadGeneration = 0;
 
@@ -753,16 +759,32 @@
 		tenantId;
 		void loadWorkspace(false);
 	});
+
+	$effect(() => {
+		if (!boardContainer) return;
+		const observer = new ResizeObserver(checkScrollRight);
+		observer.observe(boardContainer);
+		checkScrollRight();
+		return () => observer.disconnect();
+	});
+
+	/** True when the More dropdown has at least one visible item. */
+	let hasMoreItems = $derived(
+		(boards.length && !crossBoardQueue) ||
+		(canManageBoards && !!selectedBoardId && !crossBoardQueue) ||
+		(canEditTasks && !crossBoardQueue && columns.length > 0 && (context?.matters.length ?? 0) > 0 && templates.length > 0)
+	);
+
+	/** Called by the route's PageHeader Refresh button. */
+	export function triggerRefresh() { void loadWorkspace(true); }
 </script>
 
 <div class="ui-root flex min-w-0 flex-col gap-5" data-testid="workflow-board-root">
 	<Card.Root>
 		<Card.Header class="gap-2 p-3">
 			<div class="flex min-w-0 flex-wrap items-center gap-2">
-				{#if showPageTitle}
-				<h1 class="text-lg font-semibold">
-					{crossBoardQueue ? m.workflows_queueScope() : activeBoard?.name ?? m.workflows_title()}
-				</h1>
+				{#if crossBoardQueue}
+					<h2 class="text-base font-semibold" data-testid="queue-heading">{m.workflows_queueScope()}</h2>
 				{/if}
 				{#if activeBoard && !crossBoardQueue}
 					<NativeSelect.Root id="filter-board" aria-label={m.workflows_boardLabel()} class="max-w-full" value={selectedBoardId}
@@ -809,17 +831,7 @@
 						<Plus aria-hidden="true" />
 					</Button>
 				{/if}
-				<Button
-					type="button"
-					variant="outline"
-					size="sm"
-					onclick={() => loadWorkspace(true)}
-					disabled={loading || refreshing}
-					data-testid="workflow-refresh"
-				>
-					<RefreshCw class="size-4 {refreshing ? 'animate-spin' : ''}" aria-hidden="true" />
-					{m.workflows_refresh()}
-				</Button>
+
 				{#if canManageBoards}
 					<Button
 						type="button"
@@ -832,6 +844,7 @@
 						{m.workflows_newBoard()}
 					</Button>
 				{/if}
+				{#if hasMoreItems}
 				<DropdownMenu.Root>
 					<DropdownMenu.Trigger>
 						{#snippet child({ props })}
@@ -842,34 +855,28 @@
 						{/snippet}
 					</DropdownMenu.Trigger>
 					<DropdownMenu.Content align="end">
-						{#if deadlinesHref}
-							<DropdownMenu.Item>
-								{#snippet child({ props })}
-									<a {...props} href={deadlinesHref}>{m.boards_myDeadlines()}</a>
-								{/snippet}
-							</DropdownMenu.Item>
-						{/if}
 						{#if boards.length && !crossBoardQueue}
 							<DropdownMenu.Item onSelect={() => changeQueue(true)}>{m.boards_reviewQueue()}</DropdownMenu.Item>
 						{/if}
 						{#if canManageBoards && selectedBoardId && !crossBoardQueue}
-							<DropdownMenu.Separator />
+							{#if boards.length && !crossBoardQueue}<DropdownMenu.Separator />{/if}
 							<DropdownMenu.Item onSelect={() => (showManageColumns = true)} data-testid="manage-columns-btn">
 								<Columns3 class="size-4" aria-hidden="true" />
-								{m.boards_manageColumns()}
+								{m.workflows_manageColumns()}
 							</DropdownMenu.Item>
 							<DropdownMenu.Item onSelect={() => (showManageTemplates = true)} data-testid="manage-templates-btn">
 								<Layers class="size-4" aria-hidden="true" />
-								{m.boards_manageTemplates()}
+								{m.workflows_manageTemplates()}
 							</DropdownMenu.Item>
 						{/if}
 						{#if canEditTasks && !crossBoardQueue && columns.length && context?.matters.length && templates.length > 0}
 							<DropdownMenu.Item onSelect={() => (showApplyTemplate = true)} data-testid="apply-template-btn">
-								{m.boards_applyTemplate()}
+								{m.workflows_applyTemplate()}
 							</DropdownMenu.Item>
 						{/if}
 					</DropdownMenu.Content>
 				</DropdownMenu.Root>
+				{/if}
 			</div>
 			{#if appliedFilters.length}
 				<div class="flex flex-wrap gap-1">
@@ -1092,10 +1099,12 @@
 				{m.workflows_noTasksTitle()}
 			</p>
 		{/if}
+		<Tooltip.Provider>
+		<div class="workflow-lanes-wrap" class:can-scroll-right={canScrollRight}>
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex (The focusable board region scrolls lanes with arrow keys.) -->
-		<div class="workflow-lanes-wrap">
 		<div
 			bind:this={boardContainer}
+			onscrollend={checkScrollRight}
 			class="workflow-lanes max-md:[&_.wx-add]:size-11! max-md:[&_.wx-add]:basis-11! [&_.wx-card]:touch-auto! border-border w-full max-w-full min-w-0 overflow-x-auto overscroll-x-contain rounded-xl border"
 			tabindex="0"
 			role="region"
@@ -1130,6 +1139,7 @@
 			</SvarRoot>
 		</div>
 		</div>
+		</Tooltip.Provider>
 	{/if}
 </div>
 
@@ -1201,18 +1211,22 @@
 	.workflow-lanes-wrap {
 		position: relative;
 	}
-	/* Fade-out on the right edge to signal horizontal scroll */
-	.workflow-lanes-wrap::after {
+	/* Fade-out on the right edge to signal horizontal scroll (RTL-safe, only when scrollable) */
+	.workflow-lanes-wrap.can-scroll-right {
+		border-radius: var(--radius-xl);
+		overflow: hidden;
+	}
+	.workflow-lanes-wrap.can-scroll-right::after {
 		content: '';
 		pointer-events: none;
 		position: absolute;
 		inset-block: 0;
 		inset-inline-end: 0;
 		width: calc(var(--spacing) * 12);
-		background: linear-gradient(to right, transparent, var(--background));
+		background: linear-gradient(to inline-end, transparent, var(--background));
 	}
 	:global(.board-task-action) { display: none; }
-	@media (max-width: 1024px) {
+	@media (width < 64rem) {
 		:global(.board-task-action) {
 			display: inline-flex;
 			position: fixed;

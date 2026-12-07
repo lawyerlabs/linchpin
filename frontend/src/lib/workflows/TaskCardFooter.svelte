@@ -35,33 +35,45 @@
 		{#if card.inReview}<Badge variant="secondary" data-testid={'workflow-card-in-review-' + card.task.id}>{m.workflows_inReviewBadge()}</Badge>{/if}
 		{#if card.isCompleted}<Badge variant="success">{m.workflows_completedBadge()}</Badge>{/if}
 	</div>
-	<Tooltip.Provider>
-		<Tooltip.Root>
-			<Tooltip.Trigger>
-				{#snippet child({ props })}
-					<Button {...props} variant="ghost" size="icon" class="size-11" aria-label={m.taskCard_pin({ task: card.task.title })} aria-pressed={!!card.task.pinned} aria-disabled={saving || !!card.busy}
-						onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { e.stopPropagation(); void toggle('pinned'); }}>
-						<Pin class={card.task.pinned ? 'fill-current' : ''} aria-hidden="true"/>
-					</Button>
-				{/snippet}
-			</Tooltip.Trigger>
-			<Tooltip.Portal>
-				<Tooltip.Content>{m.boards_pinLabel()}</Tooltip.Content>
-			</Tooltip.Portal>
-		</Tooltip.Root>
-		<Tooltip.Root>
-			<Tooltip.Trigger>
-				{#snippet child({ props })}
-					<Button {...props} variant="ghost" size="icon" class="size-11" aria-label={m.taskCard_flag({ task: card.task.title })} aria-pressed={!!card.task.high_priority} disabled={!card.canFlag} aria-disabled={saving || !!card.busy || !card.canFlag}
-						onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { e.stopPropagation(); void toggle('high_priority'); }}>
+	<Tooltip.Root>
+		<Tooltip.Trigger>
+			{#snippet child({ props }: { props: Record<string, any> })}
+				<Button
+					{...props}
+					variant="ghost" size="icon" class="size-11"
+					aria-label={m.taskCard_pin({ task: card.task.title })}
+					aria-pressed={!!card.task.pinned}
+					aria-disabled={saving || !!card.busy}
+					onpointerdown={(e) => { props.onpointerdown?.(e); e.stopPropagation(); }}
+					onclick={(e) => { props.onclick?.(e); e.stopPropagation(); void toggle('pinned'); }}>
+					<Pin class={card.task.pinned ? 'fill-current' : ''} aria-hidden="true"/>
+				</Button>
+			{/snippet}
+		</Tooltip.Trigger>
+		<Tooltip.Content>{card.task.pinned ? m.taskCard_unpin({ task: card.task.title }) : m.boards_pinLabel()}</Tooltip.Content>
+	</Tooltip.Root>
+	<Tooltip.Root>
+		<Tooltip.Trigger>
+			{#snippet child({ props }: { props: Record<string, any> })}
+				{#if card.canFlag}
+					<Button
+						{...props}
+						variant="ghost" size="icon" class="size-11"
+						aria-label={m.taskCard_flag({ task: card.task.title })}
+						aria-pressed={!!card.task.high_priority}
+						aria-disabled={saving || !!card.busy}
+						onpointerdown={(e) => { props.onpointerdown?.(e); e.stopPropagation(); }}
+						onclick={(e) => { props.onclick?.(e); e.stopPropagation(); void toggle('high_priority'); }}>
 						<Flag class={card.task.high_priority ? 'text-destructive fill-current' : ''} aria-hidden="true"/>
 					</Button>
-				{/snippet}
-			</Tooltip.Trigger>
-			<Tooltip.Portal>
-				<Tooltip.Content>{m.boards_flagLabel()}</Tooltip.Content>
-			</Tooltip.Portal>
-		</Tooltip.Root>
-	</Tooltip.Provider>
+				{:else}
+					<span {...props} class="inline-flex size-11 items-center justify-center opacity-50" aria-label={m.taskCard_flag({ task: card.task.title })}>
+						<Flag class={card.task.high_priority ? 'text-destructive fill-current' : ''} aria-hidden="true"/>
+					</span>
+				{/if}
+			{/snippet}
+		</Tooltip.Trigger>
+		<Tooltip.Content>{m.boards_flagLabel()}</Tooltip.Content>
+	</Tooltip.Root>
 	{#if error}<span role="alert" class="text-destructive basis-full text-xs">{error}</span>{/if}
 </div>

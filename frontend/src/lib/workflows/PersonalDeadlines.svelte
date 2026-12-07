@@ -327,10 +327,10 @@
 
 <div class="ui-root flex min-w-0 flex-col gap-5" data-testid="personal-deadlines-root">
 	<PageHeader
-		title={m.boards_deadlinesTitle()}
-		description={m.boards_deadlinesDesc()}
+		title={m.deadlines_title()}
+		description={m.deadlines_description()}
 		backHref={boardsHref || undefined}
-		backLabel={boardsHref ? m.boards_backToBoards() : undefined}
+		backLabel={boardsHref ? m.workflows_backToBoards() : undefined}
 		actions={refreshAction}
 	/>
 
