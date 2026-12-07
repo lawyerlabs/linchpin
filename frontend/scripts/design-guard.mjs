@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck -- plain Node script; type-checked only because the vitest suite imports it.
 /**
  * Design value ratchet guard.
  *
