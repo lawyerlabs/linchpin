@@ -14,7 +14,7 @@ vi.mock('#lib/paraglide/messages.js', () => ({
 	errors_serverError: () => 'Server problem'
 }));
 
-import { tenantSwitchUrl, getTenantId, requireTenantId, parseApiError, createActionHandler } from '#lib/utils/tenant.ts';
+import { defaultTenantId, tenantSwitchUrl, getTenantId, requireTenantId, parseApiError, createActionHandler } from '#lib/utils/tenant.ts';
 import { HttpError } from '#lib/errors.ts';
 
 // Helper to create mock page object
@@ -299,5 +299,19 @@ describe('Tenant Utilities', () => {
 
 			expect(onError).toHaveBeenCalledWith('Access denied');
 		});
+	});
+});
+
+describe('defaultTenantId', () => {
+	const firm = (id: string, is_default = false) => ({ tenant: { id }, is_default });
+
+	it('prefers the default membership', () => {
+		expect(defaultTenantId([firm('a'), firm('b', true)])).toBe('b');
+	});
+	it('falls back to the first membership', () => {
+		expect(defaultTenantId([firm('a'), firm('b')])).toBe('a');
+	});
+	it('returns null with no memberships', () => {
+		expect(defaultTenantId([])).toBeNull();
 	});
 });
