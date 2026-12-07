@@ -1,6 +1,6 @@
 @import "./lib/styles/public-interface.css";
 /*
- * App stylesheet entry: Tailwind v4 + shadcn-svelte alongside the legacy LegalX CSS.
+ * App stylesheet entry: Tailwind v4 + shadcn-svelte alongside the legacy Linchpin CSS.
  * See DESIGN.md and docs/plans/2026-12-01-ui-shadcn-svar.md.
  *
  * Cascade: legacy app.css and Tailwind utilities are both unlayered, utilities last, which is the
@@ -56,7 +56,7 @@
  */
 @source not inline('container');
 
-/* LegalX brand values over the shared @lawtrepreneur/ui defaults. Values: DESIGN.md front matter. */
+/* Linchpin brand values over the shared @lawtrepreneur/ui defaults. Values: DESIGN.md front matter. */
 :root {
 	--background: #ffffff;
 	--foreground: #0d1117;
@@ -75,7 +75,9 @@
 	--destructive: #a51d2d;
 	--destructive-foreground: var(--primary-foreground);
 	--border: #d1d5db;
-	--input: var(--border);
+	/* Form-control edges: 4.8:1 vs white, 4.4:1 vs muted (WCAG 1.4.11). --border stays a decorative divider. */
+	--control-border: #6b7280;
+	--input: var(--control-border);
 	--ring: #0e5a96;
 	--success: #1f6b45;
 	--success-foreground: var(--primary-foreground);
@@ -93,28 +95,12 @@
 	--sidebar-accent-foreground: var(--accent-foreground);
 	--sidebar-border: var(--border);
 	--sidebar-ring: var(--ring);
-	/* Legacy Tailwind pages were built with rounded-lg = 0.5rem; shadcn scope below uses the shadcn default. */
-	--radius: 0.5rem;
 	/*
 	 * Stacking for shadcn overlays (dialogs, sheets, menus, selects, tooltips), used by the copied
 	 * ui components instead of z-50. Above the legacy modals (z-index 100 to 1000) and the assistant
 	 * button, so a shadcn overlay opened from a legacy modal shows on top. Drop to 50 in Phase 7.
 	 */
 	--z-overlay: 1100;
-}
-
-/* Roles the shared token file does not map. */
-@theme inline {
-	--color-pending: var(--pending);
-	--color-pending-foreground: var(--pending-foreground);
-	--color-sidebar: var(--sidebar);
-	--color-sidebar-foreground: var(--sidebar-foreground);
-	--color-sidebar-primary: var(--sidebar-primary);
-	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-	--color-sidebar-accent: var(--sidebar-accent);
-	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-	--color-sidebar-border: var(--sidebar-border);
-	--color-sidebar-ring: var(--sidebar-ring);
 }
 
 /*
@@ -126,7 +112,7 @@
  */
 :where([data-slot]:not(.plugin-slot, [data-slot='sidebar-wrapper'], [data-slot='sidebar-inset']), .ui-root, .svar-root, body > .wx-willow-theme) {
 	--spacing: calc(0.25rem * 16 / 14);
-	--radius: calc(0.625rem * 16 / 14);
+	--radius: calc(var(--radius-base) * 16 / 14);
 	--text-xs: calc(0.75rem * 16 / 14);
 	--text-sm: calc(0.875rem * 16 / 14);
 	--text-base: calc(1rem * 16 / 14);

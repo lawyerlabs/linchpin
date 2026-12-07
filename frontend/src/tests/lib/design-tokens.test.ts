@@ -25,7 +25,19 @@ function declarations(body: string): [string, string][] {
 	return [...body.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+)/gi)].map((m) => [m[1], m[2].trim()]);
 }
 
-describe('LegalX token block', () => {
+// Shared WCAG contrast helper (WCAG 2.1 relative luminance).
+function relativeLuminance(hex: string): number {
+	const h = hex.replace('#', '');
+	const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+	const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+	return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+function contrastRatio(a: string, b: string): number {
+	const l1 = relativeLuminance(a), l2 = relativeLuminance(b);
+	return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+describe('Linchpin token block', () => {
 	it('defines each raw colour once; every other role aliases a base token', () => {
 		const rootBlock = blocks(read('src/tailwind.css')).find((b) => b.selector === ':root');
 		expect(rootBlock).toBeDefined();
@@ -35,6 +47,41 @@ describe('LegalX token block', () => {
 		const duplicates = [...byValue.entries()].filter(([, names]) => names.length > 1);
 		// White is shared by two independent roles: the page background and text on coloured fills.
 		expect(duplicates).toEqual([['#ffffff', ['--background', '--primary-foreground']]]);
+	});
+
+	const brand = () => {
+		const rootBlock = blocks(read('src/tailwind.css')).find((b) => b.selector === ':root');
+		expect(rootBlock).toBeDefined();
+		const decls = new Map(declarations(rootBlock!.body));
+		return (name: string) => decls.get(name) ?? '';
+	};
+
+	it('--control-border has >=3:1 contrast vs white and vs muted; --input uses it', () => {
+		const token = brand();
+		expect(token('--input')).toBe('var(--control-border)');
+		expect(token('--control-border')).toMatch(/^#[0-9a-f]{6}$/i);
+		expect(contrastRatio(token('--control-border'), token('--background'))).toBeGreaterThanOrEqual(3);
+		expect(contrastRatio(token('--control-border'), token('--muted'))).toBeGreaterThanOrEqual(3);
+	});
+
+	it('disabled primary button uses explicit muted colours (>=3:1), not opacity alone', () => {
+		const token = brand();
+		const src = read('src/lib/components/ui/button/button.svelte');
+		const defaultVariant = src.match(/default: "([^"]*)"/)?.[1] ?? '';
+		for (const cls of ['disabled:bg-muted', 'disabled:text-muted-foreground', 'disabled:opacity-100']) {
+			expect(defaultVariant).toContain(cls);
+		}
+		expect(contrastRatio(token('--muted-foreground'), token('--muted'))).toBeGreaterThanOrEqual(3);
+	});
+
+	it('--radius has one source: --radius-base in tokens.css; no other file redefines --radius-base', () => {
+		const rootDecls = (file: string) =>
+			blocks(read(file)).filter((b) => b.selector === ':root').flatMap((b) => declarations(b.body));
+		const files = ['src/lib/styles/tokens.css', 'src/tailwind.css', 'src/app.css'];
+		const bases = files.flatMap((f) => rootDecls(f).filter(([n]) => n === '--radius-base').map(([, v]) => `${f}=${v}`));
+		expect(bases).toEqual(['src/lib/styles/tokens.css=0.5rem']);
+		const radii = files.flatMap((f) => rootDecls(f).filter(([n]) => n === '--radius').map(([, v]) => v));
+		expect(radii).toEqual(['var(--radius-base)']);
 	});
 });
 
