@@ -31,8 +31,7 @@ func (h *Handlers) chatAgents(ctx context.Context, tenantID string, settings ten
 		if profile.ID != ai.WorkspaceGuide {
 			available = module
 		}
-		enabled, set := settings.ChatAgents[profile.ID]
-		profiles = append(profiles, chatAgent{Profile: profile, Enabled: !set || enabled, Available: available, Assigned: assigned[profile.ID]})
+		profiles = append(profiles, chatAgent{Profile: profile, Enabled: settings.ChatAgentOn(profile.ID), Available: available, Assigned: assigned[profile.ID]})
 	}
 	return profiles
 }

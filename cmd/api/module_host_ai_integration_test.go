@@ -149,4 +149,22 @@ func TestModuleHostHistoryAndTasks(t *testing.T) {
 		_, err = host.Tasks().Get(outsider, task.ID)
 		require.ErrorIs(t, err, moduleapi.ErrNotFound)
 	})
+
+	t.Run("agent switches", func(t *testing.T) {
+		second := testutil.CreateTestTenant(t, pool)
+		_, err := h.tenantService.SetChatAgent(ctx, firm.ID, ai.MatterAssistant, false)
+		require.NoError(t, err)
+		enabled, err := host.AgentEnabled(owner, ai.MatterAssistant)
+		require.NoError(t, err)
+		require.False(t, enabled)
+		enabled, err = host.AgentEnabled(owner, ai.ProductFeedback)
+		require.NoError(t, err)
+		require.True(t, enabled, "unset agent is enabled")
+
+		// Another workspace's switch does not leak.
+		claims := createTestClaims(testutil.CreateTestUser(t, pool, uuid.NewString()+"@example.com"), "", second.ID, "owner")
+		enabled, err = host.AgentEnabled(contextWithClaims(ctx, claims), ai.MatterAssistant)
+		require.NoError(t, err)
+		require.True(t, enabled)
+	})
 }

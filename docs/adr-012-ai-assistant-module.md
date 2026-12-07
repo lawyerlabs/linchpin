@@ -156,6 +156,9 @@ self-hosted installs. This amendment supersedes the paid-entitlement parts of th
   chat-history access is.
 - Only the `assistant` module receives AI services: `Services.AI()` returns nil for every other module. Widening
   access is a deliberate core change.
+- The module enforces per-agent switches through `AIServices.AgentEnabled`. It reads `settings.chat_agents` with
+  the roster's rule: an unset agent counts as enabled. It does not include the AI off switch, which model calls
+  check separately. Unknown agent IDs return `ErrInvalid`.
 
 ### Receipt contract and future billing
 
