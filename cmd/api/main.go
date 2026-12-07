@@ -161,9 +161,14 @@ func isStableCoreSemver(s string) bool {
 	return true
 }
 
+// newInstalledDemoResetService keeps the seam's original signature while resetting each firm with the installed modules.
+func newInstalledDemoResetService(ctx context.Context, pool *pgxpool.Pool, seedScript demo.SeedScriptFunc) (*demo.ResetService, error) {
+	return demo.NewResetServiceWithModules(ctx, pool, seedScript, modules.Installed)
+}
+
 var (
 	newDemoStatusReader = demo.NewStatusReader
-	newDemoResetService = demo.NewResetService
+	newDemoResetService = newInstalledDemoResetService
 	mainDepsProvider    = defaultAPIMainDeps
 	apiMainExit         = os.Exit
 	configFatalExit     = os.Exit
@@ -328,6 +333,9 @@ func buildProductionAPIApplication(ctx context.Context, cfg *Config, pool apiPoo
 	if err := modules.Guard(ctx, pgxPool); err != nil {
 		return nil, err
 	}
+	if err := modules.CheckTenants(ctx, pgxPool); err != nil {
+		return nil, err
+	}
 	return buildInstalledAPIApplication(ctx, cfg, pgxPool)
 }
 
@@ -382,7 +390,7 @@ func buildInstalledAPIApplication(ctx context.Context, cfg *Config, pgxPool *pgx
 		log.Warn().Msg(credentials.EnvMasterKey + " is not set: provider keys and features that need them are unavailable")
 	}
 	credentialService := credentials.NewService(pgxPool, masterKeys)
-	tenantService := tenant.NewService(pgxPool)
+	tenantService := tenant.NewServiceWithRepository(tenant.NewRepository(pgxPool).WithModules(modules.Installed))
 	contactsService := contacts.NewService(pgxPool)
 	emailService := email.NewService(pgxPool).WithSealer(optionalSealer(credentialService))
 	pluginService := plugin.NewService(pgxPool, "./plugins")

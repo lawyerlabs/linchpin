@@ -169,6 +169,7 @@ linchpin/
 | [010](docs/adr-010-agent-runner-access.md) | How an AI agent runner gets access to matter work |
 | [011](docs/adr-011-document-templates.md) | Firm document templates |
 | [012](docs/adr-012-ai-assistant-module.md) | AI assistant module, free Workspace Guide and AI off switch |
+| [013](docs/adr-013-finance-module.md) | Finance module |
 
 ---
 

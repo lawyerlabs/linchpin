@@ -25,6 +25,16 @@ var Installed = Registry{}
 func Guard(ctx context.Context, pool *pgxpool.Pool) error {
 	return database.GuardModules(ctx, pool, Installed)
 }
+
+// Migrate applies shared module SQL first, then tenant SQL to every existing firm.
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
-	return database.MigrateModules(ctx, pool, Installed)
+	if err := database.MigrateModules(ctx, pool, Installed); err != nil {
+		return err
+	}
+	return database.MigrateTenantSchemas(ctx, pool, Installed)
+}
+
+// CheckTenants is read-only; it fails if any firm lacks shipped tenant module SQL.
+func CheckTenants(ctx context.Context, pool *pgxpool.Pool) error {
+	return database.CheckTenantModules(ctx, pool, Installed)
 }
