@@ -39,6 +39,7 @@ func Module() moduleapi.Module {
 		ID:      ID,
 		Version: Version,
 		Navigation: []moduleapi.NavigationEntry{
+			{Label: "Invoices", Path: "/finance/invoices"},
 			{Label: "Chart of accounts", Path: "/finance/accounts"},
 			{Label: "Journal", Path: "/finance/journal"},
 			{Label: "Trial balance", Path: "/finance/trial-balance"},

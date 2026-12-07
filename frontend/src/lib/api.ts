@@ -1677,6 +1677,11 @@ class ApiClient {
   }
 
   /** Authenticated request to a module's API path. Module DTOs stay in the module, not here. */
+  // Modules download authenticated files (e.g. PDFs) through this; a plain link would lack the token.
+  async downloadModuleFile(path: string, fileName: string) {
+    return this.downloadFile(path, fileName, "Failed to download file");
+  }
+
   async requestModule<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
     // Ledger writes are not idempotent; a retried POST after a lost response would duplicate them.
     return this.request<T>(method, path, body, false, method === 'GET' ? undefined : NO_RETRY);
