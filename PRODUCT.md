@@ -42,7 +42,7 @@ The aha moment is seeing a first matter on a starter workflow board — tasks, c
 
 ## Brand Commitments
 
-**Name:** Linchpin (v0.1.0, formerly Open Accounting during development).
+**Name:** Linchpin.
 
 **Voice:** calm, precise, professional. Plain English throughout — no jargon except established legal terms. Labels and messages read like a careful colleague, not a software manual.
 
