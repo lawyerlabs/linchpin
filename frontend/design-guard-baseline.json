@@ -275,8 +275,8 @@
     "hex": 0,
     "rgb": 0,
     "palette": 0,
-    "arbitrary": 1,
-    "rawControl": 4,
+    "arbitrary": 0,
+    "rawControl": 3,
     "styleLiteral": 0
   },
   "src/routes/invite/+page.svelte": {

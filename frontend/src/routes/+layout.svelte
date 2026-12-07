@@ -3,7 +3,7 @@
 	import { onMount } from 'svelte';
 	import '../tailwind.css';
 	import { page } from '$app/state';
-	import { api } from '#lib/api.ts';
+	import { api, type Tenant } from '#lib/api.ts';
 	import { aiEnabled } from '#lib/stores/ai.ts';
 	import { authStore, isAuthenticated as authState } from '#lib/stores/auth.ts';
 	import { loadTenantRole, resetTenantRole, tenantMatterLabels, tenantRole } from '#lib/stores/role.ts';
@@ -17,43 +17,15 @@
 	import MobileTopBar from '#lib/components/shell/MobileTopBar.svelte';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.ts';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
-	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import * as Field from '#lib/components/ui/field/index.ts';
-	import * as Alert from '#lib/components/ui/alert/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
-	import { Spinner } from '#lib/components/ui/spinner/index.ts';
 	import { goto } from '$app/navigation';
-	import { parseApiError } from '#lib/utils/tenant.ts';
+	import CreateOrganizationDialog from '#lib/components/CreateOrganizationDialog.svelte';
 
 	let { children } = $props();
 
 	let showCreate = $state(false);
-	let newName = $state('');
-	let newSlug = $state('');
-	let newVertical = $state('');
-	let isCreating = $state(false);
-	let createError = $state('');
 
-	function generateSlug() {
-		newSlug = newName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-	}
-
-	async function createTenantFromShell(e: Event) {
-		e.preventDefault();
-		createError = '';
-		isCreating = true;
-		try {
-			const tenant = await api.createTenant(newName, newSlug, undefined, newVertical || undefined);
-			showCreate = false;
-			newName = ''; newSlug = ''; newVertical = '';
-			await goto(`/dashboard?tenant=${tenant.id}`, { replace: true, reset: false });
-		} catch (err) {
-			createError = parseApiError(err);
-		} finally {
-			isCreating = false;
-		}
+	async function onTenantCreated(tenant: Tenant) {
+		await goto(`/dashboard?tenant=${tenant.id}`, { replace: true, reset: false });
 	}
 
 	const SIDEBAR_COLLAPSED_KEY = 'sidebar-collapsed';
@@ -196,75 +168,7 @@
 	</div>
 {/if}
 
-{#if showCreate}
-	<Dialog.Root
-		open
-		onOpenChange={(open) => {
-			if (!open) { showCreate = false; createError = ''; }
-		}}
-	>
-		<Dialog.Content class="max-h-dvh overflow-y-auto sm:max-w-lg">
-			<Dialog.Title id="shell-create-org-title">{m.modal_createOrganization()}</Dialog.Title>
-
-			{#if createError}
-				<Alert.Root variant="destructive" role="alert" class="mb-3">
-					<Alert.Description>{createError}</Alert.Description>
-				</Alert.Root>
-			{/if}
-
-			<form onsubmit={createTenantFromShell}>
-				<Field.Field class="mb-3">
-					<Label for="shell-name">{m.modal_organizationName()}</Label>
-					<Input
-						type="text"
-						id="shell-name"
-						autofocus
-						bind:value={newName}
-						oninput={generateSlug}
-						required
-						maxlength={120}
-						placeholder="My Firm"
-					/>
-				</Field.Field>
-
-				<Field.Field class="mb-3">
-					<Label for="shell-slug">{m.modal_urlIdentifier()}</Label>
-					<Input
-						type="text"
-						id="shell-slug"
-						bind:value={newSlug}
-						required
-						pattern="[a-z0-9][a-z0-9-]*[a-z0-9]"
-						placeholder="my-firm"
-					/>
-					<small>{m.onb_identifierHelp()}</small>
-				</Field.Field>
-
-				<div class="mt-4 flex flex-wrap justify-end gap-2 max-md:flex-col-reverse">
-					<Button
-						variant="outline"
-						type="button"
-						disabled={isCreating}
-						onclick={() => { showCreate = false; createError = ''; newVertical = ''; }}
-					>
-						{m.common_cancel()}
-					</Button>
-					<Button
-						type="submit"
-						disabled={isCreating}
-					>
-						{#if isCreating}
-							<Spinner class="mr-2 size-4" aria-hidden="true" />
-							{m.onb_creating()}
-						{:else}
-							{m.modal_createOrganization()}
-						{/if}
-					</Button>
-				</div>
-			</form>
-		</Dialog.Content>
-	</Dialog.Root>
-{/if}
+<CreateOrganizationDialog bind:open={showCreate} oncreated={onTenantCreated} />
 
 <Toaster />
 

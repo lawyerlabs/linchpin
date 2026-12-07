@@ -1,14 +1,10 @@
 <script lang="ts">
 	import * as Alert from '#lib/components/ui/alert/index.js';
-	import * as Dialog from '#lib/components/ui/dialog/index.js';
-	import * as Field from '#lib/components/ui/field/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import { Label } from '#lib/components/ui/label/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import SetupCenter from '#lib/components/SetupCenter.svelte';
+	import CreateOrganizationDialog from '#lib/components/CreateOrganizationDialog.svelte';
 	import { hasCompanyProfile, parseApiError } from '#lib/utils/tenant.ts';
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
@@ -26,15 +22,9 @@
 	let selectedTenant = $state<Tenant | null>(null);
 	let isLoading = $state(true);
 	let error = $state('');
-	// dialog-scoped error shown inside Dialog.Content
-	let dialogError = $state('');
-	let isCreating = $state(false);
 	// Set when onboarding finished but a starter board or sample matter failed; outlives the wizard.
 	let setupNotice = $state('');
 	let showCreateTenant = $state(false);
-	let newTenantName = $state('');
-	let newTenantSlug = $state('');
-	let newTenantVertical = $state('');
 	// Only roles that may edit tenant settings get the wizard, so read-only members are never trapped.
 	const selectedRole = $derived(
 		tenants.find((membership) => membership.tenant.id === selectedTenant?.id)?.role
@@ -87,39 +77,12 @@
 		}
 	});
 
-	async function createTenant(e: Event) {
-		e.preventDefault();
-		dialogError = '';
-		isCreating = true;
-
-		try {
-			const tenant = await api.createTenant(
-				newTenantName,
-				newTenantSlug,
-				undefined,
-				newTenantVertical || undefined
-			);
-			tenants = [...tenants, { tenant, role: 'owner', is_default: tenants.length === 0 }];
-			const url = new URL(page.url.href);
-			url.searchParams.set('tenant', tenant.id);
-			await goto(url.toString(), { replace: true, reset: false });
-			selectedTenant = tenant;
-			showCreateTenant = false;
-			newTenantName = '';
-			newTenantSlug = '';
-			newTenantVertical = '';
-		} catch (err) {
-			dialogError = parseApiError(err);
-		} finally {
-			isCreating = false;
-		}
-	}
-
-	function generateSlug() {
-		newTenantSlug = newTenantName
-			.toLowerCase()
-			.replace(/[^a-z0-9]+/g, '-')
-			.replace(/^-|-$/g, '');
+	async function onTenantCreated(tenant: Tenant) {
+		tenants = [...tenants, { tenant, role: 'owner', is_default: tenants.length === 0 }];
+		const url = new URL(page.url.href);
+		url.searchParams.set('tenant', tenant.id);
+		await goto(url.toString(), { replace: true, reset: false });
+		selectedTenant = tenant;
 	}
 </script>
 
@@ -162,6 +125,7 @@
 	{:else if tenants.length === 0}
 		<EmptyState
 			icon={Building2}
+			headingLevel={2}
 			title={m.dashboard_welcome()}
 			description={m.dashboard_createFirst()}
 			action={{ label: m.dashboard_createOrganization(), onclick: () => (showCreateTenant = true) }}
@@ -219,69 +183,4 @@
 	{/if}
 </div>
 
-{#if showCreateTenant}
-	<Dialog.Root
-		open
-		onOpenChange={(open) => {
-			if (!open) { showCreateTenant = false; dialogError = ''; }
-		}}
-	>
-		<Dialog.Content class="max-h-[90dvh] overflow-y-auto sm:max-w-3xl [&>form]:min-w-0">
-			<Dialog.Title id="create-org-title">{m.modal_createOrganization()}</Dialog.Title>
-
-			{#if dialogError}
-				<Alert.Root variant="destructive" role="alert" class="mb-3">
-					<Alert.Description>{dialogError}</Alert.Description>
-				</Alert.Root>
-			{/if}
-
-			<form onsubmit={createTenant}>
-				<Field.Field class="mb-3">
-					<Label for="name">{m.modal_organizationName()}</Label>
-					<Input
-						type="text"
-						id="name"
-						autofocus
-						bind:value={newTenantName}
-						oninput={generateSlug}
-						required
-						maxlength={120}
-						placeholder="My Firm"
-					/>
-				</Field.Field>
-
-				<Field.Field class="mb-3">
-					<Label for="slug">{m.modal_urlIdentifier()}</Label>
-					<Input
-						type="text"
-						id="slug"
-						bind:value={newTenantSlug}
-						required
-						pattern="[a-z0-9][a-z0-9-]*[a-z0-9]"
-						placeholder="my-firm"
-					/>
-					<small>{m.onb_identifierHelp()}</small>
-				</Field.Field>
-
-				<div class="mt-4 flex flex-wrap justify-end gap-2 max-md:flex-col-reverse">
-					<Button
-						variant="outline"
-						type="button"
-						disabled={isCreating}
-						onclick={() => { showCreateTenant = false; dialogError = ''; newTenantVertical = ''; }}
-					>
-						{m.common_cancel()}
-					</Button>
-					<Button type="submit" disabled={isCreating}>
-						{#if isCreating}
-							<Spinner class="mr-2 size-4" />
-							{m.onb_creating()}
-						{:else}
-							{m.modal_createOrganization()}
-						{/if}
-					</Button>
-				</div>
-			</form>
-		</Dialog.Content>
-	</Dialog.Root>
-{/if}
+<CreateOrganizationDialog bind:open={showCreateTenant} oncreated={onTenantCreated} />
