@@ -42,6 +42,9 @@ var LedgerJournalStatuses = []string{string(StatusPosted), string(StatusVoided)}
 const (
 	// SourceTypeJournalTemplate marks journal entries generated from reusable templates.
 	SourceTypeJournalTemplate = "JOURNAL_TEMPLATE"
+	// SourceTypeInvoice marks the posting of an invoice, bill or credit note. Only invoicing may set
+	// it; the document, not the generic journal routes, owns the entry's lifecycle.
+	SourceTypeInvoice = "INVOICE"
 	// sourceTypeVoid marks the reversal that voiding creates. Clients may not set it.
 	sourceTypeVoid = "VOID"
 )

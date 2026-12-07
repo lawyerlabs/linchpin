@@ -1,6 +1,7 @@
 package finance
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -42,6 +43,9 @@ func createJournalEntry(c *call, w http.ResponseWriter, r *http.Request) (int, a
 		return 0, nil, err
 	}
 	req := body.CreateJournalEntryRequest
+	if req.SourceType == accounting.SourceTypeInvoice {
+		return 0, nil, badRequest("source_type INVOICE is reserved for invoice postings")
+	}
 	req.UserID = c.userID
 	req.EntryDate = time.Now()
 	if date != nil {
@@ -68,6 +72,9 @@ func postJournalEntry(c *call, w http.ResponseWriter, r *http.Request) (int, any
 	if strings.TrimSpace(req.Reason) == "" {
 		return 0, nil, badRequest("Post reason is required")
 	}
+	if err := refuseInvoiceEntry(c, r, id); err != nil {
+		return 0, nil, err
+	}
 	if err := c.svc.PostJournalEntry(r.Context(), c.schema, c.tenantID, id, c.userID, req.Reason); err != nil {
 		return 0, nil, err
 	}
@@ -88,6 +95,9 @@ func voidJournalEntry(c *call, w http.ResponseWriter, r *http.Request) (int, any
 	}
 	if strings.TrimSpace(req.Reason) == "" {
 		return 0, nil, badRequest("Void reason is required")
+	}
+	if err := refuseInvoiceEntry(c, r, id); err != nil {
+		return 0, nil, err
 	}
 	reversal, err := c.svc.VoidJournalEntry(r.Context(), c.schema, c.tenantID, id, c.userID, req.Reason)
 	return http.StatusOK, reversal, err
@@ -218,4 +228,17 @@ func accountBalance(c *call, w http.ResponseWriter, r *http.Request) (int, any, 
 	}
 	balance, err := c.svc.GetAccountBalance(r.Context(), c.schema, c.tenantID, c.userID, id, asOf)
 	return http.StatusOK, map[string]any{"account_id": id, "as_of_date": asOf.Format("2006-01-02"), "balance": balance}, err
+}
+
+// refuseInvoiceEntry keeps invoice postings in step with their document: only the invoice routes
+// may post or void them.
+func refuseInvoiceEntry(c *call, r *http.Request, id string) error {
+	entry, err := c.svc.GetJournalEntry(r.Context(), c.schema, c.tenantID, c.userID, id)
+	if err != nil {
+		return err
+	}
+	if entry.SourceType == accounting.SourceTypeInvoice {
+		return fmt.Errorf("%w: this entry belongs to an invoice; void the invoice instead", accounting.ErrStateConflict)
+	}
+	return nil
 }
