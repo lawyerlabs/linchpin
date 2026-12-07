@@ -123,6 +123,7 @@ type User struct {
 // TenantUser represents a user's membership in a tenant
 type TenantUser struct {
 	Name      string    `json:"name,omitempty"`
+	Email     string    `json:"email,omitempty"`
 	TenantID  string    `json:"tenant_id"`
 	UserID    string    `json:"user_id"`
 	Role      string    `json:"role"`

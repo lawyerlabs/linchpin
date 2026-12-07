@@ -18,6 +18,7 @@
 		type UserInvitation
 	} from '#lib/api.ts';
 	import ErrorAlert from '#lib/components/ErrorAlert.svelte';
+	import SkeletonRows from '#lib/components/SkeletonRows.svelte';
 	import TeamAgentMembers from '#lib/components/TeamAgentMembers.svelte';
 	import { tenantRole } from '#lib/stores/role.ts';
 	import TeamChatAgents from '#lib/components/TeamChatAgents.svelte';
@@ -28,6 +29,7 @@
 	import SettingsPageFrame from '#lib/components/settings/SettingsPageFrame.svelte';
 	import SettingsPageHeader from '#lib/components/settings/SettingsPageHeader.svelte';
 	import { parseApiError } from '#lib/utils/tenant.ts';
+	import { userLabel, userLabelById } from '#lib/utils/userLabel.ts';
 
 	let tenantId = $derived(page.url.searchParams.get('tenant') || '');
 	let canManageAgents = $derived($tenantRole === 'owner' || $tenantRole === 'admin');
@@ -159,7 +161,7 @@
 
 		try {
 			await api.updateTenantUserRole(tenantId, user.user_id, nextRole);
-			success = `Updated ${user.user_id} to ${formatRole(nextRole)}`;
+			success = m.users_successRoleUpdated({ name: userLabel(user), role: formatRole(nextRole) });
 			await loadWorkspace(false);
 		} catch (err) {
 			error = parseApiError(err);
@@ -184,7 +186,7 @@
 		try {
 			await api.updateTenantUserStatus(tenantId, user.user_id, isActive);
 			users = users.map((item) => (item.user_id === user.user_id ? { ...item, is_active: isActive } : item));
-			success = isActive ? m.users_successRestored({ user: user.user_id }) : m.users_successSuspended({ user: user.user_id });
+			success = isActive ? m.users_successRestored({ user: userLabel(user) }) : m.users_successSuspended({ user: userLabel(user) });
 			if (selectedUserId === user.user_id) {
 				await loadUserSecurity(user.user_id, false);
 			}
@@ -215,7 +217,7 @@
 				selectedUserId = '';
 				clearUserSecurityState();
 			}
-			success = `Removed ${user.user_id}`;
+			success = m.users_successRemoved({ name: userLabel(user) });
 		} catch (err) {
 			error = parseApiError(err);
 		} finally {
@@ -288,7 +290,7 @@
 
 		try {
 			await api.revokeTenantUserAuthSession(tenantId, selectedUserId, session.id);
-			success = `Revoked session ${session.id}`;
+			success = m.users_successSessionRevoked({ name: userLabelById(selectedUserId, users) });
 			await loadUserSecurity(selectedUserId, false);
 		} catch (err) {
 			error = parseApiError(err);
@@ -302,7 +304,7 @@
 			return;
 		}
 
-		if (!(await confirmAction({ title: m.users_revokeSessions(), body: m.users_confirmRevokeAllSessions({ user: selectedUser?.name ?? selectedUserId }), confirmLabel: m.users_revokeSessions(), destructive: true }))) {
+		if (!(await confirmAction({ title: m.users_revokeSessions(), body: m.users_confirmRevokeAllSessions({ user: userLabelById(selectedUserId, users) }), confirmLabel: m.users_revokeSessions(), destructive: true }))) {
 			return;
 		}
 
@@ -312,7 +314,7 @@
 
 		try {
 			await api.revokeTenantUserAuthSessions(tenantId, selectedUserId);
-			success = `Revoked all active sessions for ${selectedUserId}`;
+			success = m.users_successSessionsRevoked({ name: userLabelById(selectedUserId, users) });
 			await loadUserSecurity(selectedUserId, false);
 		} catch (err) {
 			error = parseApiError(err);
@@ -336,7 +338,7 @@
 
 		try {
 			await api.revokeTenantUserAPIToken(tenantId, selectedUserId, token.id);
-			success = `Revoked API token ${token.name}`;
+			success = m.users_successTokenRevoked({ name: token.name });
 			await loadUserSecurity(selectedUserId, false);
 		} catch (err) {
 			error = parseApiError(err);
@@ -366,7 +368,7 @@
 			inviteEmail = '';
 			inviteRole = 'viewer';
 			if (invitation.email_sent) {
-				success = `Invitation emailed to ${invitation.email}`;
+				success = m.users_inviteCreatedEmail({ email: invitation.email });
 			} else if (invitation.invite_url) {
 				inviteLink = { email: invitation.email, url: invitation.invite_url };
 			}
@@ -393,7 +395,7 @@
 		try {
 			await api.revokeInvitation(tenantId, invitation.id);
 			invitations = invitations.filter((item) => item.id !== invitation.id);
-			success = `Revoked invitation for ${invitation.email}`;
+			success = m.users_successInvitationRevoked({ email: invitation.email });
 		} catch (err) {
 			error = parseApiError(err);
 		} finally {
@@ -443,7 +445,7 @@
 			<TeamChatAgents {tenantId} />
 		{/key}
 	{:else if isLoading}
-		<div class="loading text-center p-8 text-muted-foreground">{m.common_loading()}</div>
+		<SkeletonRows rows={5} columns={6} />
 	{:else if !tenantId}
 		<Card.Root class="empty-state text-center p-8 text-muted-foreground p-4 md:p-6">
 			<p>
@@ -480,12 +482,12 @@
 						<Table.Body>
 							{#each users as user (user.user_id)}
 								<Table.Row>
-									<Table.Cell data-label="User" class="mono font-mono">{user.user_id}</Table.Cell>
-									<Table.Cell data-label="Role">
+									<Table.Cell data-label={m.users_colUser()}>{userLabel(user)}</Table.Cell>
+									<Table.Cell data-label={m.users_colRole()}>
 										{#if canEditUser(user)}
 											<NativeSelect
 												class="role-select w-[150px]"
-												aria-label={m.users_roleFor({ user: user.user_id })}
+												aria-label={m.users_roleFor({ user: userLabel(user) })}
 												name={`role-${user.user_id}`}
 												value={selectedRoles[user.user_id] || user.role}
 												onchange={(event) => changeSelectedRole(user.user_id, event)}
@@ -575,6 +577,7 @@
 		{#if selectedUser}
 			<UserSecurityPanel
 				user={selectedUser}
+				{users}
 				sessions={userSessions}
 				tokens={userTokens}
 				events={userSecurityEvents}
@@ -631,20 +634,20 @@
 			{#if inviteLink}
 				<div class="card mt-3 grid gap-2">
 					<p>
-						Invitation created for {inviteLink.email}. Email isn't set up, so send this link yourself. It works once and expires in 7 days.
+						{m.users_inviteLinkDesc({ email: inviteLink.email })}
 					</p>
 					<div class="flex items-center gap-2">
-						<Input class="mono font-mono" readonly value={inviteLink.url} aria-label="Invitation link" />
+						<Input class="mono font-mono" readonly value={inviteLink.url} aria-label={m.settings_invitationLinkLabel()} />
 						<Button
 							type="button"
 							variant="outline"
 							onclick={() =>
 								navigator.clipboard
 									.writeText(inviteLink?.url ?? '')
-									.then(() => (success = 'Invitation link copied'))
-									.catch(() => (error = 'Could not copy. Select the link and copy it yourself.'))}
+									.then(() => (success = m.users_inviteLinkCopied()))
+									.catch(() => (error = m.users_inviteLinkCopyFailed()))}
 						>
-							Copy
+							{m.users_inviteLinkCopy()}
 						</Button>
 					</div>
 				</div>
@@ -680,21 +683,15 @@
 							{#each invitations as invitation (invitation.id)}
 								<Table.Row>
 									<Table.Cell data-label={m.common_email()}>{invitation.email}</Table.Cell>
-									<Table.Cell data-label="Role">
+									<Table.Cell data-label={m.users_colRole()}>
 										<span
 											class="role-badge inline-flex items-center min-h-7 py-1 px-[0.6rem] bg-primary/10 text-primary font-bold whitespace-nowrap"
 											>{formatRole(invitation.role)}</span
 										>
 									</Table.Cell>
-									<Table.Cell data-label="Invited by" class="mono font-mono"
-										>{invitation.invited_by}</Table.Cell
-									>
-									<Table.Cell data-label="Expires"
-										>{formatDateTime(invitation.expires_at)}</Table.Cell
-									>
-									<Table.Cell data-label="Created"
-										>{formatDateTime(invitation.created_at)}</Table.Cell
-									>
+									<Table.Cell data-label={m.users_colInvitedBy()}>{userLabelById(invitation.invited_by, users)}</Table.Cell>
+									<Table.Cell data-label={m.users_colExpires()}>{formatDateTime(invitation.expires_at)}</Table.Cell>
+									<Table.Cell data-label={m.users_colCreated()}>{formatDateTime(invitation.created_at)}</Table.Cell>
 									<Table.Cell data-label={m.common_actions()}>
 										<Button
 											variant="destructive"
