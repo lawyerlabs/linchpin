@@ -95,7 +95,8 @@ func (s *Service) Update(ctx context.Context, schemaName, tenantID, id string, r
 	if err := s.repo.Update(ctx, schemaName, code, closed); err != nil {
 		return nil, err
 	}
-	return code, nil
+	// Re-read: a save without a rate change keeps whatever rate is stored now, not the one read above.
+	return s.Get(ctx, schemaName, tenantID, id)
 }
 
 // closePeriod ends the current rate the day before effectiveFrom. A change must start after
