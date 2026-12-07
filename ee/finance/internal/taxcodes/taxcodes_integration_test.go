@@ -174,3 +174,26 @@ func TestTaxCodes_ConcurrentRateChangesDoNotOverlap(t *testing.T) {
 	assert.Equal(t, "13", got.RateOn(time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)).String())
 	assert.Equal(t, "15", got.RateOn(time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)).String())
 }
+
+// A name-only save built from a read taken before a rate change must not restore the old rate.
+func TestTaxCodes_StaleNameUpdateKeepsNewRate(t *testing.T) {
+	pool := testutil.SetupTestDB(t)
+	tenant := financeTenant(t, pool)
+	ctx := context.Background()
+	tc, repo := newService(t, pool)
+
+	stale, err := tc.GetByCode(ctx, tenant.SchemaName, tenant.ID, "HST13")
+	require.NoError(t, err)
+	from := "2027-01-01"
+	fifteen := decimal.NewFromInt(15)
+	_, err = tc.Update(ctx, tenant.SchemaName, tenant.ID, stale.ID, &taxcodes.UpdateRequest{Rate: &fifteen, RateEffectiveFrom: &from})
+	require.NoError(t, err)
+
+	stale.Name = "HST renamed"
+	require.NoError(t, repo.Update(ctx, tenant.SchemaName, stale, nil))
+
+	got, err := tc.GetByCode(ctx, tenant.SchemaName, tenant.ID, "HST13")
+	require.NoError(t, err)
+	assert.Equal(t, "15", got.Rate.String())
+	assert.Equal(t, "HST renamed", got.Name)
+}

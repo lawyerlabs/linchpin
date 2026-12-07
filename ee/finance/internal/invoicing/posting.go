@@ -99,6 +99,9 @@ func (s *Service) post(ctx context.Context, schema, userID string, inv *Invoice)
 	}
 	var lines []accounting.CreateJournalEntryLineReq
 	for _, key := range order {
+		if net[key].IsZero() {
+			continue // free lines stay on the invoice; a zero journal line is invalid
+		}
 		l := leg(key.account, net[key], netIsDebit)
 		l.TaxRate, l.TaxCodeID = legs[key].TaxRate, legs[key].TaxCodeID
 		lines = append(lines, l)
@@ -115,6 +118,14 @@ func (s *Service) post(ctx context.Context, schema, userID string, inv *Invoice)
 		lines = append(lines, control)
 	} else {
 		lines = append([]accounting.CreateJournalEntryLineReq{control}, lines...)
+	}
+
+	if l, ok := baseRoundingLine(lines, inv); ok {
+		l.AccountID = lines[1].AccountID // the first net (or tax) leg absorbs the cent
+		if netIsDebit {
+			l.AccountID = lines[0].AccountID
+		}
+		lines = append(lines, l)
 	}
 
 	sourceID := inv.ID
@@ -146,4 +157,28 @@ func description(t InvoiceType) string {
 		return "Supplier credit note"
 	}
 	return "Sales invoice"
+}
+
+// baseRoundingLine returns a base-currency line that offsets the cent the ledger's per-line
+// base rounding can leave between debits and credits on a foreign-currency document.
+func baseRoundingLine(lines []accounting.CreateJournalEntryLineReq, inv *Invoice) (accounting.CreateJournalEntryLineReq, bool) {
+	diff := decimal.Zero
+	for _, l := range lines {
+		rate := l.ExchangeRate
+		if rate.IsZero() {
+			rate = decimal.NewFromInt(1)
+		}
+		diff = diff.Add(l.DebitAmount.Mul(rate).Round(2)).Sub(l.CreditAmount.Mul(rate).Round(2))
+	}
+	if diff.IsZero() {
+		return accounting.CreateJournalEntryLineReq{}, false
+	}
+	// Empty currency posts in the firm's base currency at rate 1.
+	l := accounting.CreateJournalEntryLineReq{Description: inv.InvoiceNumber + " FX rounding"}
+	if diff.IsPositive() {
+		l.CreditAmount = diff
+	} else {
+		l.DebitAmount = diff.Neg()
+	}
+	return l, true
 }

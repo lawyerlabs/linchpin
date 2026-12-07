@@ -179,10 +179,15 @@ func (r *GORMRepository) Update(ctx context.Context, schemaName string, code *Ta
 				return err
 			}
 		}
-		res := codes.Where("id = ? AND tenant_id = ?", code.ID, code.TenantID).Updates(map[string]interface{}{
-			"name": code.Name, "rate": code.Rate.String(), "applies_to": string(code.AppliesTo),
+		values := map[string]interface{}{
+			"name": code.Name, "applies_to": string(code.AppliesTo),
 			"itc_percent": code.ITCPercent.String(), "is_active": code.IsActive,
-		})
+		}
+		// Only a checked rate change writes the rate; otherwise a stale read could undo one.
+		if closed != nil {
+			values["rate"] = code.Rate.String()
+		}
+		res := codes.Where("id = ? AND tenant_id = ?", code.ID, code.TenantID).Updates(values)
 		if res.Error != nil {
 			return fmt.Errorf("update tax code: %w", res.Error)
 		}
@@ -196,11 +201,11 @@ func (r *GORMRepository) Update(ctx context.Context, schemaName string, code *Ta
 		if err != nil {
 			return err
 		}
-		values := map[string]interface{}{
+		history := map[string]interface{}{
 			"tenant_id": code.TenantID, "tax_code_id": code.ID, "rate": closed.Rate.String(),
 			"valid_from": closed.ValidFrom, "valid_to": closed.ValidTo,
 		}
-		if err := rates.Create(values).Error; err != nil {
+		if err := rates.Create(history).Error; err != nil {
 			return fmt.Errorf("record previous tax rate: %w", err)
 		}
 		return nil

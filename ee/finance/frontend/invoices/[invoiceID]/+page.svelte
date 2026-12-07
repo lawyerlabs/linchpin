@@ -75,7 +75,7 @@
 			// Load open invoices for the same contact (for apply-credit form)
 			if (
 				(inv.invoice_type === 'CREDIT_NOTE' || inv.invoice_type === 'PURCHASE_CREDIT_NOTE') &&
-				(inv.status === 'SENT' || inv.status === 'PARTIALLY_PAID')
+				appliableStatus(inv.status)
 			) {
 				const targetType = inv.invoice_type === 'CREDIT_NOTE' ? 'SALES' : 'PURCHASE';
 				const open = await financeApi.listInvoices(tenant, {
@@ -149,8 +149,13 @@
 		return (
 			canEdit &&
 			isCreditNote() &&
-			(invoice?.status === 'SENT' || invoice?.status === 'PARTIALLY_PAID')
+			appliableStatus(invoice?.status)
 		);
+	}
+
+	// Matches the backend: an unapplied credit note past its due date turns OVERDUE and stays appliable.
+	function appliableStatus(status: string | undefined) {
+		return status === 'SENT' || status === 'PARTIALLY_PAID' || status === 'OVERDUE';
 	}
 
 	// --- Actions ---
@@ -159,8 +164,9 @@
 		actionLoading = true;
 		actionError = '';
 		try {
-			invoice = await financeApi.sendInvoice(tenantId, invoice.id);
-			applications = [];
+			await financeApi.sendInvoice(tenantId, invoice.id);
+			// Reload so a sent credit note gets its applications and open invoices.
+			await load();
 		} catch (err) {
 			actionError = parseApiError(err);
 		} finally {

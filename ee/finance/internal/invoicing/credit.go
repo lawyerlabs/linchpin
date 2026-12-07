@@ -21,6 +21,11 @@ func appliable(status InvoiceStatus) bool {
 // currency. The ledger is untouched: the credit note's own entry already moved the control account.
 // A repeated RequestID returns the first response; reusing it with a different body is refused.
 func (s *Service) ApplyCredit(ctx context.Context, schema, tenantID, userID, creditNoteID string, req *ApplyCreditRequest) ([]CreditApplication, error) {
+	for i := range req.Allocations {
+		if id, err := uuid.Parse(req.Allocations[i].InvoiceID); err == nil {
+			req.Allocations[i].InvoiceID = id.String()
+		}
+	}
 	if req.RequestID == "" {
 		return s.applyCredit(ctx, schema, tenantID, userID, creditNoteID, req)
 	}
@@ -84,10 +89,14 @@ func (s *Service) applyCredit(ctx context.Context, schema, tenantID, userID, cre
 	}
 	ids := []string{creditNoteID}
 	seen := map[string]bool{}
-	for i, a := range req.Allocations {
-		if _, err := uuid.Parse(a.InvoiceID); err != nil {
+	for i := range req.Allocations {
+		id, err := uuid.Parse(req.Allocations[i].InvoiceID)
+		if err != nil {
 			return nil, invalid("allocation %d: invoice_id must be a UUID", i+1)
 		}
+		// Canonical form, so two spellings of one ID cannot pass the duplicate check.
+		req.Allocations[i].InvoiceID = id.String()
+		a := req.Allocations[i]
 		if seen[a.InvoiceID] || a.InvoiceID == creditNoteID {
 			return nil, invalid("allocation %d: invoice listed more than once", i+1)
 		}
@@ -214,9 +223,38 @@ func (s *Service) ListCreditApplications(ctx context.Context, schema, tenantID, 
 	if !includeReversed {
 		q = q.Where("reversed_at IS NULL")
 	}
-	out := []CreditApplication{}
-	if err := q.Order("applied_at, id").Find(&out).Error; err != nil {
+	var apps []CreditApplication
+	if err := q.Order("applied_at, id").Find(&apps).Error; err != nil {
 		return nil, fmt.Errorf("list credit applications: %w", err)
+	}
+	// The counterpart document may sit on a matter the actor cannot see; drop those rows.
+	others := make([]string, 0, len(apps))
+	for _, a := range apps {
+		others = append(others, a.CreditNoteID, a.InvoiceID)
+	}
+	out := []CreditApplication{}
+	if len(apps) == 0 {
+		return out, nil
+	}
+	docs, err := s.table(ctx, schema, "invoices")
+	if err != nil {
+		return nil, err
+	}
+	if docs, err = s.visible(ctx, docs, schema, tenantID, userID); err != nil {
+		return nil, err
+	}
+	var visibleIDs []string
+	if err := docs.Where("tenant_id = ? AND id IN ?", tenantID, others).Pluck("id", &visibleIDs).Error; err != nil {
+		return nil, fmt.Errorf("check credit application visibility: %w", err)
+	}
+	seen := make(map[string]bool, len(visibleIDs))
+	for _, id := range visibleIDs {
+		seen[id] = true
+	}
+	for _, a := range apps {
+		if seen[a.CreditNoteID] && seen[a.InvoiceID] {
+			out = append(out, a)
+		}
 	}
 	return out, nil
 }

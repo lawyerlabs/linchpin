@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 
@@ -293,4 +294,73 @@ func TestGetInvoicePDF_RestrictedMatter404(t *testing.T) {
 	other := e.as("accountant")
 	status, _ := other.do(http.MethodGet, "/invoices/"+inv.ID+"/pdf", "")
 	require.Equal(t, http.StatusNotFound, status)
+}
+
+// Two spellings of one invoice ID are one allocation, not two.
+func TestApplyCreditRejectsSameInvoiceTwiceInOtherCase(t *testing.T) {
+	e := newLedgerEnv(t)
+	contact, _ := e.seedClient(t, "CUSTOMER", nil)
+	inv := e.createInvoice(t, "SALES", contact, "", "50.00")
+	cn := e.createInvoice(t, "CREDIT_NOTE", contact, "", "10.00")
+	e.invoiceAction(t, inv.ID, "send", http.StatusOK)
+	e.invoiceAction(t, cn.ID, "send", http.StatusOK)
+
+	status, body := e.do(http.MethodPost, "/invoices/"+cn.ID+"/credit-applications",
+		fmt.Sprintf(`{"allocations":[{"invoice_id":%q,"amount":"5.00"},{"invoice_id":%q,"amount":"5.00"}]}`, inv.ID, strings.ToUpper(inv.ID)))
+	require.Equal(t, http.StatusBadRequest, status, string(body))
+	require.True(t, e.getInvoice(t, inv.ID).AmountPaid.IsZero())
+}
+
+// An application is listed only when both of its documents are visible to the actor.
+func TestCreditApplicationsHideRestrictedCounterpart(t *testing.T) {
+	e := newLedgerEnv(t)
+	restricted := true
+	contact, matter := e.seedClient(t, "CUSTOMER", &restricted)
+	inv := e.createInvoice(t, "SALES", contact, matter, "50.00")
+	cn := e.createInvoice(t, "CREDIT_NOTE", contact, "", "10.00")
+	e.invoiceAction(t, inv.ID, "send", http.StatusOK)
+	e.invoiceAction(t, cn.ID, "send", http.StatusOK)
+	status, body := e.do(http.MethodPost, "/invoices/"+cn.ID+"/credit-applications",
+		fmt.Sprintf(`{"allocations":[{"invoice_id":%q,"amount":"5.00"}]}`, inv.ID))
+	require.Equal(t, http.StatusCreated, status, string(body))
+
+	status, body = e.do(http.MethodGet, "/invoices/"+cn.ID+"/credit-applications", "")
+	require.Equal(t, http.StatusOK, status)
+	require.Contains(t, string(body), inv.ID)
+
+	other := e.as("accountant")
+	status, body = other.do(http.MethodGet, "/invoices/"+cn.ID+"/credit-applications", "")
+	require.Equal(t, http.StatusOK, status, string(body))
+	require.JSONEq(t, `[]`, string(body))
+}
+
+// A free line in its own tax group must not block sending; it posts no journal line.
+func TestSendWithFreeLineInOwnGroup(t *testing.T) {
+	e := newLedgerEnv(t)
+	contact, _ := e.seedClient(t, "CUSTOMER", nil)
+	status, body := e.do(http.MethodPost, "/invoices", fmt.Sprintf(`{"invoice_type":"SALES","contact_id":%q,"issue_date":"2026-03-01",
+		"lines":[{"description":"Advice","quantity":"1","unit_price":"100","tax_code":"HST13"},
+		         {"description":"Courtesy","quantity":"1","unit_price":"0","tax_code":"ZERO"}]}`, contact))
+	require.Equal(t, http.StatusCreated, status, string(body))
+	var inv invoiceDoc
+	require.NoError(t, json.Unmarshal(body, &inv))
+	e.invoiceAction(t, inv.ID, "send", http.StatusOK)
+	_, balanced := e.trialBalance(t)
+	require.True(t, balanced)
+}
+
+// Per-line base rounding at a fractional rate leaves a cent; the posting absorbs it.
+func TestSendForeignCurrencyBalancesInBase(t *testing.T) {
+	e := newLedgerEnv(t)
+	contact, _ := e.seedClient(t, "CUSTOMER", nil)
+	for _, typ := range []string{"SALES", "PURCHASE", "CREDIT_NOTE", "PURCHASE_CREDIT_NOTE"} {
+		status, body := e.do(http.MethodPost, "/invoices", fmt.Sprintf(`{"invoice_type":%q,"contact_id":%q,"issue_date":"2026-03-01",
+			"currency":"USD","exchange_rate":"1.25","lines":[{"description":"Fee","quantity":"1","unit_price":"0.05","tax_code":"HST13"}]}`, typ, contact))
+		require.Equal(t, http.StatusCreated, status, string(body))
+		var inv invoiceDoc
+		require.NoError(t, json.Unmarshal(body, &inv))
+		e.invoiceAction(t, inv.ID, "send", http.StatusOK)
+	}
+	_, balanced := e.trialBalance(t)
+	require.True(t, balanced)
 }

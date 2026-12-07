@@ -138,6 +138,9 @@ describe('Finance invoice detail page', () => {
 
 	it('calls sendInvoice and updates status', async () => {
 		financeMock.sendInvoice.mockResolvedValue(makeInvoice({ status: 'SENT' }));
+		financeMock.getInvoice
+			.mockResolvedValueOnce(makeInvoice({ status: 'DRAFT' }))
+			.mockResolvedValue(makeInvoice({ status: 'SENT' }));
 		render(InvoiceDetailPage);
 		await fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
 		expect(financeMock.sendInvoice).toHaveBeenCalledWith('t1', 'inv1');
@@ -224,6 +227,22 @@ describe('Finance credit note detail page', () => {
 	});
 
 	it('shows Apply credit button for open credit note', async () => {
+		render(InvoiceDetailPage);
+		expect(await screen.findByRole('button', { name: 'Apply credit' })).toBeVisible();
+	});
+
+	it('offers Apply credit right after sending a draft credit note', async () => {
+		financeMock.getInvoice
+			.mockResolvedValueOnce(makeCreditNote({ status: 'DRAFT' }))
+			.mockResolvedValue(makeCreditNote({ status: 'SENT' }));
+		financeMock.sendInvoice.mockResolvedValue(makeCreditNote({ status: 'SENT' }));
+		render(InvoiceDetailPage);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+		expect(await screen.findByRole('button', { name: 'Apply credit' })).toBeVisible();
+	});
+
+	it('lets an OVERDUE credit note be applied', async () => {
+		financeMock.getInvoice.mockResolvedValue(makeCreditNote({ status: 'OVERDUE' }));
 		render(InvoiceDetailPage);
 		expect(await screen.findByRole('button', { name: 'Apply credit' })).toBeVisible();
 	});
