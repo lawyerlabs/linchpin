@@ -4,7 +4,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import PageHeader from '#lib/components/PageHeader.svelte';
-	import StatusBadge from '#lib/components/StatusBadge.svelte';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { withTenant } from '#lib/components/shell/nav.ts';
 	import { recordMatterVisit } from '#lib/workflows/recentMatters.ts';
 	import type { PageData } from './$types';
@@ -22,7 +22,7 @@
 		title={matter.name}
 		backHref={withTenant('/matters', data.tenantId)}
 		backLabel={data.labels.plural}
-		eyebrow={matter.reference + ' · ' + matter.client_name}
+		eyebrow={[matter.reference, matter.client_name].filter(Boolean).join(' · ')}
 		badgeLabel={matter.tags?.includes('sample') ? m.workspace_sample() : undefined}
 	/>
 
@@ -31,9 +31,9 @@
 			<dt>{m.workspace_stage()}</dt>
 			<dd>
 				{#if matter.stage}
-					<StatusBadge status={matter.stage} config={{ [matter.stage]: { variant: 'info', label: matter.stage } }} />
+					<Badge variant="secondary">{matter.stage}</Badge>
 				{:else}
-					<StatusBadge status={m.workspace_none()} config={{}} />
+					<Badge variant="outline" class="text-muted-foreground">{m.workspace_none()}</Badge>
 				{/if}
 			</dd>
 		</div>
@@ -43,7 +43,7 @@
 		</div>
 		<div>
 			<dt>{m.workspace_keyDate()}</dt>
-			<dd>{matter.next_key_date ?? '—'}</dd>
+			<dd>{matter.next_key_date ?? m.workspace_none()}</dd>
 		</div>
 	</dl>
 	<nav aria-label={matter.name} class="flex flex-wrap gap-2">

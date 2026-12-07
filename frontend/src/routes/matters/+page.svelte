@@ -10,7 +10,6 @@
 	import * as Table from '#lib/components/ui/table/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import PageHeader from '#lib/components/PageHeader.svelte';
-	import StatusBadge from '#lib/components/StatusBadge.svelte';
 	import ClipboardCheckIcon from '@lucide/svelte/icons/clipboard-check';
 	import * as m from '#lib/paraglide/messages.js';
 	import { HttpError } from '#lib/errors.ts';
@@ -18,6 +17,8 @@
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
+
+	// ── Edit sheet state ──────────────────────────────────────────────────────
 	let editing = $state.raw<MatterWorkspaceRow | null>(null);
 	let sheetOpen = $state(false);
 	let members = $state<TenantUser[]>([]);
@@ -28,16 +29,36 @@
 	let date = $state('');
 	let lawyer = $state('');
 
-	// Search / filter / sort state
+	// ── Search / filter / sort state ─────────────────────────────────────────
+	const STAGE_NONE = '__none__';
+	const UNASSIGNED = '__unassigned__';
 	let search = $state('');
 	let filterStage = $state('');
 	let filterLawyer = $state('');
 	let sortBy = $state<'name' | 'next_key_date' | 'stage'>('next_key_date');
 
-	// Derived filter options
+	// Reset filters and close sheet when the tenant actually changes (not on same-tenant data refresh)
+	let prevTenantId = $state('');
+	$effect(() => {
+		const tid = data.tenantId;
+		if (tid === prevTenantId) { prevTenantId = tid; return; }
+		prevTenantId = tid;
+		search = '';
+		filterStage = '';
+		filterLawyer = '';
+		sheetOpen = false;
+		editing = null;
+	});
+
+	// ── Derived filter options ────────────────────────────────────────────────
 	let stageOptions = $derived(
-		Array.from(new Set(data.matters.map((r) => r.stage ?? ''))).sort(),
+		Array.from(new Set(data.matters.map((r) => r.stage ?? STAGE_NONE))).sort((a, b) => {
+			if (a === STAGE_NONE) return 1;
+			if (b === STAGE_NONE) return -1;
+			return a.localeCompare(b);
+		}),
 	);
+
 	let lawyerOptions = $derived(
 		Array.from(
 			new Map(
@@ -48,31 +69,54 @@
 		).sort((a, b) => a[1].localeCompare(b[1])),
 	);
 
+	// Reset lawyer filter if the selected lawyer no longer exists in the list
+	$effect(() => {
+		if (filterLawyer && filterLawyer !== UNASSIGNED && !lawyerOptions.some(([id]) => id === filterLawyer)) {
+			filterLawyer = '';
+		}
+	});
+
 	let filtered = $derived.by(() => {
 		const q = search.trim().toLowerCase();
 		return data.matters
-			.filter(
-				(r) =>
+			.filter((r) => {
+				const rStage = r.stage ?? STAGE_NONE;
+				return (
 					(!q ||
 						r.name.toLowerCase().includes(q) ||
-						r.reference.toLowerCase().includes(q) ||
+						(r.reference ?? '').toLowerCase().includes(q) ||
 						(r.client_name ?? '').toLowerCase().includes(q)) &&
-					(!filterStage || (r.stage ?? '') === filterStage) &&
-					(!filterLawyer || r.responsible_lawyer_id === filterLawyer),
-			)
+					(!filterStage || rStage === filterStage) &&
+					(!filterLawyer ||
+						(filterLawyer === UNASSIGNED ? !r.responsible_lawyer_id : r.responsible_lawyer_id === filterLawyer))
+				);
+			})
 			.sort((a, b) => {
 				if (sortBy === 'next_key_date') {
-					// nulls last
 					if (!a.next_key_date && !b.next_key_date) return 0;
 					if (!a.next_key_date) return 1;
 					if (!b.next_key_date) return -1;
 					return a.next_key_date.localeCompare(b.next_key_date);
 				}
-				if (sortBy === 'stage') return (a.stage ?? '').localeCompare(b.stage ?? '');
-				return a.name.localeCompare(b.name);
+				if (sortBy === 'stage') {
+					const sa = a.stage ?? '';
+					const sb = b.stage ?? '';
+					if (!sa && !sb) return 0;
+					if (!sa) return 1;
+					if (!sb) return -1;
+					return sa.localeCompare(sb);
+				}
+				// name — null-safe
+				const na = a.name ?? '';
+				const nb = b.name ?? '';
+				if (!na && !nb) return 0;
+				if (!na) return 1;
+				if (!nb) return -1;
+				return na.localeCompare(nb);
 			});
 	});
 
+	// ── Edit helpers ──────────────────────────────────────────────────────────
 	function editingCurrent(row: MatterWorkspaceRow) {
 		return editing === row && row.tenant_id === data.tenantId;
 	}
@@ -126,10 +170,8 @@
 			});
 			if (!editingCurrent(row)) return;
 			await invalidate('workspace:matters');
-			if (editingCurrent(row)) {
-				editing = null;
-				sheetOpen = false;
-			}
+			if (editingCurrent(row)) sheetOpen = false;
+			// editing cleared after close animation via onOpenChangeComplete
 		} catch (err) {
 			if (!editingCurrent(row)) return;
 			if (err instanceof HttpError && err.status === 409) {
@@ -138,7 +180,6 @@
 					if (!editingCurrent(row)) return;
 					const fresh = data.matters.find((mx) => mx.id === row.id);
 					if (!fresh) {
-						editing = null;
 						sheetOpen = false;
 						return;
 					}
@@ -164,17 +205,21 @@
 		}
 	}
 
+	// Called by Sheet after the close animation finishes — safe to blank the panel
+	function onSheetClosed() {
+		editing = null;
+	}
+
+	// ignore close requests (Esc/overlay) while saving
+	function setSheetOpen(open: boolean) {
+		if (!open && saving) return;
+		sheetOpen = open;
+	}
+
 	function board(row: MatterWorkspaceRow, pending = false) {
 		const query = new URLSearchParams({ tenant: row.tenant_id, matter: row.id });
 		if (pending) query.set('pending_review', 'true');
 		return '/boards?' + query;
-	}
-
-	function closeSheet() {
-		if (!saving) {
-			sheetOpen = false;
-			editing = null;
-		}
 	}
 </script>
 
@@ -183,27 +228,32 @@
 	<div class="container flex flex-col gap-4">
 		<PageHeader
 			title={data.labels.plural}
-			description={m.matters_listCount({ count: data.matters.length, matters: data.labels.plural.toLowerCase() })}
+			description={m.matters_listCount({
+				count: data.matters.length,
+				matter: data.labels.singular.toLowerCase(),
+				matters: data.labels.plural.toLowerCase(),
+			})}
 		/>
 
 		<!-- Search + filter + sort toolbar -->
 		<div class="flex flex-wrap gap-2">
 			<Input
 				type="search"
-				aria-label={m.matters_search()}
-				placeholder={m.matters_search()}
+				aria-label={m.matters_search({ matters: data.labels.plural.toLowerCase() })}
+				placeholder={m.matters_search({ matters: data.labels.plural.toLowerCase() })}
 				bind:value={search}
 				class="max-w-xs"
 			/>
 			<NativeSelect aria-label={m.matters_filterStage()} bind:value={filterStage}>
 				<option value="">{m.matters_allStages()}</option>
 				{#each stageOptions as stage (stage)}
-					<option value={stage}>{stage || m.workspace_none()}</option>
+					<option value={stage}>{stage === STAGE_NONE ? m.workspace_none() : stage}</option>
 				{/each}
 			</NativeSelect>
 			{#if lawyerOptions.length}
 				<NativeSelect aria-label={m.matters_filterLawyer()} bind:value={filterLawyer}>
 					<option value="">{m.matters_allLawyers()}</option>
+					<option value={UNASSIGNED}>{m.workspace_unassigned()}</option>
 					{#each lawyerOptions as [id, name] (id)}
 						<option value={id}>{name}</option>
 					{/each}
@@ -235,35 +285,35 @@
 				<Table.Body>
 					{#each filtered as row (row.id)}
 						<Table.Row>
-							<Table.Cell data-label={data.labels.singular}>
-								<a href={`/matters/${row.id}?tenant=${data.tenantId}`}>{row.name}</a
+							<th scope="row" data-slot="table-cell" class="p-2 align-middle" data-label={data.labels.singular}>
+								<a class="underline underline-offset-2" href={`/matters/${row.id}?tenant=${data.tenantId}`}>{row.name}</a
 								>{#if row.tags?.includes('sample')} <Badge variant="secondary">{m.workspace_sample()}</Badge>{/if}
-							</Table.Cell>
+							</th>
 							<Table.Cell data-label={m.workspace_reference()}>{row.reference}</Table.Cell>
 							<Table.Cell data-label={m.workspace_client()}>{row.client_name}</Table.Cell>
 							<Table.Cell data-label={m.workspace_stage()}>
 								{#if row.stage}
-									<StatusBadge status={row.stage} config={{ [row.stage]: { variant: 'info', label: row.stage } }} />
+									<Badge variant="secondary">{row.stage}</Badge>
 								{:else}
-									<StatusBadge status={m.workspace_none()} config={{}} />
+									<Badge variant="outline" class="text-muted-foreground">{m.workspace_none()}</Badge>
 								{/if}
 							</Table.Cell>
 							<Table.Cell data-label={m.workspace_lawyer()}>
 								{row.responsible_lawyer_name ?? m.workspace_unassigned()}
 							</Table.Cell>
 							<Table.Cell data-label={m.workspace_keyDate()}>
-								{row.next_key_date ?? '—'}
+								{row.next_key_date ?? m.workspace_none()}
 							</Table.Cell>
 							<Table.Cell data-label={m.nav_workflows()}>
-								<a href={board(row)} aria-label={m.workspace_tasksFor({ matter: row.name })}>
+								<a class="underline underline-offset-2" href={board(row)} aria-label={m.workspace_tasksFor({ matter: row.name })}>
 									{m.workspace_tasks()}
 								</a>
 							</Table.Cell>
 							<Table.Cell data-label={m.workspace_reviews()}>
 								<a
+									class="inline-flex items-center gap-1 underline underline-offset-2"
 									href={board(row, true)}
 									aria-label={m.workspace_reviewLink({ count: row.outstanding_reviews, matter: row.name })}
-									class="inline-flex items-center gap-1"
 								>
 									<ClipboardCheckIcon size={14} aria-hidden="true" />
 									{m.matters_reviewsPending({ count: row.outstanding_reviews })}
@@ -286,7 +336,7 @@
 						<Table.Row>
 							<Table.Cell colspan={data.canManage ? 9 : 8}>
 								{data.matters.length > 0
-									? m.matters_noMatch()
+									? m.matters_noMatch({ matters: data.labels.plural.toLowerCase() })
 									: m.workspace_empty({ matters: data.labels.plural.toLowerCase() })}
 							</Table.Cell>
 						</Table.Row>
@@ -297,61 +347,60 @@
 	</div>
 
 	<!-- Edit sheet — escapes scroll context, clears mobile dock -->
-	{#if data.canManage}
+	{#if data.canManage && editing?.tenant_id === data.tenantId}
 		<Sheet.Root
-			open={sheetOpen}
-			onOpenChange={(open) => { if (!open) closeSheet(); }}
+			bind:open={() => sheetOpen, setSheetOpen}
+			onOpenChangeComplete={(open) => { if (!open) onSheetClosed(); }}
 		>
 			<Sheet.Content side="right">
 				<Sheet.Header>
-					<Sheet.Title>{editing ? m.matters_editTitle({ matter: editing.name }) : ''}</Sheet.Title>
+					<Sheet.Title>{m.workspace_editRow({ matter: editing.name })}</Sheet.Title>
+					<Sheet.Description>{editing.reference} · {editing.client_name ?? ''}</Sheet.Description>
 				</Sheet.Header>
-				{#if editing}
-					<form class="flex flex-col gap-4 p-4" onsubmit={save}>
-						<Field.Field>
-							<Field.Label for="matter-reference">{m.workspace_reference()}</Field.Label>
-							<Input
-								id="matter-reference"
-								required
-								maxlength={64}
-								bind:value={reference}
-							/>
-						</Field.Field>
-						<Field.Field>
-							<Field.Label for="matter-lawyer">{m.workspace_lawyer()}</Field.Label>
-							<NativeSelect
-								id="matter-lawyer"
-								bind:value={lawyer}
-								disabled={!membersReady}
-							>
-								<option value="">{m.workspace_unassigned()}</option>
-								{#each members as member (member.user_id)}
-									<option value={member.user_id}>{member.name || member.user_id}</option>
-								{/each}
-							</NativeSelect>
-						</Field.Field>
-						<Field.Field>
-							<Field.Label for="matter-date">{m.workspace_keyDate()}</Field.Label>
-							<Input
-								id="matter-date"
-								type="date"
-								bind:value={date}
-							/>
-						</Field.Field>
-						{#if failure}<p role="alert" class="text-sm text-destructive">{failure}</p>{/if}
-						<Sheet.Footer>
-							<Button type="submit" disabled={saving || !membersReady}>{m.common_save()}</Button>
-							<Button
-								type="button"
-								variant="outline"
-								disabled={saving}
-								onclick={closeSheet}
-							>
-								{m.common_cancel()}
-							</Button>
-						</Sheet.Footer>
-					</form>
-				{/if}
+				<form class="flex flex-col gap-4 p-4" onsubmit={save}>
+					<Field.Field>
+						<Field.Label for="matter-reference">{m.workspace_reference()}</Field.Label>
+						<Input
+							id="matter-reference"
+							required
+							maxlength={64}
+							bind:value={reference}
+						/>
+					</Field.Field>
+					<Field.Field>
+						<Field.Label for="matter-lawyer">{m.workspace_lawyer()}</Field.Label>
+						<NativeSelect
+							id="matter-lawyer"
+							bind:value={lawyer}
+							disabled={!membersReady}
+						>
+							<option value="">{m.workspace_unassigned()}</option>
+							{#each members as member (member.user_id)}
+								<option value={member.user_id}>{member.name || member.user_id}</option>
+							{/each}
+						</NativeSelect>
+					</Field.Field>
+					<Field.Field>
+						<Field.Label for="matter-date">{m.workspace_keyDate()}</Field.Label>
+						<Input
+							id="matter-date"
+							type="date"
+							bind:value={date}
+						/>
+					</Field.Field>
+					{#if failure}<p role="alert" class="text-sm text-destructive">{failure}</p>{/if}
+					<Sheet.Footer>
+						<Button type="submit" disabled={saving || !membersReady}>{m.common_save()}</Button>
+						<Button
+							type="button"
+							variant="outline"
+							disabled={saving}
+							onclick={() => { sheetOpen = false; }}
+						>
+							{m.common_cancel()}
+						</Button>
+					</Sheet.Footer>
+				</form>
 			</Sheet.Content>
 		</Sheet.Root>
 	{/if}

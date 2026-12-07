@@ -56,7 +56,7 @@
   "matters_empty": "No matters yet.",
   "matters_none": "No matter",
   "matters_unavailable": "The selected matter is unavailable for this client.",
-  "matters_search": "Search matters",
+  "matters_search": "Search {matters}",
   "matters_filterStage": "Filter by stage",
   "matters_filterLawyer": "Filter by lawyer",
   "matters_sortBy": "Sort by",
@@ -66,9 +66,22 @@
   "matters_allStages": "All stages",
   "matters_allLawyers": "All lawyers",
   "matters_reviewsPending": "{count} pending",
-  "matters_editTitle": "Edit {matter}",
-  "matters_noMatch": "No matters match your search or filters.",
-  "matters_listCount": "{count} {matters}",
+  "matters_noMatch": "No {matters} match your search or filters.",
+  "matters_listCount": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} {matter}",
+        "countPlural=other": "{count} {matters}"
+      }
+    }
+  ],
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "nav_dashboard": "Dashboard",
   "nav_contacts": "Contacts",

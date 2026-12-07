@@ -162,11 +162,11 @@
 		<div class="flex flex-wrap gap-3">
 			{#each keys.filter((k) => k !== 'matter' || !matterId) as k (k)}
 				<Field.Field>
-					<Field.Label>{labels[k]()}</Field.Label>
+					<Field.Label for="ma-filter-{k}">{labels[k]()}</Field.Label>
 					{#if k === 'from' || k === 'through'}
-						<Input type="date" bind:value={filters[k]} />
+						<Input id="ma-filter-{k}" type="date" bind:value={filters[k]} />
 					{:else}
-						<NativeSelect aria-label={labels[k]()} bind:value={filters[k]}>
+						<NativeSelect id="ma-filter-{k}" aria-label={labels[k]()} bind:value={filters[k]}>
 							<option value="">{m.matterActivity_all()}</option>
 							{#each options[k] as [id, name] (id)}<option value={id}>{name}</option>{/each}
 						</NativeSelect>
