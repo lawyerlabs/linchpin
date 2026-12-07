@@ -80,6 +80,51 @@ export interface TrialBalance {
 	is_balanced: boolean;
 }
 
+export type TaxCodeKind = 'TAXABLE' | 'ZERO_RATED' | 'EXEMPT' | 'OUT_OF_SCOPE';
+export type TaxCodeAppliesTo = 'SALES' | 'PURCHASE' | 'BOTH';
+
+export interface TaxCode {
+	id: string;
+	code: string;
+	name: string;
+	kind: TaxCodeKind;
+	rate: Decimal;
+	rate_history?: RatePeriod[];
+	applies_to: TaxCodeAppliesTo;
+	itc_percent: Decimal;
+	is_active: boolean;
+	is_system: boolean;
+}
+
+export interface RatePeriod {
+	rate: Decimal;
+	valid_from?: string;
+	valid_to: string;
+}
+
+export interface TaxCodeDefaults {
+	accounts: Record<string, string>;
+	contacts: Record<string, string>;
+}
+
+export interface TaxCodeCreateInput {
+	code: string;
+	name: string;
+	kind: TaxCodeKind;
+	rate: string;
+	applies_to: TaxCodeAppliesTo;
+	itc_percent?: string;
+}
+
+export interface TaxCodeUpdateInput {
+	name?: string;
+	rate?: string;
+	rate_effective_from?: string;
+	applies_to?: TaxCodeAppliesTo;
+	itc_percent?: string;
+	is_active?: boolean;
+}
+
 const base = (tenantId: string) => `/api/v1/tenants/${encodeURIComponent(tenantId)}/modules/finance`;
 
 export const financeApi = {
@@ -104,5 +149,16 @@ export const financeApi = {
 		api.requestModule<JournalEntry>('POST', `${base(tenantId)}/journal-entries/${encodeURIComponent(id)}/void`, { reason }),
 
 	trialBalance: (tenantId: string, asOfDate: string) =>
-		api.requestModule<TrialBalance>('GET', `${base(tenantId)}/reports/trial-balance?as_of_date=${encodeURIComponent(asOfDate)}`)
+		api.requestModule<TrialBalance>('GET', `${base(tenantId)}/reports/trial-balance?as_of_date=${encodeURIComponent(asOfDate)}`),
+
+	listTaxCodes: (tenantId: string, includeInactive = false) =>
+		api.requestModule<TaxCode[]>('GET', `${base(tenantId)}/tax-codes${includeInactive ? '?include_inactive=true' : ''}`),
+	getTaxCodeDefaults: (tenantId: string) =>
+		api.requestModule<TaxCodeDefaults>('GET', `${base(tenantId)}/tax-codes/defaults`),
+	createTaxCode: (tenantId: string, input: TaxCodeCreateInput) =>
+		api.requestModule<TaxCode>('POST', `${base(tenantId)}/tax-codes`, input),
+	updateTaxCode: (tenantId: string, id: string, input: TaxCodeUpdateInput) =>
+		api.requestModule<TaxCode>('PUT', `${base(tenantId)}/tax-codes/${encodeURIComponent(id)}`, input),
+	setAccountTaxCode: (tenantId: string, accountId: string, taxCodeId: string | null) =>
+		api.requestModule<{ status: string }>('PUT', `${base(tenantId)}/accounts/${encodeURIComponent(accountId)}/tax-code`, { tax_code_id: taxCodeId })
 };
