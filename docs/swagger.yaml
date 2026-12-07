@@ -167,6 +167,18 @@ definitions:
       vertical:
         type: string
     type: object
+  cmd_api.unlockConfirmRequest:
+    properties:
+      code:
+        type: string
+      email:
+        type: string
+    type: object
+  cmd_api.unlockStartRequest:
+    properties:
+      email:
+        type: string
+    type: object
   github_com_lawyerlabs_linchpin_internal_ai.Attachment:
     properties:
       id:
@@ -178,16 +190,6 @@ definitions:
     type: object
   github_com_lawyerlabs_linchpin_internal_ai.ChatReply:
     properties:
-      conversation_id:
-        type: string
-      feedback_id:
-        type: string
-      feedback_preview:
-        type: string
-      feedback_reply_address:
-        type: string
-      history_save_failed:
-        type: boolean
       navigate:
         $ref: '#/definitions/github_com_lawyerlabs_linchpin_internal_ai.NavAction'
       text:
@@ -197,18 +199,6 @@ definitions:
     properties:
       agent:
         type: string
-      attachments:
-        items:
-          $ref: '#/definitions/github_com_lawyerlabs_linchpin_internal_ai.Attachment'
-        type: array
-      conversation_id:
-        type: string
-      feedback_id:
-        type: string
-      feedback_page:
-        type: string
-      feedback_reply:
-        type: boolean
       history:
         description: prior turns (user+assistant pairs)
         items:
@@ -217,22 +207,7 @@ definitions:
       message:
         type: string
       page_context:
-        description: e.g. "matters" or "tasks"
-        type: string
-      save_conversation:
-        type: boolean
-      send_feedback:
-        type: boolean
-    type: object
-  github_com_lawyerlabs_linchpin_internal_ai.Conversation:
-    properties:
-      agent:
-        type: string
-      id:
-        type: string
-      title:
-        type: string
-      updated_at:
+        description: e.g. "dashboard" or "settings"
         type: string
     type: object
   github_com_lawyerlabs_linchpin_internal_ai.FunctionCall:
@@ -2421,6 +2396,8 @@ paths:
       - Tasks
   /agent-work/{taskID}/generate-draft:
     post:
+      description: Returns 404 when the assistant module is not installed or enabled
+        for the workspace.
       parameters:
       - description: Bound task ID
         in: path
@@ -2434,8 +2411,8 @@ paths:
             $ref: '#/definitions/cmd_api.generatedAgentDraft'
       security:
       - BearerAuth: []
-      summary: Generate a draft through the workspace provider using the assigned
-        task and accessible files
+      summary: Generate a draft with the assistant module using the assigned task
+        and accessible files
       tags:
       - Tasks
   /api/demo/reset:
@@ -2535,7 +2512,7 @@ paths:
       consumes:
       - application/json
       description: |-
-        Natural-language turn for a configured workspace chat agent
+        Natural-language turn with the Workspace Guide. Other agents come from the assistant module and get 403 here.
         Send "Accept: text/event-stream" to stream the reply as server-sent events
         (delta, then done or error). Without it the reply is one JSON object.
       parameters:
@@ -4106,76 +4083,6 @@ paths:
       summary: Assign a provider and model to a chat agent
       tags:
       - Provider keys
-  /tenants/{tenantID}/ai/conversations:
-    get:
-      parameters:
-      - description: Workspace
-        in: path
-        name: tenantID
-        required: true
-        type: string
-      responses:
-        "200":
-          description: OK
-          schema:
-            items:
-              $ref: '#/definitions/github_com_lawyerlabs_linchpin_internal_ai.Conversation'
-            type: array
-      security:
-      - BearerAuth: []
-      summary: List the signed-in user's saved conversations
-      tags:
-      - AI
-  /tenants/{tenantID}/ai/conversations/{conversationID}:
-    delete:
-      parameters:
-      - description: Workspace
-        in: path
-        name: tenantID
-        required: true
-        type: string
-      - description: Conversation
-        in: path
-        name: conversationID
-        required: true
-        type: string
-      responses:
-        "200":
-          description: OK
-          schema:
-            properties:
-              success:
-                type: boolean
-            type: object
-      security:
-      - BearerAuth: []
-      summary: Delete a saved conversation
-      tags:
-      - AI
-    get:
-      parameters:
-      - description: Workspace
-        in: path
-        name: tenantID
-        required: true
-        type: string
-      - description: Conversation
-        in: path
-        name: conversationID
-        required: true
-        type: string
-      responses:
-        "200":
-          description: OK
-          schema:
-            items:
-              $ref: '#/definitions/github_com_lawyerlabs_linchpin_internal_ai.Message'
-            type: array
-      security:
-      - BearerAuth: []
-      summary: Read a saved conversation
-      tags:
-      - AI
   /tenants/{tenantID}/api-tokens:
     get:
       description: List active API tokens owned by the current user in a tenant
@@ -6014,6 +5921,143 @@ paths:
       security:
       - BearerAuth: []
       summary: Enable or disable a purchased workspace module
+      tags:
+      - Modules
+  /tenants/{tenantID}/modules/assistant/unlock/confirm:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Email address and the 6-digit code
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/cmd_api.unlockConfirmRequest'
+      responses:
+        "204":
+          description: Assistant unlocked and enabled
+        "400":
+          description: Bad Request
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "502":
+          description: Bad Gateway
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Confirm the emailed code and enable the AI assistant
+      tags:
+      - Modules
+  /tenants/{tenantID}/modules/assistant/unlock/start:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Email address to send the code to
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/cmd_api.unlockStartRequest'
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            properties:
+              status:
+                type: string
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "502":
+          description: Bad Gateway
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Email a code to unlock the AI assistant
       tags:
       - Modules
   /tenants/{tenantID}/plugins:

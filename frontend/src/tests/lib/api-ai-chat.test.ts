@@ -152,3 +152,59 @@ describe("api.streamAIChat", () => {
     );
   });
 });
+
+describe("api assistant module client", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    api.clearTokens();
+    api.setTokens("token", "refresh");
+  });
+
+  it("streams module chat turns to the assistant module path", async () => {
+    mockFetch.mockResolvedValueOnce(
+      sseResponse(['event: done\ndata: {"text":"ok","conversation_id":"c1"}\n\n']),
+    );
+
+    const reply = await api.streamAssistantChat("t1", { ...request, agent: "matter" }, { onDelta: vi.fn() });
+
+    expect(reply.conversation_id).toBe("c1");
+    expect(mockFetch).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/tenants/t1/modules/assistant/chat"),
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
+  it("lists, opens and deletes module conversations", async () => {
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, headers: new Headers({ "Content-Type": "application/json" }), json: async () => [] })
+      .mockResolvedValueOnce({ ok: true, status: 200, headers: new Headers({ "Content-Type": "application/json" }), json: async () => [] })
+      .mockResolvedValueOnce({ ok: true, status: 204, headers: new Headers({}), json: async () => ({}) });
+
+    await api.listAssistantConversations("t1");
+    await api.getAssistantConversation("t1", "c1");
+    await api.deleteAssistantConversation("t1", "c1");
+
+    const urls = mockFetch.mock.calls.map(([url]) => String(url));
+    expect(urls[0]).toContain("/api/v1/tenants/t1/modules/assistant/conversations");
+    expect(urls[1]).toContain("/api/v1/tenants/t1/modules/assistant/conversations/c1");
+    expect(urls[2]).toContain("/api/v1/tenants/t1/modules/assistant/conversations/c1");
+    expect(mockFetch.mock.calls[2][1]).toMatchObject({ method: "DELETE" });
+  });
+
+  it("surfaces a 503 from Product Feedback as HttpError", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+      headers: new Headers({ "Content-Type": "application/json" }),
+      json: async () => ({ error: "Product Feedback is unavailable" }),
+    });
+
+    const err = await api
+      .streamAssistantChat("t1", { ...request, agent: "feedback", send_feedback: true }, { onDelta: vi.fn() })
+      .catch((e) => e);
+
+    expect(err).toBeInstanceOf(HttpError);
+    expect(err.status).toBe(503);
+    expect(err.message).toBe("Product Feedback is unavailable");
+  });
+});

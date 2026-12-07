@@ -118,6 +118,18 @@ func (a *authority) check(w http.ResponseWriter, r *http.Request) {
 		log.Printf("write license response: %v", err)
 	}
 }
+
+// health answers 200 while the database answers, so the container healthcheck can see a dead store.
+func (a authority) health(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	if err := a.db.Ping(ctx); err != nil {
+		http.Error(w, "store unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = io.WriteString(w, "ok")
+}
 func run() error {
 	key, err := base64.StdEncoding.DecodeString(os.Getenv("LINCHPIN_LICENSING_SIGNING_SEED"))
 	if err != nil || len(key) != ed25519.SeedSize {
@@ -149,6 +161,7 @@ func run() error {
 		return err
 	}
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", a.health)
 	mux.HandleFunc("POST /v1/events", a.billingEvent)
 	mux.HandleFunc("POST /v1/check", a.check)
 	mux.HandleFunc("POST /v1/unlock/start", a.unlockStart)

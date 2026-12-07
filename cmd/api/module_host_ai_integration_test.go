@@ -19,9 +19,23 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// moduleChatHistorySQL mirrors the assistant module's chat-history migration. Core no
+// longer creates these tables (ADR-012), so the host test supplies them.
+const moduleChatHistorySQL = `
+CREATE TABLE IF NOT EXISTS public.chat_conversations (
+    id uuid PRIMARY KEY, tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+    user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE, agent text NOT NULL, title text NOT NULL,
+    updated_at timestamptz DEFAULT now() NOT NULL, expires_at timestamptz NOT NULL);
+CREATE TABLE IF NOT EXISTS public.chat_turns (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    conversation_id uuid NOT NULL REFERENCES public.chat_conversations(id) ON DELETE CASCADE,
+    question text NOT NULL, answer text NOT NULL, attachments jsonb);`
+
 func TestModuleHostHistoryAndTasks(t *testing.T) {
 	ctx := context.Background()
 	pool := testutil.SetupTestDB(t)
+	_, err := pool.Exec(ctx, moduleChatHistorySQL)
+	require.NoError(t, err)
 	firm := testutil.CreateTestTenant(t, pool)
 	var ownerID string
 	member := func(role string) context.Context {
@@ -134,5 +148,23 @@ func TestModuleHostHistoryAndTasks(t *testing.T) {
 		require.ErrorIs(t, err, moduleapi.ErrNotFound)
 		_, err = host.Tasks().Get(outsider, task.ID)
 		require.ErrorIs(t, err, moduleapi.ErrNotFound)
+	})
+
+	t.Run("agent switches", func(t *testing.T) {
+		second := testutil.CreateTestTenant(t, pool)
+		_, err := h.tenantService.SetChatAgent(ctx, firm.ID, ai.MatterAssistant, false)
+		require.NoError(t, err)
+		enabled, err := host.AgentEnabled(owner, ai.MatterAssistant)
+		require.NoError(t, err)
+		require.False(t, enabled)
+		enabled, err = host.AgentEnabled(owner, ai.ProductFeedback)
+		require.NoError(t, err)
+		require.True(t, enabled, "unset agent is enabled")
+
+		// Another workspace's switch does not leak.
+		claims := createTestClaims(testutil.CreateTestUser(t, pool, uuid.NewString()+"@example.com"), "", second.ID, "owner")
+		enabled, err = host.AgentEnabled(contextWithClaims(ctx, claims), ai.MatterAssistant)
+		require.NoError(t, err)
+		require.True(t, enabled)
 	})
 }

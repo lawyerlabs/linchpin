@@ -254,3 +254,8 @@ func RequestAccess(ctx context.Context) Access {
 	}
 	return Access{true, true, true}
 }
+
+// NewLicensingForTest builds a Licensing without binding the shared installation row, for integration tests.
+func NewLicensingForTest(pool *pgxpool.Pool, installation string, key ed25519.PublicKey, client *http.Client) *Licensing {
+	return &Licensing{pool: pool, installation: installation, endpoint: "", key: key, client: client}
+}

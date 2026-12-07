@@ -42,7 +42,7 @@ func postAIChat(t *testing.T, h *Handlers, body []byte) *httptest.ResponseRecord
 	return rec
 }
 
-func TestOwnerCannotUseMatterChatWithoutTaskSession(t *testing.T) {
+func TestCoreChatServesOnlyTheGuide(t *testing.T) {
 	tenants := newMockTenantRepository()
 	tenants.addTestTenant("tenant-1", "Practice", "practice")
 	tenants.tenantUsers["tenant-1"] = []tenant.TenantUser{{TenantID: "tenant-1", UserID: "owner", Role: tenant.RoleOwner, IsActive: true}}
@@ -51,14 +51,25 @@ func TestOwnerCannotUseMatterChatWithoutTaskSession(t *testing.T) {
 	require.NoError(t, err)
 
 	llm := &countingChatter{}
-	h := &Handlers{tenantService: newTestTenantService(tenants), aiAgent: ai.NewAgent(llm, ai.Services{}), chatLLM: fixedChatLLM(llm)}
+	h := &Handlers{tenantService: newTestTenantService(tenants), aiAgent: ai.NewAgent(llm), chatLLM: fixedChatLLM(llm)}
 	router := setupRouter(&Config{}, h, tokens)
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/tenants/tenant-1/ai/chat", strings.NewReader(`{"message":"List matters"}`))
-	req.Header.Set("Authorization", "Bearer "+token)
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	post := func(body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/tenants/tenant-1/ai/chat", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec
+	}
+	for _, agent := range []string{ai.MatterAssistant, ai.ProductFeedback} {
+		rec := post(`{"agent":"` + agent + `","message":"List matters"}`)
+		require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	}
 	require.Zero(t, llm.calls)
+	rec := post(`{"message":"Where are settings?","attachments":[{"type":"matter","id":"8a3c2e8e-4f0e-4c1e-9d55-1d3c0d4b6a01"}]}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Equal(t, 1, llm.calls, "an empty agent is the Guide; unknown fields are ignored")
+	rec = post(`{"agent":"guide","message":"hi","history":[{"role":"user","content":"q","attachments":[{"type":"matter","id":"8a3c2e8e-4f0e-4c1e-9d55-1d3c0d4b6a01"}]}]}`)
+	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 }
 
 func TestAIChatRejectsUntrustedInputBeforeLLMCall(t *testing.T) {
@@ -75,7 +86,7 @@ func TestAIChatRejectsUntrustedInputBeforeLLMCall(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			llm := &countingChatter{}
-			h := &Handlers{aiAgent: ai.NewAgent(llm, ai.Services{}), chatLLM: fixedChatLLM(llm)}
+			h := &Handlers{aiAgent: ai.NewAgent(llm), chatLLM: fixedChatLLM(llm)}
 			body, err := json.Marshal(tc.body)
 			require.NoError(t, err)
 
@@ -89,7 +100,7 @@ func TestAIChatRejectsUntrustedInputBeforeLLMCall(t *testing.T) {
 
 func TestAIChatRejectsOversizedBody(t *testing.T) {
 	llm := &countingChatter{}
-	h := &Handlers{aiAgent: ai.NewAgent(llm, ai.Services{}), chatLLM: fixedChatLLM(llm)}
+	h := &Handlers{aiAgent: ai.NewAgent(llm), chatLLM: fixedChatLLM(llm)}
 	body := []byte(`{"message":"` + strings.Repeat("a", ai.MaxRequestBytes) + `"}`)
 
 	rec := postAIChat(t, h, body)
@@ -100,7 +111,7 @@ func TestAIChatRejectsOversizedBody(t *testing.T) {
 
 func TestAIChatIgnoresClientModelAndPlainHistory(t *testing.T) {
 	llm := &countingChatter{}
-	h := &Handlers{aiAgent: ai.NewAgent(llm, ai.Services{}), chatLLM: fixedChatLLM(llm)}
+	h := &Handlers{aiAgent: ai.NewAgent(llm), chatLLM: fixedChatLLM(llm)}
 	body, err := json.Marshal(map[string]any{
 		"message": "hi",
 		"model":   "client-picked-model",
@@ -195,7 +206,7 @@ func postAIChatStream(t *testing.T, h *Handlers, ctx context.Context, body []byt
 
 func TestAIChatStreamRejectsInvalidRequestAsJSON(t *testing.T) {
 	llm := &scriptedStreamer{}
-	h := &Handlers{aiAgent: ai.NewAgent(llm, ai.Services{}), chatLLM: fixedChatLLM(llm)}
+	h := &Handlers{aiAgent: ai.NewAgent(llm), chatLLM: fixedChatLLM(llm)}
 
 	rec := postAIChatStream(t, h, context.Background(), []byte(`{"message":"hi","history":[{"role":"system","content":"x"}]}`))
 
@@ -206,7 +217,7 @@ func TestAIChatStreamRejectsInvalidRequestAsJSON(t *testing.T) {
 
 func TestAIChatStreamRejectsOversizedBodyAsJSON(t *testing.T) {
 	llm := &scriptedStreamer{}
-	h := &Handlers{aiAgent: ai.NewAgent(llm, ai.Services{}), chatLLM: fixedChatLLM(llm)}
+	h := &Handlers{aiAgent: ai.NewAgent(llm), chatLLM: fixedChatLLM(llm)}
 	body := []byte(`{"message":"` + strings.Repeat("a", ai.MaxRequestBytes) + `"}`)
 
 	rec := postAIChatStream(t, h, context.Background(), body)
@@ -217,7 +228,7 @@ func TestAIChatStreamRejectsOversizedBodyAsJSON(t *testing.T) {
 
 func TestAIChatStreamReportsModelFailureAsErrorEvent(t *testing.T) {
 	llm := &scriptedStreamer{turns: []streamTurn{{err: errors.New("omni 502: upstream secret detail")}}}
-	h := &Handlers{aiAgent: ai.NewAgent(llm, ai.Services{}), chatLLM: fixedChatLLM(llm)}
+	h := &Handlers{aiAgent: ai.NewAgent(llm), chatLLM: fixedChatLLM(llm)}
 
 	rec := postAIChatStream(t, h, context.Background(), []byte(`{"message":"hi"}`))
 
@@ -231,7 +242,7 @@ func TestAIChatStreamReportsModelFailureAsErrorEvent(t *testing.T) {
 
 func TestAIChatStreamCancelsModelCallOnDisconnect(t *testing.T) {
 	llm := &scriptedStreamer{block: true, started: make(chan struct{}), canceled: make(chan struct{})}
-	h := &Handlers{aiAgent: ai.NewAgent(llm, ai.Services{}), chatLLM: fixedChatLLM(llm)}
+	h := &Handlers{aiAgent: ai.NewAgent(llm), chatLLM: fixedChatLLM(llm)}
 	ctx, cancel := context.WithCancel(context.Background())
 
 	done := make(chan *httptest.ResponseRecorder, 1)
@@ -262,7 +273,7 @@ func TestTeamChatAgentUpdateAppliesToNextTurn(t *testing.T) {
 		{TenantID: "t1", UserID: "viewer", Role: tenant.RoleViewer, IsActive: true},
 	}
 	llm := &countingChatter{}
-	h := &Handlers{aiAgent: ai.NewAgent(llm, ai.Services{}), chatLLM: fixedChatLLM(llm), tenantService: newTestTenantService(repo)}
+	h := &Handlers{aiAgent: ai.NewAgent(llm), chatLLM: fixedChatLLM(llm), tenantService: newTestTenantService(repo)}
 
 	for _, role := range []string{"viewer", "admin"} {
 		req := httptest.NewRequest(http.MethodPut, "/tenants/t1", strings.NewReader(

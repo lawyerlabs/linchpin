@@ -19,6 +19,9 @@ var (
 	ErrWorkspaceRequired = errors.New("authenticated workspace required")
 	// ErrInvalid means the host rejected the arguments.
 	ErrInvalid = errors.New("invalid request")
+	// ErrProviderUnavailable means the workspace AI provider is not configured or its
+	// data-sharing acknowledgement is missing.
+	ErrProviderUnavailable = errors.New("workspace AI provider unavailable")
 )
 
 // AIServices exposes the narrow host services an assistant module needs. Every
@@ -29,7 +32,13 @@ type AIServices interface {
 	Matters() Matters
 	ChatHistory() ChatHistory
 	ChatModel() ChatModel
+	DraftModel() DraftModel
 	Tasks() Tasks
+	// AgentEnabled reports the workspace's per-agent switch (settings.chat_agents) for a
+	// chat agent ID such as "matter" or "feedback". An agent unset in settings counts as
+	// enabled. The AI off switch is checked separately and still applies: a true result
+	// does not mean model calls are allowed. An unknown agent ID returns ErrInvalid.
+	AgentEnabled(ctx context.Context, agentID string) (bool, error)
 }
 
 // MatterSummary is a matter visible to the signed-in user. ClientName is set by
@@ -159,4 +168,35 @@ type ModelDelta func(text string) error
 // agentID in the signed-in workspace. The host resolves the provider and key.
 type ChatModel interface {
 	ChatStream(ctx context.Context, agentID string, messages []ModelMessage, tools []ToolDef, onDelta ModelDelta) (*ModelResponse, error)
+}
+
+// DraftFile is a source file the host authorized for one agent draft.
+type DraftFile struct {
+	ID, Name, ContentType string
+	Data                  []byte
+}
+
+// DraftInput is the task context the host gathers for one agent draft. Practice is the
+// firm's own description of its practice, set during onboarding.
+type DraftInput struct {
+	Instructions, Task, Description, Matter, Client, PreviousDraft, ReviewFeedback string
+	Practice                                                                       string
+	Files                                                                          []DraftFile
+}
+
+// ContentPart is one part of a draft request. Set Text or File. The host sends a UTF-8
+// text or JSON file as text, a PNG, JPEG or WebP file as an image, and any other file as
+// a file attachment.
+type ContentPart struct {
+	Text string
+	File *DraftFile
+}
+
+// DraftModel runs one non-streaming completion on the workspace's default AI provider
+// entry and model. The host resolves credentials, checks the acknowledgement and audits
+// the call. It returns ErrAIOff when the workspace switch is off, ErrProviderUnavailable
+// when the provider cannot be reached or is not configured, and another error for an
+// empty, truncated or tool-calling reply (the host maps that to 502).
+type DraftModel interface {
+	Generate(ctx context.Context, system string, parts []ContentPart) (string, error)
 }

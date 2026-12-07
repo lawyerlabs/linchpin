@@ -11,19 +11,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-
 	"github.com/go-chi/chi/v5"
 	"github.com/lawyerlabs/linchpin/internal/ai"
 	"github.com/lawyerlabs/linchpin/internal/auth"
 	"github.com/lawyerlabs/linchpin/internal/credentials"
-	"github.com/lawyerlabs/linchpin/internal/tenant"
 )
 
 // AIChat handles POST /api/v1/tenants/{tenantID}/ai/chat
 // @Summary AI chat
-// @Description Natural-language turn for a configured workspace chat agent
+// @Description Natural-language turn with the Workspace Guide. Other agents come from the assistant module and get 403 here.
 // @Tags AI
 // @Description Send "Accept: text/event-stream" to stream the reply as server-sent events
 // @Description (delta, then done or error). Without it the reply is one JSON object.
@@ -62,73 +58,36 @@ func (h *Handlers) AIChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.TenantID = tenantID
-	req.Legacy = req.Agent == ""
 	if claims != nil {
 		req.UserID = claims.UserID
-		req.TasksOnly = !tenant.GetRolePermissions(claims.Role).CanCreateEntries
+	}
+	if req.Agent == "" {
+		req.Agent = ai.WorkspaceGuide
 	}
 	if err := h.aiAgent.Validate(&req); err != nil {
 		respondError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-
-	useTasks := false
+	if req.Agent != ai.WorkspaceGuide {
+		respondError(w, http.StatusForbidden, "This agent is unavailable in this workspace")
+		return
+	}
 	if h.tenantService != nil {
 		workspace, err := h.tenantService.GetTenant(r.Context(), tenantID)
 		if err != nil {
 			respondError(w, http.StatusNotFound, "Workspace not found")
 			return
 		}
-		req.SchemaName = workspace.SchemaName
-		if claims == nil || (!req.Legacy && claims.TokenKind != auth.TokenKindAccessToken) {
+		if claims == nil || claims.TokenKind != auth.TokenKindAccessToken {
 			respondError(w, http.StatusForbidden, "Chat agents require a signed-in user")
 			return
 		}
-		if req.Legacy {
-			req.Agent = ai.MatterAssistant
-		}
-
-		roster := h.chatAgents(workspace.Settings, claims.Role, nil)
+		roster := h.chatAgents(r.Context(), tenantID, workspace.Settings, nil)
 		selected := slices.IndexFunc(roster, func(agent chatAgent) bool { return agent.ID == req.Agent })
 		if selected < 0 || !roster[selected].Enabled || !roster[selected].Available {
 			respondError(w, http.StatusForbidden, "This agent is unavailable in this workspace")
 			return
 		}
-		useTasks = req.Agent == ai.MatterAssistant || (req.Legacy && slices.ContainsFunc(roster, func(agent chatAgent) bool {
-			return agent.ID == ai.MatterAssistant && agent.Available && agent.Enabled
-		}))
-	} else {
-		req.SchemaName = h.getSchemaName(r.Context(), tenantID)
-	}
-
-	if req.SaveConversation || req.ConversationID != "" {
-		if !req.SaveConversation || req.Legacy || req.SendFeedback || claims == nil || claims.UserID == "" || claims.TokenKind != auth.TokenKindAccessToken || demoPublic() {
-			respondError(w, 403, "Private conversation unavailable")
-			return
-		}
-		if h.chatHistory == nil {
-			respondError(w, 503, "Chat history unavailable")
-			return
-		}
-		if req.ConversationID != "" {
-			if _, err := uuid.Parse(req.ConversationID); err != nil {
-				respondError(w, 404, "Conversation unavailable")
-				return
-			}
-			err := h.chatHistory.Check(r.Context(), req.TenantID, req.UserID, req.ConversationID, []string{req.Agent})
-			if errors.Is(err, pgx.ErrNoRows) {
-				respondError(w, 404, "Conversation expired or deleted")
-				return
-			}
-			if err != nil {
-				respondError(w, 503, "Chat history unavailable")
-				return
-			}
-		}
-	}
-	if req.SendFeedback {
-		h.productFeedback(w, r, &req)
-		return
 	}
 	userID := ""
 	if claims != nil {
@@ -137,20 +96,6 @@ func (h *Handlers) AIChat(w http.ResponseWriter, r *http.Request) {
 	agent, err := h.chatAgentFor(r.Context(), tenantID, userID, &req)
 	if err != nil {
 		respondError(w, http.StatusConflict, err.Error())
-		return
-	}
-	if useTasks && claims.TokenKind == auth.TokenKindAccessToken {
-		_, bearer, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-		session, err := ai.OpenTaskSession(r.Context(), h.chatTaskPort, tenantID, bearer)
-		if err != nil {
-			respondError(w, http.StatusServiceUnavailable, "Task tools unavailable")
-			return
-		}
-		defer func() { _ = session.Close() }()
-		req.TaskSession = session
-	}
-	if req.Agent == ai.MatterAssistant && req.TaskSession == nil {
-		respondError(w, http.StatusForbidden, "Task chat requires a signed-in user")
 		return
 	}
 
@@ -173,7 +118,6 @@ func (h *Handlers) AIChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.finishChat(r, &req, reply)
 	respondJSON(w, http.StatusOK, reply)
 }
 
@@ -215,24 +159,7 @@ func (h *Handlers) aiChatStream(w http.ResponseWriter, r *http.Request, agent *a
 		_ = sse.event("error", map[string]string{"message": msg})
 		return
 	}
-	h.finishChat(r, req, reply)
 	_ = sse.event("done", reply)
-}
-
-func (h *Handlers) finishChat(r *http.Request, req *ai.ChatRequest, reply *ai.ChatReply) {
-	if req.SaveConversation {
-		id, err := h.chatHistory.Append(r.Context(), req, reply)
-		if err != nil {
-			reply.HistorySaveFailed = true
-		} else {
-			reply.ConversationID = id
-		}
-	}
-	if reply.FeedbackPreview != "" {
-		if claims, ok := auth.GetClaims(r.Context()); ok {
-			reply.FeedbackReplyAddress = claims.Email
-		}
-	}
 }
 
 // sseWriter writes server-sent events and flushes each one. If the writer

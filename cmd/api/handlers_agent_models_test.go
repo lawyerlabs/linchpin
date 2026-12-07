@@ -17,7 +17,7 @@ const providerTestKey = "sk-provider-test-key-987654"
 // newRoutedFixture wires the real workspace chat resolver over a fake credential store.
 func newRoutedFixture(t *testing.T, provider *fakeProvider) *chatProviderFixture {
 	t.Helper()
-	f := newChatProviderFixture(t, &Handlers{aiAgent: ai.NewAgent(nil, ai.Services{})}, provider)
+	f := newChatProviderFixture(t, &Handlers{aiAgent: ai.NewAgent(nil)}, provider)
 	f.h.chatLLM = workspaceChatResolver(f.h.credentialService)
 	return f
 }

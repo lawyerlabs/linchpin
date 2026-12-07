@@ -48,8 +48,7 @@ type Handlers struct {
 	chatHistory              *ai.History
 	moduleDB                 *gorm.DB
 	licensing                *modules.Licensing
-	chatTaskPort             string
-	feedbackDelivery         feedbackDelivery
+	unlock                   *modules.Unlock
 	taskRepo                 *tasks.Repository
 	taskSearch               taskSearcher
 	tokenService             *auth.TokenService
@@ -66,8 +65,8 @@ type Handlers struct {
 	credentialService        *credentials.Service
 	tenantService            *tenant.Service
 
-	contactsService    *contacts.Service
-	agentDraftProvider func(context.Context, tasks.Scope) (ai.DraftProvider, error)
+	contactsService *contacts.Service
+	draftCompleter  func(ctx context.Context, tenantID, userID string) (draftCompleter, error)
 	// chatLLM resolves the model client for one chat turn; its error is safe to show to users.
 	chatLLM            func(ctx context.Context, tenantID, userID, agentID string) (ai.Chatter, string, error)
 	agentDocumentStore documents.Store
@@ -1328,8 +1327,7 @@ func (h *Handlers) GetTenant(w http.ResponseWriter, r *http.Request) {
 	tenantID := chi.URLParam(r, "tenantID")
 
 	// Verify user has access
-	role, err := h.tenantService.GetUserRole(r.Context(), tenantID, claims.UserID)
-	if err != nil {
+	if _, err := h.tenantService.GetUserRole(r.Context(), tenantID, claims.UserID); err != nil {
 		respondError(w, http.StatusForbidden, "Access denied")
 		return
 	}
@@ -1355,7 +1353,7 @@ func (h *Handlers) GetTenant(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	respondJSON(w, http.StatusOK, tenantDetails{Tenant: visible, ChatAgents: h.chatAgents(t.Settings, role, assigned), AIEnabled: t.Settings.AIOn()})
+	respondJSON(w, http.StatusOK, tenantDetails{Tenant: visible, ChatAgents: h.chatAgents(r.Context(), tenantID, t.Settings, assigned), AIEnabled: t.Settings.AIOn()})
 }
 
 // UpdateTenant updates a tenant's name and/or settings.
