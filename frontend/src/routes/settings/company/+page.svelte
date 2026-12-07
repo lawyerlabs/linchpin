@@ -305,18 +305,33 @@
 			<Card.Root class="settings-section mb-6 p-4">
 				<h2>{m.today_practiceProfileSection()}</h2>
 				<p class="text-muted-foreground text-sm mb-4">{m.today_practiceProfileDesc()}</p>
-				<div class="form-grid grid grid-cols-[repeat(2,_1fr)] gap-4 max-[640px]:grid-cols-1">
+				<div class="form-grid grid grid-cols-2 gap-4 max-sm:grid-cols-1">
 					<Field.Field class="mb-3">
 						<Label for="matterLabel">{m.today_matterLabelSingular()}</Label>
-						<Input type="text" id="matterLabel" bind:value={matterLabel} placeholder={m.today_matterLabelHelp()} />
+						<Input
+							type="text"
+							id="matterLabel"
+							bind:value={matterLabel}
+							placeholder={m.today_matterLabelHelp()}
+						/>
 					</Field.Field>
 					<Field.Field class="mb-3">
 						<Label for="matterLabelPlural">{m.today_matterLabelPlural()}</Label>
-						<Input type="text" id="matterLabelPlural" bind:value={matterLabelPlural} placeholder={m.today_matterLabelHelp()} />
+						<Input
+							type="text"
+							id="matterLabelPlural"
+							bind:value={matterLabelPlural}
+							placeholder={m.today_matterLabelHelp()}
+						/>
 					</Field.Field>
 					<Field.Field class="mb-3">
 						<Label for="practiceDescription">{m.today_practiceDescription()}</Label>
-						<Textarea id="practiceDescription" bind:value={practiceDescription} rows={3} placeholder={m.today_practiceDescriptionHelp()} />
+						<Textarea
+							id="practiceDescription"
+							bind:value={practiceDescription}
+							rows={3}
+							placeholder={m.today_practiceDescriptionHelp()}
+						/>
 					</Field.Field>
 				</div>
 			</Card.Root>

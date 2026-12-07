@@ -51,7 +51,7 @@
     "hex": 0,
     "rgb": 0,
     "palette": 0,
-    "arbitrary": 20,
+    "arbitrary": 18,
     "rawControl": 0,
     "styleLiteral": 0
   },
@@ -275,7 +275,7 @@
     "hex": 0,
     "rgb": 0,
     "palette": 0,
-    "arbitrary": 5,
+    "arbitrary": 1,
     "rawControl": 4,
     "styleLiteral": 0
   },
@@ -332,7 +332,7 @@
     "rgb": 0,
     "palette": 0,
     "arbitrary": 8,
-    "rawControl": 6,
+    "rawControl": 5,
     "styleLiteral": 0
   },
   "src/routes/settings/email/+page.svelte": {
