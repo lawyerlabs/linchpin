@@ -12,16 +12,17 @@
 	import * as Table from '#lib/components/ui/table/index.ts';
 	import { buttonVariants } from '#lib/components/ui/button/button.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
-	import SkeletonRows from '#lib/components/SkeletonRows.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 	let name = $state('');
 	let failure = $state('');
 	let saving = $state(false);
-	let loading = $state(false);
 	let base = $derived(
 		`/contacts/${data.contact.id}/matters?tenant=${data.tenantId}`,
+	);
+	let canCreate = $derived(
+		$canWrite('contacts') && data.contact.is_active && data.contact.contact_type !== 'SUPPLIER',
 	);
 
 	async function create(event: SubmitEvent) {
@@ -48,7 +49,7 @@
 </script>
 
 <svelte:head
-	><title>{data.matter?.name || m.matters_title()} · {data.contact.name}</title
+	><title>{data.matter?.name || data.labels.plural} · {data.contact.name}</title
 	></svelte:head
 >
 
@@ -58,24 +59,25 @@
 			eyebrow={data.contact.name}
 			title={data.matter.name}
 			backHref={base}
-			backLabel={m.matters_title()}
+			backLabel={data.labels.plural}
 		/>
-		<p><a class="text-primary underline-offset-2 hover:underline" href={`/matters/${data.matter.id}?tenant=${data.tenantId}`}>{data.matter.name}</a></p>
+		<p>
+			<a
+				class="text-primary underline-offset-2 hover:underline"
+				href={`/matters/${data.matter.id}?tenant=${data.tenantId}`}
+			>{m.contacts_mattersViewLink({ singular: data.labels.singular })}</a>
+		</p>
 	{:else}
 		<PageHeader
 			eyebrow={data.contact.name}
-			title={m.matters_title()}
-			description={m.contacts_mattersPageDesc()}
+			title={data.labels.plural}
+			description={m.contacts_mattersPageDesc({ plural: data.labels.plural })}
 			backHref={`/contacts?tenant=${data.tenantId}`}
 			backLabel={m.contacts_title()}
 		/>
 
 		<Card.Root class="p-0">
-			{#if loading}
-				<div class="p-4">
-					<SkeletonRows rows={3} columns={2} />
-				</div>
-			{:else if data.matters.length === 0}
+			{#if data.matters.length === 0}
 				<div class="p-4 text-muted-foreground text-sm">{m.matters_empty()}</div>
 			{:else}
 				<Table.Root class="table-mobile-cards">
@@ -88,11 +90,13 @@
 					<Table.Body>
 						{#each data.matters as matter (matter.id)}
 							<Table.Row>
-								<Table.Cell data-label={m.common_name()}>{matter.name}</Table.Cell>
+								<Table.Cell scope="row" data-label={m.common_name()}>{matter.name}</Table.Cell>
 								<Table.Cell data-label={m.common_actions()} class="actions-cell text-right">
-									<a class={buttonVariants({ variant: 'outline', size: 'sm' })} href={`${base}&matter=${matter.id}`}>
-										{m.contacts_mattersOpen()}
-									</a>
+									<a
+										class={buttonVariants({ variant: 'outline', size: 'sm' })}
+										href={`${base}&matter=${matter.id}`}
+										aria-label={m.contacts_mattersOpen({ name: matter.name })}
+									>{m.contacts_mattersOpen({ name: matter.name })}</a>
 								</Table.Cell>
 							</Table.Row>
 						{/each}
@@ -101,19 +105,19 @@
 			{/if}
 		</Card.Root>
 
-		{#if $canWrite('contacts') && data.contact.is_active && data.contact.contact_type !== 'SUPPLIER'}
+		{#if canCreate}
 			<Card.Root>
 				<Card.Header>
-					<Card.Title>{m.matters_create()}</Card.Title>
+					<Card.Title>{m.contacts_mattersCreate({ singular: data.labels.singular })}</Card.Title>
 				</Card.Header>
 				<Card.Content>
 					<form onsubmit={create} class="flex flex-col gap-3">
 						<Field.Field>
-							<Field.Label for="matter-name">{m.matters_name()}</Field.Label>
+							<Field.Label for="matter-name">{m.contacts_mattersName({ singular: data.labels.singular })}</Field.Label>
 							<Input id="matter-name" maxlength={255} required bind:value={name} />
 						</Field.Field>
 						<div>
-							<Button type="submit" disabled={saving || !name.trim()}>{saving ? m.common_loading() : m.matters_create()}</Button>
+							<Button type="submit" disabled={saving || !name.trim()}>{saving ? m.common_loading() : m.contacts_mattersCreate({ singular: data.labels.singular })}</Button>
 						</div>
 						{#if failure}
 							<Alert.Root variant="destructive">

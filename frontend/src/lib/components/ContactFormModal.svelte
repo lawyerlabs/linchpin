@@ -58,6 +58,7 @@
   let activeFormKey = $state("");
 
   let isEditMode = $derived(Boolean(contact));
+  let identifiersOpen = $derived(isEditMode && Boolean(contact?.code || contact?.reg_code));
 
   $effect(() => {
     if (!open) {
@@ -112,31 +113,35 @@
     error = "";
 
     try {
-      // Updates send "" so a cleared field is cleared; the API skips omitted fields.
-      const optional = (value: string) => (contact ? value : value || undefined);
-      const savedContact = contact
-        ? await api.updateContact(tenantId, contact.id, {
-            name: newName,
-            email: optional(newEmail),
-            phone: optional(newPhone),
-            address_line1: optional(newAddress),
-            city: optional(newCity),
-            postal_code: optional(newPostalCode),
-            country_code: newCountry,
-            reg_code: optional(newRegCode),
-          })
-        : await api.createContact(tenantId, {
-            name: newName,
-            contact_type: newType,
-            email: optional(newEmail),
-            phone: optional(newPhone),
-            address_line1: optional(newAddress),
-            city: optional(newCity),
-            postal_code: optional(newPostalCode),
-            country_code: newCountry,
-            code: newCode || undefined,
-            reg_code: newRegCode || undefined,
-          });
+      let savedContact;
+      if (contact) {
+        // On update: send "" to clear a field; omit reg_code when unchanged.
+        const payload: Parameters<typeof api.updateContact>[2] = {
+          name: newName,
+          email: newEmail,
+          phone: newPhone,
+          address_line1: newAddress,
+          city: newCity,
+          postal_code: newPostalCode,
+          country_code: newCountry,
+        };
+        const trimmedRegCode = newRegCode.trim();
+        if (trimmedRegCode !== (contact.reg_code || "")) payload.reg_code = trimmedRegCode;
+        savedContact = await api.updateContact(tenantId, contact.id, payload);
+      } else {
+        savedContact = await api.createContact(tenantId, {
+          name: newName,
+          contact_type: newType,
+          email: newEmail || undefined,
+          phone: newPhone || undefined,
+          address_line1: newAddress || undefined,
+          city: newCity || undefined,
+          postal_code: newPostalCode || undefined,
+          country_code: newCountry,
+          code: newCode.trim() || undefined,
+          reg_code: newRegCode.trim() || undefined,
+        });
+      }
       resetForm();
       activeFormKey = "";
       onSave(savedContact);
@@ -259,7 +264,7 @@
           </Field.Field>
         </div>
 
-        <details class="group">
+        <details class="group" open={identifiersOpen}>
           <summary class="text-muted-foreground hover:text-foreground cursor-pointer select-none text-sm font-medium">
             {m.contacts_identifiers()}
           </summary>
@@ -270,10 +275,12 @@
                 id="contact-code"
                 bind:value={newCode}
                 disabled={isEditMode}
-                placeholder="CUST-001"
+                maxlength={20}
+                placeholder={m.contacts_codePlaceholder()}
+                aria-describedby={isEditMode ? "contact-code-hint" : undefined}
               />
               {#if isEditMode}
-                <Field.Description>{m.contacts_codeReadOnlyHint()}</Field.Description>
+                <Field.Description id="contact-code-hint">{m.contacts_codeReadOnlyHint()}</Field.Description>
               {/if}
             </Field.Field>
             <Field.Field>
@@ -281,7 +288,8 @@
               <Input
                 id="contact-reg-code"
                 bind:value={newRegCode}
-                placeholder="123456789"
+                maxlength={50}
+                placeholder={m.contacts_regCodePlaceholder()}
               />
             </Field.Field>
           </div>

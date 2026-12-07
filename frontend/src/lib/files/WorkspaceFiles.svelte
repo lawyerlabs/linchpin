@@ -132,7 +132,7 @@
 <section aria-label={scope ? m.files_attachments() : m.files_title()} class="grid min-w-0 gap-4">
 	{#if scope}<h2 class="text-lg font-semibold">{m.files_attachments()}</h2>{/if}
 	{#if canUpload}
-		<div class="grid gap-3 rounded-lg border p-4 max-w-2xl">
+		<div class="grid gap-3 rounded-lg border p-4" class:max-w-2xl={!scope}>
 			{#if !scope}
 				<h2 class="text-lg font-semibold">{m.files_upload()}</h2>
 				<FileDestination {tenantId} bind:selected disabled={busy} />
@@ -178,7 +178,7 @@
 		{#if query}
 			<p class="text-muted-foreground">{m.files_noMatch()}</p>
 		{:else}
-			<EmptyState icon={FileStack} title={m.files_emptyTitle()} description={m.files_emptyDesc()} compact />
+			<EmptyState icon={FileStack} title={m.files_emptyTitle()} description={scope || !canUpload ? m.files_emptyScopedDesc() : m.files_emptyDesc()} compact />
 		{/if}
 	{:else}
 		<ul class="divide-y rounded-lg border">
