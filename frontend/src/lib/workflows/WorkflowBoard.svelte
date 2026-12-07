@@ -764,8 +764,14 @@
 		if (!boardContainer) return;
 		const observer = new ResizeObserver(checkScrollRight);
 		observer.observe(boardContainer);
+		// also listen on the svar inner scroller which does the actual overflow
+		const scroller = boardContainer.querySelector<HTMLElement>('.wx-scroll');
+		scroller?.addEventListener('scroll', checkScrollRight, { passive: true });
 		checkScrollRight();
-		return () => observer.disconnect();
+		return () => {
+			observer.disconnect();
+			scroller?.removeEventListener('scroll', checkScrollRight);
+		};
 	});
 
 	/** True when the More dropdown has at least one visible item. */
@@ -825,6 +831,7 @@
 					<Button
 						type="button"
 						class="board-task-action"
+						data-testid="new-task-fab"
 						aria-label={m.workflows_newTask()}
 						onclick={() => openLaneTask(filterColumnId || columns[0].id)}
 					>
@@ -1104,7 +1111,6 @@
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex (The focusable board region scrolls lanes with arrow keys.) -->
 		<div
 			bind:this={boardContainer}
-			onscrollend={checkScrollRight}
 			class="workflow-lanes max-md:[&_.wx-add]:size-11! max-md:[&_.wx-add]:basis-11! [&_.wx-card]:touch-auto! border-border w-full max-w-full min-w-0 overflow-x-auto overscroll-x-contain rounded-xl border"
 			tabindex="0"
 			role="region"
