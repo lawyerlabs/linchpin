@@ -5,7 +5,7 @@
     "palette": 0,
     "arbitrary": 0,
     "rawControl": 0,
-    "styleLiteral": 105
+    "styleLiteral": 107
   },
   "src/lib/components/AssistantSurface.svelte": {
     "hex": 0,
@@ -381,6 +381,6 @@
     "palette": 0,
     "arbitrary": 0,
     "rawControl": 0,
-    "styleLiteral": 11
+    "styleLiteral": 10
   }
 }
