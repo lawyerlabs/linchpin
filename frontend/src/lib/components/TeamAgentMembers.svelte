@@ -9,6 +9,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import { confirmAction } from '#lib/stores/confirm.svelte.ts';
 	import { parseApiError } from '#lib/utils/tenant.ts';
 
 	let { tenantId, owner }: { tenantId: string; owner: boolean } = $props();
@@ -64,18 +65,16 @@
 		}
 	}
 
-	function revoke(agent: AgentMember) {
-		if (window.confirm(m.agentMembers_confirmRevoke({ name: agent.name }))) {
-			void change(() => api.revokeAgentMember(tenantId, agent.id));
-		}
+	async function revoke(agent: AgentMember) {
+		if (!(await confirmAction({ title: m.agentMembers_confirmRevoke({ name: agent.name }), confirmLabel: m.agentMembers_revoke(), destructive: true }))) return;
+		void change(() => api.revokeAgentMember(tenantId, agent.id));
 	}
 
-	function togglePause() {
+	async function togglePause() {
 		if (!owner || !roster) return;
 		const paused = !roster.paused;
-		if (!paused || window.confirm(m.agentMembers_confirmPause())) {
-			void change(() => api.setAgentMembersPaused(tenantId, paused));
-		}
+		if (paused && !(await confirmAction({ title: m.agentMembers_pause(), body: m.agentMembers_confirmPause(), confirmLabel: m.agentMembers_pause(), destructive: true }))) return;
+		void change(() => api.setAgentMembersPaused(tenantId, paused));
 	}
 </script>
 

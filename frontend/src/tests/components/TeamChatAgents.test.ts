@@ -16,6 +16,8 @@ const mockApi = vi.hoisted(() => ({
 	listModules: vi.fn()
 }));
 vi.mock('#lib/api.ts', () => ({ api: mockApi }));
+const mockConfirm = vi.hoisted(() => ({ confirmAction: vi.fn() }));
+vi.mock('#lib/stores/confirm.svelte.ts', () => mockConfirm);
 
 beforeEach(() => mockApi.listModules.mockResolvedValue([]));
 
@@ -65,7 +67,7 @@ describe('Team chat agents', () => {
 
 	it('confirms before turning AI off for the workspace and lets viewers see the state only', async () => {
 		mockApi.setAIEnabled.mockResolvedValue({ ai_enabled: false });
-		const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+		mockConfirm.confirmAction.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
 		try {
 			render(TeamChatAgents, { tenantId: 'tenant-1' });
 			const toggle = await screen.findByRole('button', { name: 'Turn AI off' });
@@ -76,7 +78,7 @@ describe('Team chat agents', () => {
 			expect(mockApi.setAIEnabled).toHaveBeenCalledWith('tenant-1', false);
 			expect(screen.getByText('AI turned off.')).toBeInTheDocument();
 		} finally {
-			confirm.mockRestore();
+			mockConfirm.confirmAction.mockReset();
 		}
 		cleanup();
 		tenantRole.set('viewer');
