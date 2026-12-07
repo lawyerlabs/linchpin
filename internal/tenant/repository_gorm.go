@@ -54,45 +54,48 @@ func (r *GORMRepository) CreateTenant(ctx context.Context, tenant *Tenant, setti
 				return ErrFirmExists
 			}
 		}
-
-		// Insert tenant record
-		tenantModel := &models.Tenant{
-			ID:                  tenant.ID,
-			Name:                tenant.Name,
-			Slug:                tenant.Slug,
-			SchemaName:          tenant.SchemaName,
-			Settings:            settingsJSON,
-			IsActive:            tenant.IsActive,
-			OnboardingCompleted: false,
-			Vertical:            tenant.Vertical,
-			CreatedAt:           tenant.CreatedAt,
-			UpdatedAt:           tenant.UpdatedAt,
-		}
-		if err := tx.Create(tenantModel).Error; err != nil {
-			return fmt.Errorf("insert tenant: %w", err)
-		}
-
-		// Create tenant schema with all tables (PostgreSQL function)
-		if err := tx.Exec("SELECT create_tenant_schema(?)", tenant.SchemaName).Error; err != nil {
-			return fmt.Errorf("create tenant schema: %w", err)
-		}
-
-		// Add owner as tenant user
-		if ownerID != "" {
-			tuModel := &models.TenantUserModel{
-				TenantID:  tenant.ID,
-				UserID:    ownerID,
-				Role:      RoleOwner,
-				IsDefault: true,
-				CreatedAt: time.Now(),
-			}
-			if err := tx.Create(tuModel).Error; err != nil {
-				return fmt.Errorf("add owner to tenant: %w", err)
-			}
-		}
-
-		return nil
+		return insertTenantTx(tx, tenant, settingsJSON, ownerID)
 	})
+}
+
+// insertTenantTx writes the tenant row, its schema, and the owner membership inside tx.
+func insertTenantTx(tx *gorm.DB, tenant *Tenant, settingsJSON []byte, ownerID string) error {
+	// Insert tenant record
+	tenantModel := &models.Tenant{
+		ID:                  tenant.ID,
+		Name:                tenant.Name,
+		Slug:                tenant.Slug,
+		SchemaName:          tenant.SchemaName,
+		Settings:            settingsJSON,
+		IsActive:            tenant.IsActive,
+		OnboardingCompleted: false,
+		Vertical:            tenant.Vertical,
+		CreatedAt:           tenant.CreatedAt,
+		UpdatedAt:           tenant.UpdatedAt,
+	}
+	if err := tx.Create(tenantModel).Error; err != nil {
+		return fmt.Errorf("insert tenant: %w", err)
+	}
+
+	// Create tenant schema with all tables (PostgreSQL function)
+	if err := tx.Exec("SELECT create_tenant_schema(?)", tenant.SchemaName).Error; err != nil {
+		return fmt.Errorf("create tenant schema: %w", err)
+	}
+
+	// Add owner as tenant user
+	if ownerID != "" {
+		tuModel := &models.TenantUserModel{
+			TenantID:  tenant.ID,
+			UserID:    ownerID,
+			Role:      RoleOwner,
+			IsDefault: true,
+			CreatedAt: time.Now(),
+		}
+		if err := tx.Create(tuModel).Error; err != nil {
+			return fmt.Errorf("add owner to tenant: %w", err)
+		}
+	}
+	return nil
 }
 
 // GetTenant retrieves a tenant by ID
@@ -531,6 +534,42 @@ func (r *GORMRepository) CreateFirstUser(ctx context.Context, user *User) error 
 			return ErrRegistrationClosed
 		}
 		return createUser(tx, user)
+	})
+}
+
+// CreateFirstOwner creates the first user, the firm, its schema, and the owner
+// membership in one transaction. Lock order matches CreateFirstUser and CreateTenant.
+func (r *GORMRepository) CreateFirstOwner(ctx context.Context, user *User, tenant *Tenant, settingsJSON []byte) error {
+	db, err := r.dbWithContext(ctx)
+	if err != nil {
+		return err
+	}
+	return db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec("SELECT pg_advisory_xact_lock(?)", firstUserLockKey).Error; err != nil {
+			return fmt.Errorf("lock first user: %w", err)
+		}
+		if err := tx.Exec("SELECT pg_advisory_xact_lock(?)", onlyFirmLockKey).Error; err != nil {
+			return fmt.Errorf("lock firm creation: %w", err)
+		}
+		exists, err := usersExist(tx)
+		if err != nil {
+			return err
+		}
+		if exists {
+			return ErrRegistrationClosed
+		}
+		// Same single-firm guard as CreateTenant(onlyFirm): an orphan firm with no users still blocks.
+		var firms int64
+		if err := tx.Model(&models.Tenant{}).Count(&firms).Error; err != nil {
+			return fmt.Errorf("count firms: %w", err)
+		}
+		if firms > 0 {
+			return ErrFirmExists
+		}
+		if err := createUser(tx, user); err != nil {
+			return err
+		}
+		return insertTenantTx(tx, tenant, settingsJSON, user.ID)
 	})
 }
 

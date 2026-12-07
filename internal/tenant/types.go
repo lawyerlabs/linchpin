@@ -2,6 +2,7 @@ package tenant
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 )
@@ -252,6 +253,15 @@ type CreateUserRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
 	Name     string `json:"name"`
+}
+
+// ErrInvalidFirstOwner marks first-owner input that failed validation before any write.
+var ErrInvalidFirstOwner = fmt.Errorf("invalid first owner request")
+
+// CreateFirstOwnerRequest creates the installation's first owner and firm together
+type CreateFirstOwnerRequest struct {
+	CreateUserRequest
+	FirmName string `json:"firm_name"`
 }
 
 // UserWithTenants represents a user with their tenant memberships

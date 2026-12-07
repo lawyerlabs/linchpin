@@ -4,6 +4,8 @@ package testutil
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
@@ -339,4 +342,73 @@ func backfillBootstrapMigrations(ctx context.Context, pool *pgxpool.Pool) error 
 		ON CONFLICT (version) DO NOTHING
 	`)
 	return err
+}
+
+// NewIsolatedDB creates a fresh, migrated database on the same server as GetTestContainer
+// and returns a pool connected to it. The database is dropped in t.Cleanup. Only the name
+// this call created is dropped, so tests can assume the database starts empty.
+func NewIsolatedDB(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	ctx := context.Background()
+
+	shared := GetTestContainer(t)
+	name := isolatedDBName(t.Name())
+
+	// The shared pool stays open for other tests; it only issues CREATE/DROP here.
+	admin := shared
+
+	if _, err := admin.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()); err != nil {
+		if strings.Contains(err.Error(), "permission denied") {
+			t.Fatalf("NewIsolatedDB needs CREATEDB privilege on the test role to create %q: %v", name, err)
+		}
+		t.Fatalf("create isolated database %q: %v", name, err)
+	}
+
+	// pgxpool requires a ParseConfig-built config; reuse the shared connection string.
+	cfg, err := pgxpool.ParseConfig(shared.Config().ConnString())
+	if err != nil {
+		t.Fatalf("parse shared database config: %v", err)
+	}
+	cfg.ConnConfig.Database = name
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		_, _ = admin.Exec(ctx, "DROP DATABASE IF EXISTS "+pgx.Identifier{name}.Sanitize()+" WITH (FORCE)")
+		t.Fatalf("connect to isolated database %q: %v", name, err)
+	}
+
+	t.Cleanup(func() {
+		pool.Close()
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if _, err := admin.Exec(cleanupCtx, "DROP DATABASE IF EXISTS "+pgx.Identifier{name}.Sanitize()+" WITH (FORCE)"); err != nil {
+			t.Errorf("drop isolated database %q: %v", name, err)
+		}
+	})
+
+	if err := runMigrations(t, pool); err != nil {
+		t.Fatalf("migrate isolated database %q: %v", name, err)
+	}
+	return pool
+}
+
+// isolatedDBName builds "lp_it_<sanitized test>_<rand hex>" with at most 63 bytes (Postgres NAMEDATALEN-1).
+func isolatedDBName(testName string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(testName) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('_')
+		}
+	}
+	var rnd [6]byte
+	_, _ = rand.Read(rnd[:])
+	suffix := hex.EncodeToString(rnd[:])
+	prefix := "lp_it_"
+	maxTest := 63 - len(prefix) - 1 - len(suffix)
+	sanitized := b.String()
+	if len(sanitized) > maxTest {
+		sanitized = sanitized[:maxTest]
+	}
+	return prefix + sanitized + "_" + suffix
 }

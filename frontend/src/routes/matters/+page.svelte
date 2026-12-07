@@ -11,9 +11,11 @@
 	import * as Table from '#lib/components/ui/table/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import type { WorkflowHeroAction } from '#lib/components/WorkflowHero.svelte';
 	import ClipboardCheckIcon from '@lucide/svelte/icons/clipboard-check';
 	import * as m from '#lib/paraglide/messages.js';
 	import { HttpError } from '#lib/errors.ts';
+	import { canWrite, tenantRole } from '#lib/stores/role.ts';
 	import { parseApiError } from '#lib/utils/tenant.ts';
 	import type { PageData } from './$types';
 
@@ -213,6 +215,20 @@
 		sheetOpen = open;
 	}
 
+	// Matters are created from a contact's page, so this navigates to the contacts list.
+	// canWrite(null) is true while the role loads, so wait for the resolved role first.
+	let createActions = $derived<WorkflowHeroAction[]>(
+		$tenantRole !== null && $canWrite('contacts')
+			? [
+					{
+						label: m.matters_chooseContact({ matter: data.labels.singular.toLowerCase() }),
+						href: `/contacts?${new URLSearchParams({ tenant: data.tenantId })}`,
+						variant: 'secondary',
+					},
+				]
+			: [],
+	);
+
 	function board(row: MatterWorkspaceRow, pending = false) {
 		const query = new URLSearchParams({ tenant: row.tenant_id, matter: row.id });
 		if (pending) query.set('pending_review', 'true');
@@ -230,6 +246,7 @@
 				matter: data.labels.singular.toLowerCase(),
 				matters: data.labels.plural.toLowerCase(),
 			})}
+			actions={createActions}
 		/>
 
 		<!-- Search + filter + sort toolbar -->
@@ -244,7 +261,7 @@
 			<NativeSelect aria-label={m.matters_filterStage()} bind:value={filterStage}>
 				<option value="">{m.matters_allStages()}</option>
 				{#each stageOptions as stage (stage)}
-					<option value={stage}>{stage === STAGE_NONE ? m.workspace_none() : stage}</option>
+					<option value={stage}>{stage === STAGE_NONE ? m.workspace_stageNotSet() : stage}</option>
 				{/each}
 			</NativeSelect>
 			{#if lawyerOptions.length}
@@ -264,49 +281,50 @@
 		</div>
 
 		<div class="max-w-full rounded-md border">
+			<!-- Headers and cells wrap (shadcn defaults to nowrap) so all columns fit beside the sidebar at 1280px. -->
 			<Table.Root class="table-mobile-cards">
 				<Table.Caption class="sr-only">{data.labels.plural}</Table.Caption>
 				<Table.Header>
 					<Table.Row>
-						<Table.Head>{data.labels.singular}</Table.Head>
-						<Table.Head>{m.workspace_reference()}</Table.Head>
-						<Table.Head>{m.workspace_client()}</Table.Head>
-						<Table.Head>{m.workspace_stage()}</Table.Head>
-						<Table.Head>{m.workspace_lawyer()}</Table.Head>
-						<Table.Head>{m.workspace_keyDate()}</Table.Head>
-						<Table.Head>{m.nav_workflows()}</Table.Head>
-						<Table.Head>{m.workspace_reviews()}</Table.Head>
-						{#if data.canManage}<Table.Head><span class="sr-only">{m.common_edit()}</span></Table.Head>{/if}
+						<Table.Head class="whitespace-normal">{data.labels.singular}</Table.Head>
+						<Table.Head class="whitespace-normal">{m.workspace_reference()}</Table.Head>
+						<Table.Head class="whitespace-normal">{m.workspace_client()}</Table.Head>
+						<Table.Head class="whitespace-normal">{m.workspace_stage()}</Table.Head>
+						<Table.Head class="whitespace-normal">{m.workspace_lawyer()}</Table.Head>
+						<Table.Head class="whitespace-normal">{m.workspace_keyDate()}</Table.Head>
+						<Table.Head class="whitespace-normal">{m.nav_workflows()}</Table.Head>
+						<Table.Head class="whitespace-normal">{m.workspace_reviews()}</Table.Head>
+						{#if data.canManage}<Table.Head class="whitespace-normal"><span class="sr-only">{m.common_edit()}</span></Table.Head>{/if}
 					</Table.Row>
 				</Table.Header>
 				<Table.Body>
 					{#each filtered as row (row.id)}
 						<Table.Row>
-							<th scope="row" data-slot="table-cell" class="p-2 align-middle" data-label={data.labels.singular}>
+							<th scope="row" data-slot="table-cell" class="matter-title-cell min-w-40 max-w-64 p-2 align-middle whitespace-normal" data-label={data.labels.singular}>
 								<a class="underline underline-offset-2" href={`/matters/${row.id}?tenant=${data.tenantId}`}>{row.name}</a
 								>{#if row.tags?.includes('sample')} <Badge variant="secondary">{m.workspace_sample()}</Badge>{/if}
 							</th>
 							<Table.Cell data-label={m.workspace_reference()}>{row.reference}</Table.Cell>
-							<Table.Cell data-label={m.workspace_client()}>{row.client_name}</Table.Cell>
-							<Table.Cell data-label={m.workspace_stage()}>
+							<Table.Cell class="whitespace-normal" data-label={m.workspace_client()}>{row.client_name}</Table.Cell>
+							<Table.Cell class="whitespace-normal" data-label={m.workspace_stage()}>
 								{#if row.stage}
 									<Badge variant="secondary">{row.stage}</Badge>
 								{:else}
-									<Badge variant="outline" class="text-muted-foreground">{m.workspace_none()}</Badge>
+									<Badge variant="outline" class="text-muted-foreground">{m.workspace_stageNotSet()}</Badge>
 								{/if}
 							</Table.Cell>
-							<Table.Cell data-label={m.workspace_lawyer()}>
+							<Table.Cell class="whitespace-normal" data-label={m.workspace_lawyer()}>
 								{row.responsible_lawyer_name ?? m.workspace_unassigned()}
 							</Table.Cell>
 							<Table.Cell data-label={m.workspace_keyDate()}>
 								{row.next_key_date ?? m.workspace_none()}
 							</Table.Cell>
-							<Table.Cell data-label={m.nav_workflows()}>
+							<Table.Cell class="whitespace-normal" data-label={m.nav_workflows()}>
 								<a class="underline underline-offset-2" href={board(row)} aria-label={m.workspace_tasksFor({ matter: row.name })}>
 									{m.workspace_tasks()}
 								</a>
 							</Table.Cell>
-							<Table.Cell data-label={m.workspace_reviews()}>
+							<Table.Cell class="whitespace-normal" data-label={m.workspace_reviews()}>
 								<a
 									class="inline-flex items-center gap-1 underline underline-offset-2"
 									href={board(row, true)}

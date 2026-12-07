@@ -129,12 +129,14 @@ func TestInstallPluginStrictHostAndDependencyGates(t *testing.T) {
 		plugins     []*Plugin
 		wantErr     error
 	}{
-		"host meets min":        {"1.4.0", withDeps(trustedRelease(strictInstallRepo, true, true), "1.2.0", nil), nil, nil},
-		"host below min":        {"1.1.9", withDeps(trustedRelease(strictInstallRepo, true, true), "1.2.0", nil), nil, errReleaseHostUnsatisfied},
-		"host unknown with min": {"", withDeps(trustedRelease(strictInstallRepo, true, true), "1.2.0", nil), nil, errReleaseHostUnsatisfied},
-		"dependency missing":    {"2.0.0", withDeps(trustedRelease(strictInstallRepo, true, true), "", dep("base-plugin", "1.0.0")), nil, errReleaseHostUnsatisfied},
-		"dependency too old":    {"2.0.0", withDeps(trustedRelease(strictInstallRepo, true, true), "", dep("base-plugin", "1.5.0")), []*Plugin{installedDep("base-plugin", "1.0.0")}, errReleaseHostUnsatisfied},
-		"dependency satisfied":  {"2.0.0", withDeps(trustedRelease(strictInstallRepo, true, true), "", dep("base-plugin", "1.5.0")), []*Plugin{installedDep("base-plugin", "1.5.0")}, nil},
+		"host meets min":               {"1.4.0", withDeps(trustedRelease(strictInstallRepo, true, true), "1.2.0", nil), nil, nil},
+		"host below min":               {"1.1.9", withDeps(trustedRelease(strictInstallRepo, true, true), "1.2.0", nil), nil, errReleaseHostUnsatisfied},
+		"host unknown with min":        {"", withDeps(trustedRelease(strictInstallRepo, true, true), "1.2.0", nil), nil, errReleaseHostUnsatisfied},
+		"rc host below stable min":     {"0.2.0-rc.1", withDeps(trustedRelease(strictInstallRepo, true, true), "0.2.0", nil), nil, errReleaseHostUnsatisfied},
+		"stable host meets stable min": {"0.2.0", withDeps(trustedRelease(strictInstallRepo, true, true), "0.2.0", nil), nil, nil},
+		"dependency missing":           {"2.0.0", withDeps(trustedRelease(strictInstallRepo, true, true), "", dep("base-plugin", "1.0.0")), nil, errReleaseHostUnsatisfied},
+		"dependency too old":           {"2.0.0", withDeps(trustedRelease(strictInstallRepo, true, true), "", dep("base-plugin", "1.5.0")), []*Plugin{installedDep("base-plugin", "1.0.0")}, errReleaseHostUnsatisfied},
+		"dependency satisfied":         {"2.0.0", withDeps(trustedRelease(strictInstallRepo, true, true), "", dep("base-plugin", "1.5.0")), []*Plugin{installedDep("base-plugin", "1.5.0")}, nil},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

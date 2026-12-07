@@ -33,6 +33,8 @@ services:
       - APP_ENV=production
       - JWT_SECRET=${JWT_SECRET}
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS}
+      # Runtime version for plugin min_app_version; matches the image tag.
+      - LINCHPIN_VERSION=${VERSION}
       # Passkeys are opt-in and belong to APP_DOMAIN; changing it later orphans enrolled passkeys.
       # Set PASSKEYS_ENABLED=true to turn them on; leave it empty to turn them off (enrolled passkeys are kept).
       - WEBAUTHN_RP_ID=${PASSKEYS_ENABLED:+${APP_DOMAIN}}

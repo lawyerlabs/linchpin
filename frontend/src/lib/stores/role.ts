@@ -1,5 +1,5 @@
 import { derived, writable } from 'svelte/store';
-import { api } from '#lib/api.ts';
+import { api, type TenantMembership } from '#lib/api.ts';
 import { getMatterLabels } from '#lib/workflows/labels.ts';
 import { can, type Permission } from '#lib/utils/permissions.ts';
 
@@ -14,6 +14,26 @@ export const tenantDisplayName = writable<string | null>(null);
 let targetTenant: string | null = null;
 let memberships: ReturnType<typeof api.getMyTenants> | null = null;
 
+/** Last resolved memberships, readable synchronously so a newly mounted switcher can render at once. */
+export const cachedMemberships = writable<TenantMembership[] | null>(null);
+
+/** The person's memberships, fetched once and shared. `refresh` replaces the cache with a new request. */
+export function getMemberships(refresh = false): Promise<TenantMembership[]> {
+	if (refresh || !memberships) {
+		const request = api.getMyTenants();
+		memberships = request;
+		request.then(
+			(list) => {
+				if (memberships === request) cachedMemberships.set(list);
+			},
+			() => {
+				if (memberships === request) memberships = null;
+			}
+		);
+	}
+	return memberships;
+}
+
 /** Look up the role in a tenant. Memberships are fetched once and reused as the tenant changes. */
 export async function loadTenantRole(tenantId: string | null): Promise<void> {
 	if (tenantId !== targetTenant) tenantRole.set(null);
@@ -25,15 +45,13 @@ export async function loadTenantRole(tenantId: string | null): Promise<void> {
 		return;
 	}
 	try {
-		memberships ??= api.getMyTenants();
-		const found = (await memberships).find((m) => m.tenant.id === tenantId);
+		const found = (await getMemberships()).find((m) => m.tenant.id === tenantId);
 		if (targetTenant !== tenantId) return;
 		tenantMatterLabels.set(getMatterLabels(found?.tenant));
 		tenantRole.set(found?.role ?? null);
 		tenantDisplayName.set(found?.tenant.name ?? null);
 	} catch {
 		if (targetTenant !== tenantId) return;
-		memberships = null;
 		tenantRole.set(null);
 	}
 }
@@ -44,5 +62,6 @@ export function resetTenantRole(): void {
 	tenantDisplayName.set(null);
 	tenantMatterLabels.set(getMatterLabels(null));
 	memberships = null;
+	cachedMemberships.set(null);
 	tenantRole.set(null);
 }

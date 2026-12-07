@@ -5,6 +5,7 @@
   import { parseApiError } from "#lib/utils/tenant.ts";
   import { saveBlob } from "#lib/utils/saveBlob.ts";
   import { browser } from "$app/env";
+  import { untrack } from "svelte";
   import { page } from "$app/state";
   import {
     api,
@@ -43,6 +44,8 @@
   let deletingContactId = $state("");
   let filterType = $state<ContactType | "">("");
   let searchQuery = $state("");
+  let appliedFilterType = $state<ContactType | "">("");
+  let appliedSearchQuery = $state("");
   let importError = $state("");
   let importFileName = $state("");
   let importCSVContent = $state("");
@@ -94,7 +97,7 @@
   ]);
 
   let heroAside = $derived.by<WorkflowHeroAside | null>(() => {
-    if (contacts.length === 0) {
+    if (contacts.length === 0 && !hasAppliedFilters) {
       return {
         kicker: m.dashboard_setupCenter(),
         title: m.contacts_firstImportTitle(),
@@ -111,22 +114,32 @@
     return null;
   });
 
+  let hasAppliedFilters = $derived(
+    appliedFilterType !== "" || appliedSearchQuery !== "",
+  );
+
   $effect(() => {
     if (tenantId) {
-      loadContacts(tenantId);
+      untrack(() => loadContacts(tenantId));
     }
   });
 
-  async function loadContacts(tenantId: string) {
+  async function loadContacts(
+    tenantId: string,
+    type: ContactType | "" = filterType,
+    search: string = searchQuery,
+  ) {
     isLoading = true;
     error = "";
 
     try {
       contacts = await api.listContacts(tenantId, {
-        type: filterType || undefined,
-        search: searchQuery || undefined,
+        type: type || undefined,
+        search: search || undefined,
         active_only: true,
       });
+      appliedFilterType = type;
+      appliedSearchQuery = search;
     } catch (err) {
       error = parseApiError(err);
     } finally {
@@ -216,6 +229,15 @@
     const tenantId = page.url.searchParams.get("tenant");
     if (tenantId) {
       loadContacts(tenantId);
+    }
+  }
+
+  function clearFilters() {
+    filterType = "";
+    searchQuery = "";
+    const tenantId = page.url.searchParams.get("tenant");
+    if (tenantId) {
+      loadContacts(tenantId, "", "");
     }
   }
 
@@ -325,6 +347,17 @@
   {#if isLoading}
     <Card.Root class="p-4">
       <SkeletonRows rows={5} columns={4} />
+    </Card.Root>
+  {:else if contacts.length === 0 && hasAppliedFilters}
+    <Card.Root class="empty-state">
+      <Empty.Root>
+        <Empty.Header>
+          <Empty.Title>{m.contacts_noMatches()}</Empty.Title>
+        </Empty.Header>
+        <Empty.Content>
+          <Button variant="outline" onclick={clearFilters}>{m.workflows_clearFilters()}</Button>
+        </Empty.Content>
+      </Empty.Root>
     </Card.Root>
   {:else if contacts.length === 0}
     <Card.Root class="empty-state">

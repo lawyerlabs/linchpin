@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { invalidate } from '$app/navigation';
 import { HttpError } from '#lib/errors.ts';
 import { api, type MatterWorkspaceRow } from '#lib/api.ts';
+import { tenantRole } from '#lib/stores/role.ts';
 import MatterWorkspace from '../../routes/matters/+page.svelte';
 
 vi.mock('$app/state', async () => ({
@@ -28,11 +29,12 @@ const data = {
 	tenantId: 'firm',
 	labels: { singular: 'Case', plural: 'Cases' },
 	canManage: false,
-	matters: [matter, { ...matter, id: 'm2', name: 'Closing', reference: 'MAT-00002', outstanding_reviews: 0 }],
+	matters: [matter, { ...matter, id: 'm2', name: 'Closing', reference: 'MAT-00002', stage: null, outstanding_reviews: 0 }],
 };
 
 afterEach(() => {
 	cleanup();
+	tenantRole.set(null);
 	vi.restoreAllMocks();
 });
 
@@ -41,7 +43,9 @@ describe('firm-wide workspace', () => {
 		render(MatterWorkspace, { data });
 		expect(screen.getByRole('heading', { name: 'Cases' })).toBeVisible();
 		expect(screen.getAllByText('Example Co.')).toHaveLength(2);
-		expect(screen.getAllByText('None')).toHaveLength(2);
+		expect(within(screen.getByRole('table')).getByText('Not set')).toBeVisible();
+		expect(screen.getByRole('option', { name: 'Not set' })).toBeInTheDocument();
+		expect(within(screen.getByRole('table')).getAllByText('None')).toHaveLength(2);
 		expect(screen.getByRole('link', { name: 'Tasks for Closing' })).toHaveAttribute(
 			'href',
 			'/boards?tenant=firm&matter=m2',
@@ -51,6 +55,23 @@ describe('firm-wide workspace', () => {
 			'/boards?tenant=firm&matter=m1&pending_review=true',
 		);
 		expect(screen.queryByRole('button', { name: 'Edit Lease' })).toBeNull();
+	});
+
+	it('links to contacts to choose a client for a new matter only when the role may create', () => {
+		tenantRole.set('accountant');
+		const view = render(MatterWorkspace, { data });
+		expect(screen.getByRole('link', { name: 'Choose a contact to add a case' })).toHaveAttribute(
+			'href',
+			'/contacts?tenant=firm',
+		);
+		view.unmount();
+		tenantRole.set('viewer');
+		const viewer = render(MatterWorkspace, { data });
+		expect(screen.queryByRole('link', { name: 'Choose a contact to add a case' })).toBeNull();
+		viewer.unmount();
+		tenantRole.set(null);
+		render(MatterWorkspace, { data });
+		expect(screen.queryByRole('link', { name: 'Choose a contact to add a case' })).toBeNull();
 	});
 
 	it('searches, filters and sorts the loaded list', async () => {

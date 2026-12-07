@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/lawyerlabs/linchpin/internal/auth"
 
@@ -16,6 +17,12 @@ import (
 )
 
 var slugRegex = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*[a-z0-9]$`)
+
+// slugSeparatorRegex collapses every run of non-slug characters from a firm name.
+var slugSeparatorRegex = regexp.MustCompile(`[^a-z0-9]+`)
+
+// maxFirmNameRunes mirrors the onboarding wizard's workspace name limit (120).
+const maxFirmNameRunes = 120
 
 const defaultPasswordHashCost = 12
 
@@ -61,12 +68,76 @@ func NewServiceWithRepository(repo Repository, opts ...ServiceOption) *Service {
 
 // CreateTenant creates a new tenant with its schema
 func (s *Service) CreateTenant(ctx context.Context, req *CreateTenantRequest) (*Tenant, error) {
+	tenant, settingsJSON, err := buildTenant(req, uuid.New().String())
+	if err != nil {
+		return nil, err
+	}
+
+	if err := s.repo.CreateTenant(ctx, tenant, settingsJSON, req.OwnerID, req.OnlyFirm); err != nil {
+		return nil, err
+	}
+
+	return tenant, nil
+}
+
+// CreateFirstOwner creates the installation's first account and its firm in one
+// transaction. It returns ErrRegistrationClosed once any active user exists.
+func (s *Service) CreateFirstOwner(ctx context.Context, req *CreateFirstOwnerRequest) (*User, *Tenant, error) {
+	firmName := strings.TrimSpace(req.FirmName)
+	if firmName == "" {
+		return nil, nil, fmt.Errorf("%w: firm name is required", ErrInvalidFirstOwner)
+	}
+	// Matches the onboarding wizard's workspace-name cap and tenants.name varchar(255) headroom.
+	if utf8.RuneCountInString(firmName) > maxFirmNameRunes {
+		return nil, nil, fmt.Errorf("%w: firm name must be %d characters or fewer", ErrInvalidFirstOwner, maxFirmNameRunes)
+	}
+
+	user, err := s.buildUser(&req.CreateUserRequest)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	tenantID := uuid.New().String()
+	tenant, settingsJSON, err := buildTenant(&CreateTenantRequest{
+		Name:    firmName,
+		Slug:    firstOwnerSlug(firmName, tenantID),
+		OwnerID: user.ID,
+	}, tenantID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: %v", ErrInvalidFirstOwner, err)
+	}
+
+	if err := s.repo.CreateFirstOwner(ctx, user, tenant, settingsJSON); err != nil {
+		if err == ErrEmailExists {
+			return nil, nil, fmt.Errorf("%w: email already exists", ErrInvalidFirstOwner)
+		}
+		return nil, nil, err
+	}
+
+	return user, tenant, nil
+}
+
+// firstOwnerSlug derives a valid slug from the firm name. Names that normalize
+// to fewer than 3 characters (for example, non-ASCII names) fall back to the tenant ID.
+func firstOwnerSlug(firmName, tenantID string) string {
+	slug := strings.Trim(slugSeparatorRegex.ReplaceAllString(strings.ToLower(firmName), "-"), "-")
+	if len(slug) > 50 {
+		slug = strings.Trim(slug[:50], "-")
+	}
+	if len(slug) < 3 {
+		return "firm-" + tenantID[:8]
+	}
+	return slug
+}
+
+// buildTenant validates the request and prepares the tenant record and its settings JSON.
+func buildTenant(req *CreateTenantRequest, tenantID string) (*Tenant, []byte, error) {
 	// Validate slug
 	if len(req.Slug) < 3 || len(req.Slug) > 50 {
-		return nil, fmt.Errorf("slug must be between 3 and 50 characters")
+		return nil, nil, fmt.Errorf("slug must be between 3 and 50 characters")
 	}
 	if !slugRegex.MatchString(req.Slug) {
-		return nil, fmt.Errorf("slug must contain only lowercase letters, numbers, and hyphens")
+		return nil, nil, fmt.Errorf("slug must contain only lowercase letters, numbers, and hyphens")
 	}
 
 	schemaName := fmt.Sprintf("tenant_%s", strings.ReplaceAll(req.Slug, "-", "_"))
@@ -79,16 +150,16 @@ func (s *Service) CreateTenant(ctx context.Context, req *CreateTenantRequest) (*
 	practice := practicePatch(&settings)
 	settings.PracticeAreas, settings.ClientsServed = nil, nil
 	if err := applyPractice(&settings, practice); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	settingsJSON, err := json.Marshal(settings)
 	if err != nil {
-		return nil, fmt.Errorf("marshal settings: %w", err)
+		return nil, nil, fmt.Errorf("marshal settings: %w", err)
 	}
 
 	tenant := &Tenant{
-		ID:         uuid.New().String(),
+		ID:         tenantID,
 		Name:       req.Name,
 		Slug:       req.Slug,
 		SchemaName: schemaName,
@@ -98,12 +169,7 @@ func (s *Service) CreateTenant(ctx context.Context, req *CreateTenantRequest) (*
 		CreatedAt:  time.Now(),
 		UpdatedAt:  time.Now(),
 	}
-
-	if err := s.repo.CreateTenant(ctx, tenant, settingsJSON, req.OwnerID, req.OnlyFirm); err != nil {
-		return nil, err
-	}
-
-	return tenant, nil
+	return tenant, settingsJSON, nil
 }
 
 // GetTenant retrieves a tenant by ID
@@ -259,13 +325,14 @@ func (s *Service) HasUsers(ctx context.Context) (bool, error) {
 	return s.repo.HasUsers(ctx)
 }
 
-func (s *Service) createUser(ctx context.Context, req *CreateUserRequest, create func(context.Context, *User) error) (*User, error) {
+// buildUser hashes the password and prepares the user record without persisting it.
+func (s *Service) buildUser(req *CreateUserRequest) (*User, error) {
 	hash, err := s.hashPassword(req.Password)
 	if err != nil {
 		return nil, fmt.Errorf("hash password: %w", err)
 	}
 
-	user := &User{
+	return &User{
 		ID:           uuid.New().String(),
 		Email:        strings.ToLower(strings.TrimSpace(req.Email)),
 		PasswordHash: string(hash),
@@ -273,6 +340,13 @@ func (s *Service) createUser(ctx context.Context, req *CreateUserRequest, create
 		IsActive:     true,
 		CreatedAt:    time.Now(),
 		UpdatedAt:    time.Now(),
+	}, nil
+}
+
+func (s *Service) createUser(ctx context.Context, req *CreateUserRequest, create func(context.Context, *User) error) (*User, error) {
+	user, err := s.buildUser(req)
+	if err != nil {
+		return nil, err
 	}
 
 	if err := create(ctx, user); err != nil {

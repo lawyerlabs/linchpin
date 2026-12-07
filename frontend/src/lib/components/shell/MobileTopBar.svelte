@@ -49,7 +49,7 @@
 			{#each dockLinks as link (link.href)}
 				<a class="dock-item" href={withTenant(link.href, tenantId)} aria-current={isActivePath(pathname, link) ? 'page' : undefined}>
 					<link.icon class="size-5" aria-hidden="true" />
-					<span>{link.href === '/boards' ? m.workspace_board() : link.label()}</span>
+					<span>{link.label()}</span>
 				</a>
 			{/each}
 			{#if onAsk}

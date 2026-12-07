@@ -11,6 +11,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import ErrorAlert from '#lib/components/ErrorAlert.svelte';
+	import SkeletonRows from '#lib/components/SkeletonRows.svelte';
 	import { api, type Passkey } from '#lib/api.ts';
 	import { HttpError } from '#lib/errors.ts';
 	import { creationOptions, credentialJSON, passkeyCancelled, passkeyErrorMessage, passkeysSupported } from '#lib/passkeys.ts';
@@ -155,7 +156,7 @@
 		{/if}
 
 		{#if isLoading}
-			<p class="text-sm text-muted-foreground">{m.common_loading()}</p>
+			<SkeletonRows rows={3} columns={3} />
 		{:else if passkeys.length === 0}
 			<p class="text-sm text-muted-foreground">{m.passkeys_none()}</p>
 		{:else}

@@ -168,7 +168,7 @@
 				{/each}
 			</ul>
 		{/if}
-		<a class="text-primary text-sm font-medium" href={withTenant('/boards/deadlines', tenantId)}>{m.today_allDeadlines()}</a>
+		<a class="text-primary inline-flex items-center text-sm font-medium max-md:min-h-11" href={withTenant('/boards/deadlines', tenantId)}>{m.today_allDeadlines()}</a>
 	</Card.Root>
 
 	<Card.Root class="min-w-0 gap-3 p-4" role="region" aria-labelledby="today-review-heading">
@@ -185,10 +185,11 @@
 		{:else if reviews.status === 'error'}
 			{@render failed()}
 		{:else if reviews.data.items.length === 0}
-			<p class="text-muted-foreground flex items-center gap-2 p-4 text-sm">
+			<div class="text-muted-foreground flex flex-wrap items-center gap-2 p-4 text-sm">
 				<Inbox class="size-4 shrink-0" aria-hidden="true" />
-				{m.today_nothingWaitingDesc()}
-			</p>
+				<span>{m.today_nothingWaitingDesc()}</span>
+				<a class="text-primary font-medium underline underline-offset-2 max-md:min-h-11 max-md:inline-flex max-md:items-center" href={withTenant('/boards?needs_my_review=true', tenantId)}>{m.boards_reviewQueue()}</a>
+			</div>
 		{:else}
 			<ul class="m-0 grid list-none gap-1 p-0">
 				{#each reviews.data.items as task (task.id)}{@render taskRow(task, 'review')}{/each}

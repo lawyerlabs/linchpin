@@ -127,6 +127,40 @@ func pluginHostVersion(version string) string {
 	return version
 }
 
+// resolveHostVersion returns the app version used for plugin min_app_version checks. A stable
+// release promotes the tested RC image by digest, so the binary still carries its RC build version.
+// The operator's LINCHPIN_VERSION may then name that stable release, but only when it is the same
+// core as an RC build. Any other release value is rejected and the build version is kept, which
+// fails closed for min_app_version.
+func resolveHostVersion(build, release string) (string, error) {
+	host := pluginHostVersion(build)
+	release = strings.TrimSpace(release)
+	if release == "" {
+		return host, nil
+	}
+	if release == host {
+		return host, nil
+	}
+	if !strings.Contains(host, "-rc.") || !strings.HasPrefix(host, release+"-rc.") || !isStableCoreSemver(release) {
+		return host, fmt.Errorf("LINCHPIN_VERSION %q does not identify the release of build %q", release, build)
+	}
+	return release, nil
+}
+
+// isStableCoreSemver reports whether s is a bare X.Y.Z with decimal numbers.
+func isStableCoreSemver(s string) bool {
+	parts := strings.Split(s, ".")
+	if len(parts) != 3 {
+		return false
+	}
+	for _, p := range parts {
+		if p == "" || strings.Trim(p, "0123456789") != "" {
+			return false
+		}
+	}
+	return true
+}
+
 var (
 	newDemoStatusReader = demo.NewStatusReader
 	newDemoResetService = demo.NewResetService
@@ -297,6 +331,25 @@ func buildProductionAPIApplication(ctx context.Context, cfg *Config, pool apiPoo
 	return buildInstalledAPIApplication(ctx, cfg, pgxPool)
 }
 
+// applyPluginHostVersion sets the plugin host version from the resolved build/release value and
+// returns the version applied ("" when unknown). A rejected LINCHPIN_VERSION is logged but the
+// build fallback still applies.
+func applyPluginHostVersion(svc *plugin.Service, build, release string) string {
+	hostVersion, err := resolveHostVersion(build, release)
+	if err != nil {
+		log.Warn().Err(err).Str("build_version", build).Msg("Ignoring LINCHPIN_VERSION for plugin min_app_version checks")
+	}
+	if hostVersion == "" {
+		return ""
+	}
+	if _, err := svc.WithHostVersion(hostVersion); err != nil {
+		log.Warn().Err(err).Str("version", hostVersion).Msg("Host version is not semver; plugin min_app_version checks treat the host version as unknown")
+		return ""
+	}
+	log.Info().Str("build_version", build).Str("host_version", hostVersion).Msg("Plugin min_app_version host version applied")
+	return hostVersion
+}
+
 func buildInstalledAPIApplication(ctx context.Context, cfg *Config, pgxPool *pgxpool.Pool) (*apiApplication, error) {
 	documentStore, err := documents.NewLocalStore(cfg.DocumentsDir)
 	if err != nil {
@@ -333,11 +386,7 @@ func buildInstalledAPIApplication(ctx context.Context, cfg *Config, pgxPool *pgx
 	contactsService := contacts.NewService(pgxPool)
 	emailService := email.NewService(pgxPool).WithSealer(optionalSealer(credentialService))
 	pluginService := plugin.NewService(pgxPool, "./plugins")
-	if hostVersion := pluginHostVersion(Version); hostVersion != "" {
-		if _, err := pluginService.WithHostVersion(hostVersion); err != nil {
-			log.Warn().Err(err).Str("version", Version).Msg("Build version is not semver; plugin min_app_version checks treat the host version as unknown")
-		}
-	}
+	applyPluginHostVersion(pluginService, Version, os.Getenv("LINCHPIN_VERSION"))
 	webhookService := webhooks.NewService(pgxPool)
 	webhookService.RegisterPluginHooks(pluginService.GetHookRegistry())
 
