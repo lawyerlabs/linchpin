@@ -19,7 +19,6 @@ vi.mock('#lib/api.ts', () => ({ api: mockApi }));
 const mockConfirm = vi.hoisted(() => ({ confirmAction: vi.fn() }));
 vi.mock('#lib/stores/confirm.svelte.ts', () => mockConfirm);
 
-beforeEach(() => mockApi.listModules.mockResolvedValue([]));
 
 const roster: ChatAgent[] = Array.from({ length: 7 }, (_, index) => ({
 	id: `agent-${index + 1}`,
@@ -35,6 +34,7 @@ describe('Team chat agents', () => {
 		vi.resetAllMocks();
 		tenantRole.set('admin');
 		mockApi.getTenant.mockResolvedValue({ chat_agents: roster });
+		mockApi.listModules.mockResolvedValue([{ id: 'assistant' }]);
 		mockApi.listProviderKeys.mockResolvedValue([]);
 		mockApi.listAgentModels.mockResolvedValue([]);
 	});

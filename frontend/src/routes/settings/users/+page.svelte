@@ -18,6 +18,7 @@
 		type UserInvitation
 	} from '#lib/api.ts';
 	import ErrorAlert from '#lib/components/ErrorAlert.svelte';
+	import SkeletonRows from '#lib/components/SkeletonRows.svelte';
 	import TeamAgentMembers from '#lib/components/TeamAgentMembers.svelte';
 	import { tenantRole } from '#lib/stores/role.ts';
 	import TeamChatAgents from '#lib/components/TeamChatAgents.svelte';
@@ -159,7 +160,7 @@
 
 		try {
 			await api.updateTenantUserRole(tenantId, user.user_id, nextRole);
-			success = `Updated ${user.user_id} to ${formatRole(nextRole)}`;
+			success = m.settings_successRoleUpdated({ name: user.name ?? user.user_id, role: formatRole(nextRole) });
 			await loadWorkspace(false);
 		} catch (err) {
 			error = parseApiError(err);
@@ -184,7 +185,7 @@
 		try {
 			await api.updateTenantUserStatus(tenantId, user.user_id, isActive);
 			users = users.map((item) => (item.user_id === user.user_id ? { ...item, is_active: isActive } : item));
-			success = isActive ? m.users_successRestored({ user: user.user_id }) : m.users_successSuspended({ user: user.user_id });
+			success = isActive ? m.users_successRestored({ user: user.name ?? user.user_id }) : m.users_successSuspended({ user: user.name ?? user.user_id });
 			if (selectedUserId === user.user_id) {
 				await loadUserSecurity(user.user_id, false);
 			}
@@ -215,7 +216,7 @@
 				selectedUserId = '';
 				clearUserSecurityState();
 			}
-			success = `Removed ${user.user_id}`;
+			success = m.settings_successRemoved({ name: user.name ?? user.user_id });
 		} catch (err) {
 			error = parseApiError(err);
 		} finally {
@@ -288,7 +289,7 @@
 
 		try {
 			await api.revokeTenantUserAuthSession(tenantId, selectedUserId, session.id);
-			success = `Revoked session ${session.id}`;
+			success = m.settings_successSessionRevoked({ id: session.id });
 			await loadUserSecurity(selectedUserId, false);
 		} catch (err) {
 			error = parseApiError(err);
@@ -312,7 +313,7 @@
 
 		try {
 			await api.revokeTenantUserAuthSessions(tenantId, selectedUserId);
-			success = `Revoked all active sessions for ${selectedUserId}`;
+			success = m.settings_successSessionsRevoked({ name: selectedUser?.name ?? selectedUserId });
 			await loadUserSecurity(selectedUserId, false);
 		} catch (err) {
 			error = parseApiError(err);
@@ -336,7 +337,7 @@
 
 		try {
 			await api.revokeTenantUserAPIToken(tenantId, selectedUserId, token.id);
-			success = `Revoked API token ${token.name}`;
+			success = m.settings_successTokenRevoked({ name: token.name });
 			await loadUserSecurity(selectedUserId, false);
 		} catch (err) {
 			error = parseApiError(err);
@@ -366,7 +367,7 @@
 			inviteEmail = '';
 			inviteRole = 'viewer';
 			if (invitation.email_sent) {
-				success = `Invitation emailed to ${invitation.email}`;
+				success = m.settings_inviteCreatedEmail({ email: invitation.email });
 			} else if (invitation.invite_url) {
 				inviteLink = { email: invitation.email, url: invitation.invite_url };
 			}
@@ -393,7 +394,7 @@
 		try {
 			await api.revokeInvitation(tenantId, invitation.id);
 			invitations = invitations.filter((item) => item.id !== invitation.id);
-			success = `Revoked invitation for ${invitation.email}`;
+			success = m.settings_successInvitationRevoked({ email: invitation.email });
 		} catch (err) {
 			error = parseApiError(err);
 		} finally {
@@ -443,7 +444,7 @@
 			<TeamChatAgents {tenantId} />
 		{/key}
 	{:else if isLoading}
-		<div class="loading text-center p-8 text-muted-foreground">{m.common_loading()}</div>
+		<SkeletonRows rows={5} columns={6} />
 	{:else if !tenantId}
 		<Card.Root class="empty-state text-center p-8 text-muted-foreground p-4 md:p-6">
 			<p>
@@ -480,7 +481,7 @@
 						<Table.Body>
 							{#each users as user (user.user_id)}
 								<Table.Row>
-									<Table.Cell data-label="User" class="mono font-mono">{user.user_id}</Table.Cell>
+									<Table.Cell data-label="User" class="mono font-mono">{user.name ?? user.user_id}</Table.Cell>
 									<Table.Cell data-label="Role">
 										{#if canEditUser(user)}
 											<NativeSelect
@@ -631,7 +632,7 @@
 			{#if inviteLink}
 				<div class="card mt-3 grid gap-2">
 					<p>
-						Invitation created for {inviteLink.email}. Email isn't set up, so send this link yourself. It works once and expires in 7 days.
+						{m.settings_inviteLinkDesc({ email: inviteLink.email })}
 					</p>
 					<div class="flex items-center gap-2">
 						<Input class="mono font-mono" readonly value={inviteLink.url} aria-label="Invitation link" />
@@ -641,10 +642,10 @@
 							onclick={() =>
 								navigator.clipboard
 									.writeText(inviteLink?.url ?? '')
-									.then(() => (success = 'Invitation link copied'))
-									.catch(() => (error = 'Could not copy. Select the link and copy it yourself.'))}
+									.then(() => (success = m.settings_inviteLinkCopied()))
+									.catch(() => (error = m.settings_inviteLinkCopyFailed()))}
 						>
-							Copy
+							{m.settings_inviteLinkCopy()}
 						</Button>
 					</div>
 				</div>

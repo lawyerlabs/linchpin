@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { api, type AgentModelAssignment, type ChatAgent, type ProviderKeyStatus } from '#lib/api.ts';
 	import AssistantUnlock from '#lib/components/AssistantUnlock.svelte';
+	import EmptyState from '#lib/components/EmptyState.svelte';
 	import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -209,6 +210,16 @@
 </script>
 
 <section id="chat-agents" class="mb-6 scroll-mt-20" aria-labelledby="team-chat-agents-heading">
+	{#if !loading && !loadFailed && assistantModule === undefined}
+		<Card.Root>
+			<Card.Header>
+				<h2 id="team-chat-agents-heading" class="font-semibold">{m.teamAgents_title()}</h2>
+			</Card.Header>
+			<Card.Content>
+				<EmptyState compact title={m.settings_aiModuleNotInstalled()} description={m.settings_aiModuleNotInstalledDesc()} />
+			</Card.Content>
+		</Card.Root>
+	{:else}
 	<Card.Root>
 		<Card.Header>
 			<h2 id="team-chat-agents-heading" class="font-semibold">{m.teamAgents_title()}</h2>
@@ -374,4 +385,5 @@
 			<div role="status" class={message ? 'text-sm text-muted-foreground' : 'sr-only'}>{message}</div>
 		</Card.Content>
 	</Card.Root>
+	{/if}
 </section>

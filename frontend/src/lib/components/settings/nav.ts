@@ -4,6 +4,7 @@ import Users from '@lucide/svelte/icons/users';
 import ScrollText from '@lucide/svelte/icons/scroll-text';
 import Mail from '@lucide/svelte/icons/mail';
 import Puzzle from '@lucide/svelte/icons/puzzle';
+import Server from '@lucide/svelte/icons/server';
 import ShieldCheck from '@lucide/svelte/icons/shield-check';
 import KeyRound from '@lucide/svelte/icons/key-round';
 import { can } from '#lib/utils/permissions.ts';
@@ -53,7 +54,8 @@ export const settingsGroups: SettingsGroup[] = [
 		scope: 'workspace',
 		links: [
 			{ href: '/settings/email', label: m.settings_emailSettings, description: m.settings_emailSettingsDesc, icon: Mail, adminOnly: true },
-			{ href: '/settings/plugins', label: m.settings_plugins, description: m.settings_pluginsDesc, icon: Puzzle, adminOnly: true }
+			{ href: '/settings/plugins', label: m.settings_plugins, description: m.settings_pluginsDesc, icon: Puzzle, adminOnly: true },
+			{ href: '/admin/plugins', label: m.settings_adminPlugins, description: m.settings_adminPluginsDesc, icon: Server, adminOnly: true }
 		]
 	},
 	{
