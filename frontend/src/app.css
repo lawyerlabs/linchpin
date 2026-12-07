@@ -949,9 +949,9 @@ button:disabled {
 	.table-mobile-cards th.matter-title-cell {
 		display: block;
 		text-align: left;
-		font-weight: 600;
+		font-weight: var(--font-weight-semibold);
 		overflow-wrap: anywhere;
-		padding-bottom: 0.5rem;
+		padding-bottom: var(--spacing-sm);
 	}
 
 	.table-mobile-cards th.matter-title-cell::before {
