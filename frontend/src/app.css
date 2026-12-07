@@ -111,7 +111,7 @@
 	--color-text-secondary: var(--muted-foreground);
 	--color-text-muted: var(--muted-foreground);
 	--color-border: var(--border);
-	--color-border-strong: var(--border);
+	--color-border-strong: var(--control-border);
 	--color-focus: var(--ring);
 	--color-selection: #f1f3f5;
 	--color-inverse: #f8fafc;
@@ -151,7 +151,7 @@
 	--spacing-lg: 1.5rem;
 	--spacing-xl: 2rem;
 
-	/* Shape & depth — LegalX: 4px controls, 8px panels */
+	/* Shape & depth — Linchpin: 4px controls, 8px panels */
 	--radius-control: 0.25rem;
 	--radius-panel: 0.5rem;
 	/* aliases used by components */
@@ -1037,5 +1037,17 @@ button:disabled {
 		box-shadow: none;
 		max-height: none;
 		overflow: visible;
+	}
+}
+
+/* Linchpin: neutralise transitions and animations for users who opt out of motion (WCAG 2.3.3). */
+@media (prefers-reduced-motion: reduce) {
+	*,
+	::before,
+	::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
 	}
 }
