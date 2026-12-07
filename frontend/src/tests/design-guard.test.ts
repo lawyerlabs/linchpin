@@ -189,6 +189,9 @@ describe('maskTokenBlocks', () => {
   it('leaves only non-token literals to count', () => {
     expect(slTotal(maskTokenBlocks(css))).toBe(2);
   });
+  it('blanks @font-face blocks (font-weight ranges are font metadata)', () => {
+    expect(slTotal(maskTokenBlocks('@font-face {\n  font-weight: 100 900;\n}\n.x { font-weight: 600; }'))).toBe(1);
+  });
   it('handles nested braces inside a token block', () => {
     const nested = ':root {\n  --a: 1px;\n  @media (x) {\n    --b: 2px;\n  }\n}\n.x { gap: 4px; }';
     expect(slTotal(maskTokenBlocks(nested))).toBe(1);

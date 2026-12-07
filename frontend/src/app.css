@@ -124,6 +124,7 @@
 	--font-display: var(--font-sans);
 	--font-mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 	--font-serif: 'Newsreader Variable', Georgia, serif;
+	--font-weight-normal: 400;
 	--font-weight-medium: 500;
 	--font-weight-semibold: 600;
 	--font-weight-bold: 700;
@@ -138,18 +139,27 @@
 	--legacy-text-3xl: 1.75rem;
 	--legacy-text-page: clamp(1.75rem, 2.4vw, 2rem);
 
-	/* Breakpoints (for reference in JS, actual media queries use px values) */
-	--breakpoint-sm: 640px;
-	--breakpoint-md: 768px;
-	--breakpoint-lg: 1024px;
-	--breakpoint-xl: 1280px;
+	/* Letter spacing (not Tailwind's --tracking-*: those are only emitted when a utility uses them) */
+	--letter-spacing-tight: -0.01em;
+	--letter-spacing-tighter: -0.025em;
+	--letter-spacing-display: -0.04em;
+	--letter-spacing-caps: 0.065em;
 
-	/* Spacing */
+	/* Spacing: legacy <style> blocks use these; other steps are calc(var(--spacing-xs) * n) */
+	--spacing-2xs: 0.125rem;
 	--spacing-xs: 0.25rem;
 	--spacing-sm: 0.5rem;
 	--spacing-md: 1rem;
 	--spacing-lg: 1.5rem;
 	--spacing-xl: 2rem;
+	--spacing-2xl: 3rem;
+
+	/* Sizes */
+	--touch-target: 44px;
+	--control-min-height: 38px;
+	--content-narrow: 600px;
+	--content-prose: 40rem;
+	--content-wide: 1200px;
 
 	/* Shape & depth — Linchpin: 4px controls, 8px panels */
 	--radius-control: 0.25rem;

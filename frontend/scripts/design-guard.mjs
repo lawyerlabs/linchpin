@@ -121,10 +121,11 @@ function stripComments(seg, st) {
   return clean;
 }
 
-const TOKEN_BLOCK_RE = /^\s*(?:(?::root|\.dark)(?:\s*,\s*(?::root|\.dark))*|@theme\b[^{]*)\s*\{/;
+// @font-face descriptors (font-weight ranges) describe the font file, not a design value.
+const TOKEN_BLOCK_RE = /^\s*(?:(?::root|\.dark)(?:\s*,\s*(?::root|\.dark))*|@theme\b[^{]*|@font-face)\s*\{/;
 
 /**
- * Blank the lines of `:root {}`, `.dark {}` and `@theme {}` blocks (token definitions), keeping line numbers.
+ * Blank the lines of `:root {}`, `.dark {}`, `@theme {}` (token definitions) and `@font-face {}` blocks, keeping line numbers.
  * Used for app.css and tailwind.css, which hold tokens next to ordinary rules.
  */
 export function maskTokenBlocks(text) {
