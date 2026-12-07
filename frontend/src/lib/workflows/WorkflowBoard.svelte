@@ -1187,7 +1187,7 @@
 			display: inline-flex;
 			position: fixed;
 			left: calc(50% + min(12.8rem, 40vw - 6.4px));
-			bottom: calc(80px + env(safe-area-inset-bottom));
+			bottom: var(--mobile-dock-offset);
 			transform: translateX(-50%);
 			z-index: 30;
 			width: 48px;

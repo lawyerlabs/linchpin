@@ -129,7 +129,7 @@
 	<Sidebar.Provider bind:open={sidebarOpen} onOpenChange={persistSidebar} class="app-authenticated">
 		<WorkspaceSearch bind:this={search} {nav} />
 		<AppSidebar {nav} onSearch={() => search?.openSearch()} onLogout={handleLogout} />
-		<Sidebar.Inset class="min-w-0 pb-8 max-[1024px]:pb-[calc(9rem+env(safe-area-inset-bottom))]">
+		<Sidebar.Inset class="min-w-0 pb-8 max-[1024px]:pb-[calc(var(--mobile-dock-offset)+4rem)]">
 			<MobileTopBar {nav} askOpen={chatOpen} onAsk={$aiEnabled ? () => (chatOpen = !chatOpen) : undefined} onLogout={handleLogout} onSearch={() => search?.openSearch()} />
 			<div class="pt-8 max-[1024px]:pt-4">
 				{#if chatTenant && ($tenantRole === 'owner' || $tenantRole === 'admin')}
