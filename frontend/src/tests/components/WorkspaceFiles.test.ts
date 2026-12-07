@@ -85,13 +85,13 @@ describe('workspace files', () => {
 		render(WorkspaceFiles, { tenantId: 'firm', scope: matter });
 		expect(await screen.findByText('No files yet')).toBeInTheDocument();
 		// must not say "select a destination" when scoped
-		expect(screen.queryByText(/select a destination/i)).toBeNull();
+		expect(screen.queryByText(/a destination above/i)).toBeNull();
 	});
 
 	it('shows "select a destination" empty-state copy in unscoped view', async () => {
 		vi.mocked(api.listFiles).mockResolvedValue([]);
 		render(WorkspaceFiles, { tenantId: 'firm' });
 		expect(await screen.findByText('No files yet')).toBeInTheDocument();
-		expect(screen.getByText(/select a destination above/i)).toBeInTheDocument();
+		expect(screen.getByText(/selecting a destination above/i)).toBeInTheDocument();
 	});
 });
