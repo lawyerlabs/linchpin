@@ -136,9 +136,9 @@ func (l *Licensing) EnableUnlock(ctx context.Context, workspace, id, actor, rece
 	}
 	g, err := Verify(l.key, receipt, l.scope(workspace, id))
 	if err != nil {
-		return err
+		return ErrUnlockReceipt
 	}
-	if !g.Perpetual {
+	if !g.Perpetual || !g.Current(time.Now().Unix()) {
 		return ErrNoEntitlement
 	}
 	// The receipt is saved in the same transaction as the enable, so a non-admin cannot store one.

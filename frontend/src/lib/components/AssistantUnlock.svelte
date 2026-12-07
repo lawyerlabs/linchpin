@@ -2,6 +2,8 @@
 	/**
 	 * Email unlock for the AI assistant: the admin enters an email, receives a 6-digit code, then enters it.
 	 * Reusable outside settings (onboarding) through `tenantId` and `onUnlocked`.
+	 * `onUnlocked` fires right after the success notice is set; a parent that unmounts this
+	 * component on unlock should announce success itself.
 	 */
 	import { api } from '#lib/api.ts';
 	import ErrorAlert from '#lib/components/ErrorAlert.svelte';

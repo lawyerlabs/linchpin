@@ -9,9 +9,11 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/lawyerlabs/linchpin/pkg/moduleapi"
 	"github.com/stretchr/testify/require"
 )
 
@@ -152,4 +154,20 @@ func TestNewUnlockFromEnvRefusesInsecureConfig(t *testing.T) {
 		require.Equal(t, "https://licensing.example.invalid", u.base)
 		require.Equal(t, installation, u.Installation())
 	})
+}
+
+func TestEnableUnlockRefusesBadOrInactiveReceipt(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	l := &Licensing{installation: uuid.NewString(), key: pub}
+	workspace := uuid.NewString()
+	// Both refusals happen before the database is touched, so no pool is needed.
+	if _, ok := Installed[PerpetualModule]; !ok {
+		Installed.Register(moduleapi.Module{ID: PerpetualModule, Version: "1", Migrations: fstest.MapFS{"001.sql": {Data: []byte("SELECT 1")}}})
+		defer delete(Installed, PerpetualModule)
+	}
+	require.ErrorIs(t, l.EnableUnlock(context.Background(), workspace, PerpetualModule, uuid.NewString(), "garbage"), ErrUnlockReceipt)
+	inactive, err := Sign(priv, Grant{Scope{l.installation, workspace, PerpetualModule}, false, 1, time.Now().Unix(), 0, true})
+	require.NoError(t, err)
+	require.ErrorIs(t, l.EnableUnlock(context.Background(), workspace, PerpetualModule, uuid.NewString(), inactive), ErrNoEntitlement)
 }

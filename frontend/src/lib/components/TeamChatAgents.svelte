@@ -59,6 +59,7 @@
 			try {
 				assistantModule = (await api.listModules(tenantId)).find((item) => item.id === 'assistant');
 			} catch {
+				// Unlock is optional; a module-list failure only hides the unlock form.
 				assistantModule = undefined;
 			}
 		} catch (err) {
