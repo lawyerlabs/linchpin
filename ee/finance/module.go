@@ -42,6 +42,7 @@ func Module() moduleapi.Module {
 			{Label: "Chart of accounts", Path: "/finance/accounts"},
 			{Label: "Journal", Path: "/finance/journal"},
 			{Label: "Trial balance", Path: "/finance/trial-balance"},
+			{Label: "Tax codes", Path: "/finance/tax-codes"},
 		},
 		Permissions:      []string{string(moduleapi.PermViewReports), string(moduleapi.PermCreateEntries), string(moduleapi.PermManageSettings)},
 		Migrations:       Migrations,
