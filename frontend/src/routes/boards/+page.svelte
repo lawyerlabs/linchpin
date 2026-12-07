@@ -3,9 +3,14 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import * as m from '#lib/paraglide/messages.js';
+	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import PageHeader from '#lib/components/PageHeader.svelte';
 	import WorkflowBoard, { type WorkflowFilterState } from '#lib/workflows/WorkflowBoard.svelte';
 
 	let tenantId = $derived(page.url.searchParams.get('tenant'));
+	let boardRef = $state<ReturnType<typeof WorkflowBoard> | null>(null);
+	let refreshing = $state(false);
 	let initialBoardId = $derived(page.url.searchParams.get('board') || '');
 	let initialMatterId = $derived(page.url.searchParams.get('matter') || '');
 	let initialColumnId = $derived(page.url.searchParams.get('column') || '');
@@ -50,9 +55,22 @@
 	<title>{m.workflows_title()} - Linchpin</title>
 </svelte:head>
 
-<div class="container">
+<div class="container flex flex-col gap-5">
+{#snippet headerActions()}
+	{#if deadlinesHref}
+		<Button variant="outline" href={deadlinesHref}>{m.workflows_deadlinesLink()}</Button>
+	{/if}
+	<Button variant="outline" onclick={() => boardRef?.triggerRefresh()} disabled={refreshing} data-testid="workflow-refresh">
+		<RefreshCw class="size-4 {refreshing ? 'animate-spin' : ''}" aria-hidden="true" />
+		{m.workflows_refresh()}
+	</Button>
+{/snippet}
+
+	<PageHeader title={m.workflows_title()} description={m.boards_boardsDesc()} actions={headerActions} />
 	{#key tenantId}
 		<WorkflowBoard
+			bind:this={boardRef}
+			bind:refreshing
 			{tenantId}
 			{initialBoardId}
 			{initialMatterId}

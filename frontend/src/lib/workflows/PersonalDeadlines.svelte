@@ -11,6 +11,7 @@
 		TaskPage
 	} from '#lib/api.ts';
 	import ErrorAlert from '#lib/components/ErrorAlert.svelte';
+	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { stageTone } from '#lib/components/statusTones.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -311,33 +312,31 @@
 	});
 </script>
 
+{#snippet refreshAction()}
+	<Button
+		type="button"
+		variant="outline"
+		onclick={() => loadDeadlines(true)}
+		disabled={loading || refreshing}
+		data-testid="deadlines-refresh"
+	>
+		<RefreshCw class="size-4 {refreshing ? 'animate-spin' : ''}" aria-hidden="true" />
+		{m.workflows_refresh()}
+	</Button>
+{/snippet}
+
 <div class="ui-root flex min-w-0 flex-col gap-5" data-testid="personal-deadlines-root">
-	<Card.Root>
-		<Card.Header class="flex flex-col gap-4">
-			<div class="flex flex-wrap items-start justify-between gap-4">
-				<div>
-					<h1 class="m-0 text-2xl font-semibold tracking-tight">{m.deadlines_title()}</h1>
-					<p class="text-muted-foreground mt-1 text-sm">{m.deadlines_description()}</p>
-				</div>
+	<PageHeader
+		title={m.deadlines_title()}
+		description={m.deadlines_description()}
+		backHref={boardsHref || undefined}
+		backLabel={boardsHref ? m.workflows_backToBoards() : undefined}
+		actions={refreshAction}
+	/>
 
-				<div class="flex flex-wrap items-center gap-2">
-					{#if boardsHref}
-						<Button variant="outline" href={boardsHref}>{m.workflows_backToBoards()}</Button>
-					{/if}
-					<Button
-						type="button"
-						variant="outline"
-						onclick={() => loadDeadlines(true)}
-						disabled={loading || refreshing}
-						data-testid="deadlines-refresh"
-					>
-						<RefreshCw class="size-4 {refreshing ? 'animate-spin' : ''}" aria-hidden="true" />
-						{m.workflows_refresh()}
-					</Button>
-				</div>
-			</div>
-
-			{#if boards.length > 0}
+	{#if boards.length > 0}
+		<Card.Root>
+			<Card.Header>
 				<div class="flex flex-wrap items-end gap-3">
 					<Field.Field class="min-w-44">
 						<Field.Label for="deadlines-board">{m.workflows_boardLabel()}</Field.Label>
@@ -349,7 +348,7 @@
 								void loadDeadlines(true);
 							}}
 						>
-							<option value="">All boards</option>
+							<option value="">{m.boards_allBoards()}</option>
 							{#each boards as board (board.id)}
 								<option value={board.id}>{board.name}</option>
 							{/each}
@@ -382,9 +381,9 @@
 						/>
 					</Field.Field>
 				</div>
-			{/if}
-		</Card.Header>
-	</Card.Root>
+			</Card.Header>
+		</Card.Root>
+	{/if}
 
 	{#if context && !canEditTasks}
 		<div
