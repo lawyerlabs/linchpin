@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
+	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import type {
 		MatterTask,
 		PatchTaskRequest,
@@ -13,6 +14,7 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { stageTone } from '#lib/components/statusTones.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import * as Empty from '#lib/components/ui/empty/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
@@ -310,20 +312,26 @@
 	});
 </script>
 
+{#snippet refreshAction()}
+	<Button
+		type="button"
+		variant="outline"
+		onclick={() => loadDeadlines(true)}
+		disabled={loading || refreshing}
+		data-testid="deadlines-refresh"
+	>
+		<RefreshCw class="size-4 {refreshing ? 'animate-spin' : ''}" aria-hidden="true" />
+		{m.workflows_refresh()}
+	</Button>
+{/snippet}
+
 <div class="ui-root flex min-w-0 flex-col gap-5" data-testid="personal-deadlines-root">
 	<PageHeader
 		title={m.boards_deadlinesTitle()}
 		description={m.boards_deadlinesDesc()}
 		backHref={boardsHref || undefined}
 		backLabel={boardsHref ? m.boards_backToBoards() : undefined}
-		actions={[
-			{
-				label: m.workflows_refresh(),
-				onclick: () => loadDeadlines(true),
-				disabled: loading || refreshing,
-				variant: 'secondary'
-			}
-		]}
+		actions={refreshAction}
 	/>
 
 	{#if boards.length > 0}

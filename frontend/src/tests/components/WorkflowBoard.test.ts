@@ -451,6 +451,7 @@ describe('WorkflowBoard', () => {
 		vi.spyOn(gateway, 'loadContext').mockResolvedValue(context);
 		const update = vi.spyOn(gateway, 'updateColumn');
 		render(WorkflowBoard, { props: { tenantId: TENANT_ID, gateway } });
+		await fireEvent.click(await screen.findByTestId('more-actions-btn'));
 		await fireEvent.click(await screen.findByTestId('manage-columns-btn'));
 		const editor = within(await screen.findByTestId('column-editor-col-articles'));
 		await fireEvent.change(editor.getByLabelText('Handler'), { target: { value: 'agent-id' } });
@@ -508,6 +509,7 @@ describe('WorkflowBoard', () => {
 		await screen.findByRole('heading', { name: 'Incorporation' });
 
 		// Rename column col-articles -> Corporate Filings
+		await fireEvent.click(await screen.findByTestId('more-actions-btn'));
 		await fireEvent.click(screen.getByTestId('manage-columns-btn'));
 		const colDialog = await screen.findByTestId('manage-columns-dialog');
 		const colRow = within(colDialog).getByTestId('column-editor-col-articles');

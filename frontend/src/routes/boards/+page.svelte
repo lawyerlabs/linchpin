@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import * as m from '#lib/paraglide/messages.js';
+	import PageHeader from '#lib/components/PageHeader.svelte';
 	import WorkflowBoard, { type WorkflowFilterState } from '#lib/workflows/WorkflowBoard.svelte';
 
 	let tenantId = $derived(page.url.searchParams.get('tenant'));
@@ -50,9 +51,11 @@
 	<title>{m.workflows_title()} - Linchpin</title>
 </svelte:head>
 
-<div class="container">
+<div class="container flex flex-col gap-5">
+	<PageHeader title={m.boards_boardsTitle()} description={m.boards_boardsDesc()} />
 	{#key tenantId}
 		<WorkflowBoard
+			showPageTitle={false}
 			{tenantId}
 			{initialBoardId}
 			{initialMatterId}

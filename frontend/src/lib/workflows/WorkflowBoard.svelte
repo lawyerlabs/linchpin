@@ -91,7 +91,8 @@
 		onReturnToOrigin,
 		deadlinesHref = '',
 		gateway = apiWorkflowGateway,
-		onStateChange
+		onStateChange,
+		showPageTitle = true
 	}: {
 		tenantId: string | null;
 		matterId?: string;
@@ -109,6 +110,8 @@
 		deadlinesHref?: string;
 		gateway?: WorkflowGateway;
 		onStateChange?: (state: WorkflowFilterState) => void;
+		/** Set false when the route already renders a PageHeader above this component. */
+		showPageTitle?: boolean;
 	} = $props();
 
 	let loading = $state(true);
@@ -756,9 +759,11 @@
 	<Card.Root>
 		<Card.Header class="gap-2 p-3">
 			<div class="flex min-w-0 flex-wrap items-center gap-2">
+				{#if showPageTitle}
 				<h1 class="text-lg font-semibold">
 					{crossBoardQueue ? m.workflows_queueScope() : activeBoard?.name ?? m.workflows_title()}
 				</h1>
+				{/if}
 				{#if activeBoard && !crossBoardQueue}
 					<NativeSelect.Root id="filter-board" aria-label={m.workflows_boardLabel()} class="max-w-full" value={selectedBoardId}
 						onchange={(e) => { selectedBoardId = e.currentTarget.value; void reloadBoardOnly(); }}>
@@ -783,12 +788,23 @@
 					</Button>
 				{/if}
 				{#if canCreateInLane && selectedBoardId && columns.length}
+					<!-- Desktop: visible toolbar button; mobile FAB takes over below 1024px -->
+					<Button
+						type="button"
+						size="sm"
+						class="max-lg:hidden"
+						onclick={() => openLaneTask(filterColumnId || columns[0].id)}
+						data-testid="new-task-btn"
+					>
+						<Plus class="size-4" aria-hidden="true" />
+						{m.workflows_newTask()}
+					</Button>
+					<!-- Mobile FAB — fixed, hides when nav drawer is open -->
 					<Button
 						type="button"
 						class="board-task-action"
 						aria-label={m.workflows_newTask()}
 						onclick={() => openLaneTask(filterColumnId || columns[0].id)}
-						data-testid="new-task-btn"
 					>
 						<Plus aria-hidden="true" />
 					</Button>
@@ -819,7 +835,7 @@
 				<DropdownMenu.Root>
 					<DropdownMenu.Trigger>
 						{#snippet child({ props })}
-							<Button {...props} variant="outline" size="sm" aria-label={m.boards_moreActions()}>
+							<Button {...props} variant="outline" size="sm" aria-label={m.boards_moreActions()} data-testid="more-actions-btn">
 								<ChevronDown class="size-4" aria-hidden="true" />
 								{m.workflows_more()}
 							</Button>
@@ -1192,7 +1208,7 @@
 		position: absolute;
 		inset-block: 0;
 		inset-inline-end: 0;
-		width: 3rem;
+		width: calc(var(--spacing) * 12);
 		background: linear-gradient(to right, transparent, var(--background));
 	}
 	:global(.board-task-action) { display: none; }
