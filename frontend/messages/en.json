@@ -1148,5 +1148,7 @@
   "assist_feedbackSend": "Send feedback",
   "assist_feedbackSending": "Sending…",
   "assist_feedbackSent": "Feedback sent.",
-  "assist_feedbackCancelled": "Feedback cancelled."
+  "assist_feedbackCancelled": "Feedback cancelled.",
+  "assist_readOnly": "Access is read-only. You can view past chats.",
+  "assist_feedbackUnavailable": "Feedback cannot be sent right now. Try again later."
 }

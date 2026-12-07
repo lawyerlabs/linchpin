@@ -18,6 +18,7 @@
 	import { chatErrorMessage, chatNavigationTarget } from '#lib/utils/aiChat.ts';
 	import { renderMarkdown } from '#lib/utils/markdown.ts';
 	import ChatStrip from '#lib/components/shell/ChatStrip.svelte';
+	import AssistantSurface from '#lib/components/AssistantSurface.svelte';
 
 	interface HistoryMessage {
 		role: 'user' | 'assistant';
@@ -30,7 +31,9 @@
 	// Core serves only the Workspace Guide; other agents come from the assistant module.
 	const GUIDE = 'guide';
 
-	let { open = $bindable(false) }: { open?: boolean } = $props();
+	/** Assistant module access for this tenant; null when the module is absent or not readable. */
+	let { open = $bindable(false), assistant = null }: { open?: boolean; assistant?: { readOnly: boolean } | null } = $props();
+	let roster = $state<ChatAgent[]>([]);
 	let input = $state('');
 	let loading = $state(false);
 	let history = $state<HistoryMessage[]>([]);
@@ -108,7 +111,8 @@
 		try {
 			const workspace = await api.getTenant(tenantID);
 			if (version !== rosterLoad) return;
-			guide = workspace.chat_agents?.find((item) => item.id === GUIDE && item.enabled && item.available);
+			roster = workspace.chat_agents ?? [];
+			guide = roster.find((item) => item.id === GUIDE && item.enabled && item.available);
 			rosterState = 'ready';
 		} catch {
 			if (version !== rosterLoad) return;
@@ -232,6 +236,10 @@
 
 
 {#snippet panel()}
+		{#if assistant}
+			<AssistantSurface tenantID={tenantID} agents={roster} pageContext={pageContext} currentPage={currentPage}
+				readOnly={assistant.readOnly} onclose={() => (open = false)} onroster={loadRoster} />
+		{:else}
 		<div class="chat-header">
 			<h2 id="chat-heading" class="sr-only">{m.assist_title()}</h2>
 			<Button variant="ghost" size="sm" onclick={newChat} disabled={!guide}>
@@ -341,6 +349,7 @@
 			</div>
 			<p class="chat-footer">{m.assist_footer()}</p>
 		</div>
+		{/if}
 {/snippet}
 
 {#if mobile.current}

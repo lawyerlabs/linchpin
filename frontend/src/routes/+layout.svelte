@@ -28,6 +28,7 @@
 	$effect(() => { chatTenant; chatOpen = false; });
 	let search = $state<WorkspaceSearch>();
 	let addons = $state<Awaited<ReturnType<typeof api.listModules>>>([]);
+	const assistantModule = $derived(addons.find((module) => module.id === 'assistant'));
 	const routeModule = $derived(/^\/modules\/([^/]+)/.exec(page.url.pathname)?.[1]);
 	let nav = $derived(buildNavigation(pluginNavItems, () => $tenantMatterLabels.plural, addons));
 	let sidebarOpen = $state(true);
@@ -144,7 +145,7 @@
 		{#if $aiEnabled}
 			{#key chatTenant}
 				{#key $authStore.refreshToken}
-					<ChatBubble bind:open={chatOpen} />
+					<ChatBubble bind:open={chatOpen} assistant={assistantModule ? { readOnly: !assistantModule.access.write } : null} />
 				{/key}
 			{/key}
 		{/if}
