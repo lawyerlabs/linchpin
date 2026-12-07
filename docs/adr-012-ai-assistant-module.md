@@ -43,7 +43,7 @@ Three layers, each with one job.
 |---|---|---|---|
 | **AI off switch** | Core, `settings.ai_enabled` | Workspace owner or admin | Every AI call and every AI surface in the workspace |
 | **Workspace Guide** | Core, `internal/ai` | Free; on unless AI is off | Onboarding help and settings changes the user confirms |
-| **Assistant module** | `modules/assistant`, registered through `pkg/moduleapi` | Entitlement in `tenant_modules`, then owner or admin | The strip and panel, the matter, task, finance and feedback agents, page context, attachments, `/` commands, saved history |
+| **Assistant module** | `ee/assistant`, registered through `pkg/moduleapi` | Entitlement in `tenant_modules`, then owner or admin | The strip and panel, the matter, task, finance and feedback agents, page context, attachments, `/` commands, saved history |
 
 ### AI off switch
 
@@ -71,7 +71,7 @@ The Guide stays in the core and becomes able to change settings.
 - **Onboarding.** The Guide reads the Setup Center's progress and suggests the next unfinished step. The Setup Center
   offers "Set up with the Guide" as an entry point.
 
-### Assistant module (paid)
+### Assistant module
 
 - Module ID `assistant`, registered like Finance. Its migrations take over the chat-history tables, including
   migration 100's `chat_turns.attachments`, with a capability marker per ADR-005.
@@ -79,7 +79,7 @@ The Guide stays in the core and becomes able to change settings.
   history storage, and the workspace's AI provider. The module imports nothing from `internal/`.
 - When the module is absent or disabled for a workspace, its routes return `404`, and the workspace sees only the
   Guide.
-- The panel UI ships in the paid build. The core build keeps a minimal panel that hosts only the Guide.
+- The panel UI ships in the `ee` build. The core build keeps a minimal panel that hosts only the Guide.
 
 ### Free tier later
 
@@ -91,7 +91,7 @@ host service, so moving one is a relocation, not a rewrite. This ADR ships no fr
 - A workspace with `ai_enabled = false` makes no AI provider calls. This can be tested and shown to a client or a
   regulator.
 - Not buying the module no longer means "no AI", because the Guide is free. The off switch is the answer to "no AI".
-- The core and paid builds differ in AI surface. CI must build and test both.
+- The core and `ee` builds differ in AI surface. CI must build and test both.
 - `pkg/moduleapi` grows. Each new host service becomes part of the versioned public contract.
 - Moving the chat-history migrations into the module changes which build owns those tables. Existing databases already
   have them, so the module's first migration must be idempotent and record the marker without recreating data.
@@ -102,15 +102,15 @@ host service, so moving one is a relocation, not a rewrite. This ADR ships no fr
 
 1. Ship the off switch first. Existing workspaces default to `ai_enabled = true`, so nothing changes until an owner or
    admin turns it off.
-2. When the module ships, grant `assistant` entitlement to every workspace that has any chat agent enabled at that
-   moment, so no current user loses a feature. New workspaces get the Guide only, unless entitled.
+2. ~~Grant `assistant` entitlement to existing workspaces.~~ Superseded by the 2026-12-06 amendment: no workspace uses
+   the assistant, so there is nothing to grant. Workspaces get the Guide only until an owner or admin unlocks the
+   assistant.
 
 ## Open questions
 
-- **Agent draft generation (ADR-010).** It is covered by the off switch. Whether it belongs to the paid module or stays
-  core is decided in PR 3 of the plan.
-- **Pricing and the entitlement source** for hosted workspaces follow ADR-005 phase 1 (operator-set). Self-host
-  licences wait for ADR-005 phase 2.
+- **Agent draft generation (ADR-010).** Settled by the 2026-12-06 amendment: it moves into the module.
+- **Pricing and the entitlement source.** Superseded by the 2026-12-06 amendment: the assistant is unlocked by email,
+  not sold. Paid modules, if any, follow ADR-005.
 
 ## Amendment 2026-12-06: email unlock replaces paid entitlement
 
