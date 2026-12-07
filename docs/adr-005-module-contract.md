@@ -7,7 +7,7 @@
 
 ## Context
 
-Some capabilities are paid add-ons. Finance is the first module and entitlement consumer. They must sometimes commit ledger writes atomically with core data. ADR-003's probes showed that runtime plugins (`internal/plugin`) run in a separate HTTP process and cannot commit a journal, audit record, and operation result in one transaction. Customers run the product hosted and self-hosted. The core is MIT-licensed.
+Some capabilities are paid add-ons. Finance is the first module and entitlement consumer. They must sometimes commit ledger writes atomically with core data. ADR-003's probes showed that runtime plugins (`internal/plugin`) run in a separate HTTP process and cannot commit a journal, audit record, and operation result in one transaction. Customers run the product hosted and self-hosted. The core is Apache 2.0-licensed, and releases before the Apache change, including v0.1.0, are MIT.
 
 ## Decision
 
@@ -37,7 +37,7 @@ A per-tenant `tenant_modules(module_id, entitled, enabled, enabled_by, enabled_a
 
 ### Distribution
 
-- The public repo builds the MIT core. Paid modules live in private repos under a commercial licence.
+- The public repo builds the Apache 2.0 core. Paid first-party modules live in `ee/` directories under a commercial licence (`ee/LICENSE`). They are not open source. The default build excludes `ee/`, and the paid build includes it through a build tag.
 - The paid build is the core plus a generated imports file that registers the licensed modules.
 - Hosted and paid self-host both run the paid build.
 - The database stores a capability marker for each enabled module. A build without that module refuses to start against that database. This is ADR-003's downgrade guard.
