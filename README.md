@@ -8,9 +8,9 @@ Self-hosted practice management for Ontario law firms and other small profession
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16+-4169E1?logo=postgresql&logoColor=white)](https://postgresql.org/)
 [![SvelteKit](https://img.shields.io/badge/SvelteKit-3-FF3E00?logo=svelte&logoColor=white)](https://kit.svelte.dev/)
 
-> **Installing Linchpin for your firm?** You don't need to read the code. Follow [Run Linchpin for Your Firm](docs/SELF_HOSTING.md), a plain-language guide for firms without technical staff. Practice management is free.
+> **Installing Linchpin for your firm?** You don't need to read the code. Follow [Run Linchpin for Your Firm](docs/SETUP_HUMAN.md), a plain-language guide for firms without technical staff. Practice management is free.
 >
-> **Using an AI agent?** Copy and paste this link to your agent (such as Claude Code or Codex) and ask it to install Linchpin for your firm: `https://github.com/lawyerlabs/linchpin/blob/main/docs/INSTALL_WITH_AN_AGENT.md`. It installs on a server, not your own computer: a new one rented for Linchpin (safest if you're unsure) or one you already have.
+> **Using an AI agent?** Copy and paste this link to your agent (such as Claude Code or Codex) and ask it to install Linchpin for your firm: `https://github.com/lawyerlabs/linchpin/blob/main/docs/SETUP_WITH_AGENT.md`. It installs on a server, not your own computer: a new one rented for Linchpin (safest if you're unsure) or one you already have.
 
 > **⚠️ Development Status**
 > This project is under active development and not yet production-ready. APIs may change, and features may be incomplete.
@@ -40,7 +40,7 @@ Every firm is a tenant in its own PostgreSQL schema. A firm can run Linchpin on 
 - **Tasks and boards**: matter tasks on boards. Columns can hand work to a member or an AI agent.
 - **Reviews**: drafts wait for a person to approve them before they take effect.
 - **Files**: workspace and matter files that can be shared with a matter or task, plus evidence attachments with review, retention and legal holds.
-- **AI agents**: an in-app chat assistant with tool calls and saved history. Agent members run tasks with scoped, revocable credentials ([ADR-010](docs/adr-010-agent-runner-access.md)). An MCP server (`mcp-server/`) serves outside AI clients.
+- **AI agents**: a free Workspace Guide in the app; the matter assistant, saved history and agent drafts come from the separate assistant module ([ADR-012](docs/adr-012-ai-assistant-module.md)). Agent members run tasks with scoped, revocable credentials ([ADR-010](docs/adr-010-agent-runner-access.md)). An MCP server (`mcp-server/`) serves outside AI clients.
 
 ### Platform
 
@@ -58,7 +58,7 @@ Tenant outbound webhooks (#383), trust accounting (#159), firm document template
 
 ## Run it for your firm
 
-[Self-Hosting](docs/SELF_HOSTING.md) is a plain-language guide for a firm without technical staff. It covers a private network with Tailscale, a DigitalOcean server, the install script, staff accounts, backups and updates. The files are in [`deploy/selfhost/`](deploy/selfhost/).
+[Self-Hosting](docs/SETUP_HUMAN.md) is a plain-language guide for a firm without technical staff. It covers a private network with Tailscale, a DigitalOcean server, the install script, staff accounts, backups and updates. The files are in [`deploy/selfhost/`](deploy/selfhost/).
 
 [Deployment](docs/DEPLOYMENT.md) covers other ways to run it.
 
@@ -144,7 +144,7 @@ linchpin/
 | Document | Description |
 | --- | --- |
 | [Documentation index](docs/README.md) | Where everything lives |
-| [Self-Hosting](docs/SELF_HOSTING.md) | Plain-language guide for running Linchpin for one firm |
+| [Self-Hosting](docs/SETUP_HUMAN.md) | Plain-language guide for running Linchpin for one firm |
 | [Deployment](docs/DEPLOYMENT.md) | Local, Docker and production operation |
 | [Architecture](docs/ARCHITECTURE.md) | System boundaries, tenant flow and test gates |
 | [API Reference](docs/API.md) | REST API (Swagger UI at `/swagger/` on a running server) |
@@ -174,7 +174,7 @@ linchpin/
 
 ## Configuration
 
-These are the main API settings. [Deployment](docs/DEPLOYMENT.md) and [Self-Hosting](docs/SELF_HOSTING.md) cover the rest.
+These are the main API settings. [Deployment](docs/DEPLOYMENT.md) and [Self-Hosting](docs/SETUP_HUMAN.md) cover the rest.
 
 | Variable | Description | Default |
 | --- | --- | --- |
@@ -186,8 +186,7 @@ These are the main API settings. [Deployment](docs/DEPLOYMENT.md) and [Self-Host
 | `CREDENTIALS_MASTER_KEY` | Key that encrypts tenant credentials | unset |
 | `WEBAUTHN_RP_ID`, `WEBAUTHN_RP_ORIGINS` | Turn on passkeys for this host and its origins | unset (passkeys off) |
 | `PASSWORD_RESET_BASE_URL` | Frontend reset URL used in password reset emails | unset |
-| `PASSWORD_RESET_SMTP_*` | Installation SMTP settings for password reset and Product Feedback email | unset |
-| `AI_FEEDBACK_RECIPIENT` | Private Product Feedback mailbox. Requires installation SMTP settings. | unset |
+| `PASSWORD_RESET_SMTP_*` | Installation SMTP settings for password reset email | unset |
 | `PASSWORD_RESET_EXPOSE_TOKEN` | Return reset tokens in API responses for local/dev only | `false` |
 
 ---

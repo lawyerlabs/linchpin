@@ -5,13 +5,12 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/lawyerlabs/linchpin/internal/ai"
-	"github.com/lawyerlabs/linchpin/internal/credentials"
+	"github.com/lawyerlabs/linchpin/internal/modules"
 	"github.com/lawyerlabs/linchpin/internal/tasks"
+	"github.com/lawyerlabs/linchpin/pkg/moduleapi"
 )
 
 type generatedAgentDraft struct {
@@ -19,17 +18,21 @@ type generatedAgentDraft struct {
 	SourceRefs []string `json:"source_refs"`
 }
 
-func workspaceDraftResolver(store *credentials.Service) func(context.Context, tasks.Scope) (ai.DraftProvider, error) {
-	return func(ctx context.Context, s tasks.Scope) (ai.DraftProvider, error) {
-		values, err := store.Resolve(ctx, credentials.Call{TenantID: s.Tenant, UserID: s.Actor, Provider: credentials.ProviderAI, Feature: "agent_draft"})
-		if err != nil {
-			return nil, err
-		}
-		return ai.NewWorkspaceDraftProvider(values[credentials.FieldBaseURL], values[credentials.FieldAPIKey], values[credentials.FieldModel], os.Getenv("AI_TRUSTED_PROVIDER_URL"))
+// assistantDraftGenerator returns the assistant module's draft generator when the module
+// is installed and readable for the workspace.
+func (h *Handlers) assistantDraftGenerator(ctx context.Context, tenantID string) func(context.Context, moduleapi.AIServices, moduleapi.DraftInput) (string, error) {
+	mod, ok := modules.Installed[aiModuleID]
+	if !ok || mod.DraftGenerator == nil {
+		return nil
 	}
+	if access, err := h.licensing.Access(ctx, tenantID, aiModuleID); err != nil || !access.Read {
+		return nil
+	}
+	return mod.DraftGenerator
 }
 
-// @Summary Generate a draft through the workspace provider using the assigned task and accessible files
+// @Summary Generate a draft with the assistant module using the assigned task and accessible files
+// @Description Returns 404 when the assistant module is not installed or enabled for the workspace.
 // @Tags Tasks
 // @Security BearerAuth
 // @Param taskID path string true "Bound task ID"
@@ -37,15 +40,16 @@ func workspaceDraftResolver(store *credentials.Service) func(context.Context, ta
 // @Router /agent-work/{taskID}/generate-draft [post]
 func (h *Handlers) generateAgentDraft(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if h.agentDraftProvider == nil {
-		respondError(w, 503, "Workspace provider unavailable")
-		return
-	}
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(aiChatWriteWindow + time.Second))
 	ctx := r.Context()
 	scope := h.agentWorkScope(r)
 	if !h.aiAllowed(ctx, scope.Tenant) {
 		respondAIOff(w)
+		return
+	}
+	generate := h.assistantDraftGenerator(ctx, scope.Tenant)
+	if generate == nil {
+		respondError(w, 404, "Draft generation requires the assistant module")
 		return
 	}
 	work, err := h.taskRepo.AgentWork(ctx, scope, chi.URLParam(r, "taskID"))
@@ -59,7 +63,7 @@ func (h *Handlers) generateAgentDraft(w http.ResponseWriter, r *http.Request) {
 		respondError(w, 413, "Too many attached files for drafting")
 		return
 	}
-	input := ai.DraftInput{Task: work.Task.Title, Description: work.Task.Description, Matter: work.Matter.Name, Client: work.Client.Name}
+	input := moduleapi.DraftInput{Task: work.Task.Title, Description: work.Task.Description, Matter: work.Matter.Name, Client: work.Client.Name}
 	firm, err := h.tenantService.GetTenant(ctx, scope.Tenant)
 	if err != nil {
 		respondError(w, 500, "Unable to read firm settings")
@@ -89,7 +93,7 @@ func (h *Handlers) generateAgentDraft(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		remaining -= int64(len(data))
-		input.Files = append(input.Files, ai.DraftFile{ID: info.ID, Name: info.FileName, ContentType: info.ContentType, Data: data})
+		input.Files = append(input.Files, moduleapi.DraftFile{ID: info.ID, Name: info.FileName, ContentType: info.ContentType, Data: data})
 		result.SourceRefs = append(result.SourceRefs, "document:"+info.ID)
 	}
 	draft, err := h.taskRepo.ReserveAgentDraft(ctx, scope, work)
@@ -102,13 +106,15 @@ func (h *Handlers) generateAgentDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	input.Instructions, input.PreviousDraft, input.ReviewFeedback = draft.Instructions, draft.PreviousDraft, draft.ReviewFeedback
-	provider, err := h.agentDraftProvider(ctx, scope)
-	if err != nil {
+	result.Body, err = generate(ctx, moduleHostAI{h}, input)
+	switch {
+	case errors.Is(err, moduleapi.ErrProviderUnavailable):
 		respondError(w, 503, "Workspace provider configuration or acknowledgement unavailable")
 		return
-	}
-	result.Body, err = provider.Generate(ctx, input)
-	if err != nil {
+	case errors.Is(err, moduleapi.ErrAIOff):
+		respondAIOff(w)
+		return
+	case err != nil:
 		respondError(w, 502, "Workspace provider could not generate the draft")
 		return
 	}

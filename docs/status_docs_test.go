@@ -219,7 +219,7 @@ func TestUseCaseCoverageMatrixDocumentsGoalEvidence(t *testing.T) {
 			t.Fatalf("use case coverage matrix missing snippet %q", snippet)
 		}
 	}
-	// Finance is a separate paid module (#382); the core matrix must not claim it.
+	// Finance is a separate module (#382); the core matrix must not claim it.
 	for _, removed := range []string{
 		"| Canadian GST/HST tax codes and reporting | `Partial` |",
 		"| Ontario legal accounting (Phase 1 contracts) | `Partial` |",

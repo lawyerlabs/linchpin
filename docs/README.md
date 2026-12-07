@@ -25,9 +25,9 @@ current facts into one of the canonical documents below instead.
 
 ## Operations And Integrations
 
-- [Self-Hosting](./SELF_HOSTING.md) is the plain-language guide for a firm
+- [Self-Hosting](./SETUP_HUMAN.md) is the plain-language guide for a firm
   running Linchpin privately on its own server over Tailscale (draft, #209).
-- [Install with an AI agent](./INSTALL_WITH_AN_AGENT.md) is the same install,
+- [Install with an AI agent](./SETUP_WITH_AGENT.md) is the same install,
   written for an AI agent to run on a new or existing server for a
   non-technical user.
 - [Deployment](./DEPLOYMENT.md) covers local, Docker, and production operation.

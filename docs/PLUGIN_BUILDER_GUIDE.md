@@ -50,7 +50,7 @@ declared package. The executable must:
 - serve the authenticated health endpoint at `/__linchpin/health`.
 - use exact handler paths.
 
-The Go SDK, `github.com/lawtrepreneur/sdk-accounting`, provides `NewRouter`, `HandleRoute` and `HandleHook`. These
+The Go SDK, `github.com/lawyerlabs/sdk-linchpin`, provides `NewRouter`, `HandleRoute` and `HandleHook`. These
 handle bearer authentication and the health endpoint. The SDK repository may not be public. Without access to it,
 implement the wire contract in [PLUGINS.md § Runtime Contract](./PLUGINS.md#runtime-contract) directly. Source:
 [package runtime](../internal/plugin/runtime_package.go).

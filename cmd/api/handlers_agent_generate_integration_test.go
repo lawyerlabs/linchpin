@@ -11,28 +11,42 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/lawyerlabs/linchpin/internal/ai"
 	"github.com/lawyerlabs/linchpin/internal/auth"
 	"github.com/lawyerlabs/linchpin/internal/contacts"
 	"github.com/lawyerlabs/linchpin/internal/credentials"
 	"github.com/lawyerlabs/linchpin/internal/database"
 	"github.com/lawyerlabs/linchpin/internal/documents"
+	"github.com/lawyerlabs/linchpin/internal/modules"
 	"github.com/lawyerlabs/linchpin/internal/tasks"
 	"github.com/lawyerlabs/linchpin/internal/tenant"
 	"github.com/lawyerlabs/linchpin/internal/testutil"
+	"github.com/lawyerlabs/linchpin/pkg/moduleapi"
 	"github.com/stretchr/testify/require"
 )
 
+// recordingDraftProvider stands in for the assistant module's generator and the outbound
+// model call. It goes through the real host DraftModel, so credentials and audit run.
 type recordingDraftProvider struct {
-	inputs    []ai.DraftInput
+	inputs    []moduleapi.DraftInput
+	parts     [][]moduleapi.ContentPart
 	afterCall func()
 }
 
-func (p *recordingDraftProvider) Generate(_ context.Context, input ai.DraftInput) (string, error) {
+func (p *recordingDraftProvider) generator(ctx context.Context, services moduleapi.AIServices, input moduleapi.DraftInput) (string, error) {
 	p.inputs = append(p.inputs, input)
+	parts := []moduleapi.ContentPart{{Text: input.Instructions}}
+	for i := range input.Files {
+		parts = append(parts, moduleapi.ContentPart{File: &input.Files[i]})
+	}
+	return services.DraftModel().Generate(ctx, "Synthetic system prompt", parts)
+}
+
+func (p *recordingDraftProvider) Complete(_ context.Context, _ string, parts []moduleapi.ContentPart) (string, error) {
+	p.parts = append(p.parts, parts)
 	if p.afterCall != nil {
 		p.afterCall()
 	}
@@ -111,12 +125,12 @@ func TestAgentGenerateDraftScoped(t *testing.T) {
 	provider := &recordingDraftProvider{}
 	var resolved []tasks.Scope
 	h := &Handlers{taskRepo: repo, agentMembers: members, agentDocumentStore: store, tenantService: tenant.NewService(pool),
-		agentDraftProvider: func(ctx context.Context, s tasks.Scope) (ai.DraftProvider, error) {
+		draftCompleter: func(ctx context.Context, tenantID, userID string) (draftCompleter, error) {
 			// Exercise the real resolver and consent audit. Replace only its outbound model call.
-			if _, err := resolve(ctx, s); err != nil {
+			if _, err := resolve(ctx, tenantID, userID); err != nil {
 				return nil, err
 			}
-			resolved = append(resolved, s)
+			resolved = append(resolved, tasks.Scope{Schema: firm.SchemaName, Tenant: tenantID, Actor: userID})
 			return provider, nil
 		}}
 	router := setupRouter(&Config{}, h, svc)
@@ -141,11 +155,17 @@ func TestAgentGenerateDraftScoped(t *testing.T) {
 	run := claim()
 	require.NoError(t, files.Unshare(ctx, actor, removed.ID, dest))
 	generate := "/agent-work/" + item.ID + "/generate-draft"
+	// Without the assistant module, core has no draft generator.
+	request(run.Token, generate, nil, http.StatusNotFound)
+	modules.Installed.Register(moduleapi.Module{ID: aiModuleID, Version: "1", Migrations: fstest.MapFS{}, DraftGenerator: provider.generator})
+	defer delete(modules.Installed, aiModuleID)
 	request(cred.Token, generate, nil, http.StatusForbidden)
 	request(run.Token, "/agent-work/"+uuid.NewString()+"/generate-draft", nil, http.StatusForbidden)
 	require.Empty(t, resolved)
 	request(run.Token, generate, nil, http.StatusServiceUnavailable)
-	require.Empty(t, provider.inputs)
+	// The module ran, but the host refused the unacknowledged provider before any model call.
+	require.Empty(t, provider.parts)
+	provider.inputs = nil
 	require.NoError(t, vault.Acknowledge(ctx, firm.ID, ownerID, credentials.ProviderAI))
 	var output generatedAgentDraft
 	require.NoError(t, json.Unmarshal(request(run.Token, generate, nil, http.StatusOK).Body.Bytes(), &output))
@@ -195,6 +215,8 @@ func TestAgentGenerateDraftScoped(t *testing.T) {
 	require.Equal(t, output.Body, revision.PreviousDraft)
 	require.Equal(t, "request_changes", revision.ReviewFeedback)
 	require.Len(t, revision.Files, 2)
+	require.Len(t, provider.parts, 2)
+	require.Len(t, provider.parts[0], 2)
 	var outcomes []string
 	require.NoError(t, pool.QueryRow(ctx, `SELECT array_agg(outcome ORDER BY created_at) FROM public.provider_call_audit WHERE tenant_id=$1 AND user_id=$2 AND feature='agent_draft'`, firm.ID, agent.ID).Scan(&outcomes))
 	require.Equal(t, []string{"refused", "released", "released"}, outcomes)

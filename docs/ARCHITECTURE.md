@@ -80,7 +80,7 @@ Each tenant gets a dedicated PostgreSQL schema (e.g., `tenant_acme`) containing:
 - `email_log` - Outbound email records
 - `workspace_file_shares` - Workspace file sharing grants
 
-Finance (ledger, invoicing, payments, banking) is not part of this schema. It is a separate paid module and is not implemented in this repository.
+Finance (ledger, invoicing, payments, banking) is not part of this schema. It is a separate module and is not implemented in this repository.
 
 ### Benefits
 1. **Complete Data Isolation** - No risk of data leaks between tenants

@@ -35,12 +35,12 @@ func TestAISwitchBlocksAIRoutes(t *testing.T) {
 		{TenantID: "t1", UserID: "viewer", Role: tenant.RoleViewer, IsActive: true},
 	}
 	llm := &countingChatter{}
-	h := &Handlers{aiAgent: ai.NewAgent(llm, ai.Services{}), chatLLM: fixedChatLLM(llm), tenantService: newTestTenantService(repo)}
+	h := &Handlers{aiAgent: ai.NewAgent(llm), chatLLM: fixedChatLLM(llm), tenantService: newTestTenantService(repo)}
 	guarded := h.requireAIEnabled(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
 
 	call := func() int {
 		rec := httptest.NewRecorder()
-		guarded.ServeHTTP(rec, withURLParams(httptest.NewRequest(http.MethodGet, "/tenants/t1/ai/conversations", nil), map[string]string{"tenantID": "t1"}))
+		guarded.ServeHTTP(rec, withURLParams(httptest.NewRequest(http.MethodPost, "/tenants/t1/ai/chat", nil), map[string]string{"tenantID": "t1"}))
 		return rec.Code
 	}
 	require.Equal(t, http.StatusNoContent, call(), "unset switch means on")

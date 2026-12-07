@@ -46,11 +46,17 @@ func tenantWriteRule(method, subPath string) writeRule {
 		return writeRule{exempt: true}
 	}
 
-	// Chat dispatches task operations through their own authenticated API routes.
-	if method == http.MethodDelete && len(segments) == 3 && first == "ai" && segments[1] == "conversations" {
+	// The Workspace Guide is read-only.
+	if method == http.MethodPost && subPath == "ai/chat" {
 		return writeRule{exempt: true}
 	}
-	if method == http.MethodPost && subPath == "ai/chat" {
+	if method == http.MethodPost && (subPath == "modules/assistant/unlock/start" || subPath == "modules/assistant/unlock/confirm") {
+		return writeRule{exempt: true} // handlers enforce owner/admin and self-hosted state
+	}
+	// Assistant module chat is read-only for workspace data, and history deletes are
+	// scoped to the caller's own conversations by the host.
+	if (method == http.MethodPost && subPath == "modules/assistant/chat") ||
+		(method == http.MethodDelete && len(segments) == 4 && subPath == "modules/assistant/conversations/"+last) {
 		return writeRule{exempt: true}
 	}
 	if exemptSegments[first] {

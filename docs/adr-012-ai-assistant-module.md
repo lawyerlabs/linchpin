@@ -1,6 +1,6 @@
 # ADR-012: AI assistant module, free Workspace Guide and AI off switch
 
-**Status:** Proposed
+**Status:** Accepted, amended 2026-12-06 (see [Amendment: email unlock](#amendment-2026-12-06-email-unlock-replaces-paid-entitlement))
 **Date:** 2026-12-05
 **Related:** [ADR-005](adr-005-module-contract.md), [ADR-004](adr-004-practice-core.md), [ADR-010](adr-010-agent-runner-access.md)
 **Plan:** [AI module stacked PRs](plans/2026-12-05-ai-module.md)
@@ -111,3 +111,82 @@ host service, so moving one is a relocation, not a rewrite. This ADR ships no fr
   core is decided in PR 3 of the plan.
 - **Pricing and the entitlement source** for hosted workspaces follow ADR-005 phase 1 (operator-set). Self-host
   licences wait for ADR-005 phase 2.
+
+## Amendment 2026-12-06: email unlock replaces paid entitlement
+
+No workspace uses the assistant yet. The assistant is no longer sold. It is a free lead-generation unlock for
+self-hosted installs. This amendment supersedes the paid-entitlement parts of the decision above.
+
+### Changed
+
+- **Unlock, not purchase.** On a self-hosted install, an owner or admin chooses **Unlock AI** and enters an email
+  address. The licensing authority sends a 6-digit code. When the code is confirmed, the authority records the email as
+  a lead and returns a signed receipt for the `assistant` module scope.
+- **Receipt never expires.** The unlock receipt does not need check-ins and works offline. It is separate from ADR-005's
+  short-lived paid receipts, so lapsed-licence rules do not apply to it.
+- **Draft generation moves into the module.** ADR-010 agent draft generation is unlocked with the rest of the
+  assistant. This settles the open question above.
+- **The module owns the chat tables.** `chat_conversations` and `chat_turns` move out of core `001_core` into the
+  module's first migration. No production database exists, so the public demo is reset instead of migrated.
+- **No backfill.** There are no existing workspaces to grant.
+- **Implied consent.** Unlocking is the consent: the form says the email is used for product updates and marketing,
+  with no separate checkbox. Leads record consent version `unlock-v1`. Under CASL, implied consent from this kind of
+  relationship is time-limited, so a legal check is advised before marketing to older leads.
+- **Irrevocable receipts.** Unlock receipts are irrevocable; anyone with a mailbox can obtain one for any installation
+  ID. Acceptable because the unlock captures leads and does not enforce payment. If the assistant becomes paid,
+  revoking them requires rotating the signing key.
+- **Core keeps only the Guide (implemented 2026-12-06).** Core no longer creates `chat_conversations`, `chat_turns` or
+  `product_feedback_receipts`; those tables now come only from the module's migrations. Core `/ai/chat` serves only the
+  Guide and returns 403 for other agents. `/agent-work/{taskID}/generate-draft` keeps its access checks, limits,
+  reservation and revalidation in core, then delegates the prompt to the module's `moduleapi.Module.DraftGenerator`,
+  which calls the host's `AIServices.DraftModel()`. Without the module the route returns 404.
+
+### Unchanged
+
+- The AI off switch (`ai_enabled`) blocks every AI call, including module routes, in every build.
+- Per-agent switches (`settings.chat_agents`) still apply after unlock. The unlock does not replace them.
+- The Workspace Guide stays free in core, and no email is needed for it.
+- Module code imports only `pkg/moduleapi`.
+
+### Security rules for the module host
+
+- Module chat requires an interactive signed-in session. API tokens are rejected, as they are on core `/ai/chat`.
+- On the public demo, module chat-history routes are refused, as they are in core.
+- Host data reads (matters, tasks) follow core route rules and are not gated by the AI switch. Every model call and
+  chat-history access is.
+- Only the `assistant` module receives AI services: `Services.AI()` returns nil for every other module. Widening
+  access is a deliberate core change.
+- The module enforces per-agent switches through `AIServices.AgentEnabled`. It reads `settings.chat_agents` with
+  the roster's rule: an unset agent counts as enabled. It does not include the AI off switch, which model calls
+  check separately. Unknown agent IDs return `ErrInvalid`.
+
+### Receipt contract and future billing
+
+Paid plans are on the roadmap, so the boundary is fixed now:
+
+- **The signed receipt is the stable contract** between installs and the licensing authority: the ADR-005 format, scoped
+  to installation, workspace and module, checked offline by core. Unlock receipts are irrevocable, so this format is
+  public from `v0.1.0` and changes only in a backward-compatible way.
+- **Billing is built on Stripe, in our licensing authority.** Stripe hosts checkout (including trials, coupons and $0
+  orders), the customer portal, payment retries and the dashboard. A Stripe webhook in the authority maps prices to
+  modules and feeds the existing entitlement path (`/v1/events`), which signs ordinary short-lived receipts. Core never
+  talks to Stripe.
+- **Why not a third-party licence server:** we compared Keygate, Keygen CE, Keypost, openlicensd, Distr and others.
+  Stripe already covers most of the paid-plan work, so each would add a system to run (and, for most, a bridge to our
+  receipts) for little saved. Distr remains an option for sales-led on-prem deals.
+- **Open for the billing work:** `SaveModuleReceipt` keeps only the receipt with the highest (revision, issued) pair. A
+  paid assistant receipt would replace a workspace's unlock receipt, so when the paid plan lapses the workspace must
+  fall back to its unlock rather than lose read/write access. Settle this before selling the assistant.
+
+### Out of scope
+
+Payment and billing, email unlock on hosted, expiry or check-ins for the unlock, and new AI features.
+
+### Consequences of the amendment
+
+- The licensing authority stores personal data (lead emails) and sends email. It needs a retention rule and abuse limits
+  on code requests.
+- A forwarded or shared receipt is bound to one installation and workspace scope, so copying it to another install does
+  not work.
+- Anyone who edits a self-hosted binary can bypass the unlock. This is accepted: the unlock is for lead capture, not
+  enforcement.

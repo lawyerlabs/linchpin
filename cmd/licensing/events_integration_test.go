@@ -25,7 +25,7 @@ func TestPurchaseEventsAndCheckIn(t *testing.T) {
 	require.NoError(t, ensureSchema(t.Context(), db))
 	pub, key, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
-	a := authority{db, key, []byte("billing-secret")}
+	a := newAuthority(db, key, []byte("billing-secret"), nil)
 	scope := modules.Scope{Installation: uuid.NewString(), Workspace: uuid.NewString(), Module: "finance"}
 	defer db.Exec(t.Context(), "DELETE FROM licence_grants WHERE installation=$1", scope.Installation) //nolint:misspell // Existing database identifier.
 	digest := sha256.Sum256([]byte("installation-token"))

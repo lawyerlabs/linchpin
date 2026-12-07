@@ -326,7 +326,7 @@ if ! grep -q '^SMTP_HOST=.' .env; then
   printf '\n\033[1;33mNOTE:\033[0m %s\n' "Email is not set up, so Linchpin cannot send password resets, invitations or reminders."
   echo "Set it up with the guide's \"Email\" section, then run this installer again."
 fi
-echo "To update later, see https://github.com/$REPO/blob/main/docs/SELF_HOSTING.md#updating"
+echo "To update later, see https://github.com/$REPO/blob/main/docs/SETUP_HUMAN.md#updating"
 }
 
 main "$@"

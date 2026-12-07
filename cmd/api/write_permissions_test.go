@@ -66,7 +66,12 @@ func TestTenantWriteRuleClassification(t *testing.T) {
 		viewerOK    bool
 	}{
 		{http.MethodPost, "ai/chat", true, true},
-		{http.MethodDelete, "ai/conversations/c1", true, true},
+		{http.MethodDelete, "ai/conversations/c1", false, false},
+		{http.MethodPost, "modules/assistant/chat", true, true},
+		{http.MethodDelete, "modules/assistant/conversations/c1", true, true},
+		{http.MethodDelete, "modules/assistant/conversations/c1/x", false, false},
+		{http.MethodPost, "modules/assistant/conversations", false, false},
+		{http.MethodPost, "modules/other/chat", false, false},
 		{http.MethodPost, "contacts", false, false},
 		{http.MethodPut, "contacts/abc", false, false},
 		{http.MethodPost, "matters/abc/tasks", false, false},

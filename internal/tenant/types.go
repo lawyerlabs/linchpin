@@ -195,6 +195,13 @@ type CreateTenantRequest struct {
 // AIOn reports whether the workspace allows AI. An unset switch means on.
 func (s TenantSettings) AIOn() bool { return s.AIEnabled == nil || *s.AIEnabled }
 
+// ChatAgentOn reports the workspace's switch for one chat agent. An unset agent means on.
+// It does not include the AI off switch, which callers check separately.
+func (s TenantSettings) ChatAgentOn(agentID string) bool {
+	enabled, set := s.ChatAgents[agentID]
+	return !set || enabled
+}
+
 type ChatAgentUpdate struct {
 	ID      string `json:"id"`
 	Enabled *bool  `json:"enabled"`

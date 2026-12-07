@@ -5,8 +5,10 @@ package modules
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/fstest"
@@ -35,7 +37,7 @@ func TestWorkspaceActivationAndOfflineAccess(t *testing.T) {
 	defer db.Exec(ctx, "DELETE FROM public.module_requirements WHERE module_id=$1", mod.ID)
 	scope := Scope{uuid.NewString(), workspace, mod.ID}
 	now := time.Now().Unix()
-	g := Grant{scope, true, 1, now, now + 300}
+	g := Grant{scope, true, 1, now, now + 300, false}
 	sign := func() string { receipt, err := Sign(key, g); require.NoError(t, err); return receipt }
 	var response atomic.Value
 	response.Store("")
@@ -87,4 +89,48 @@ func TestWorkspaceActivationAndOfflineAccess(t *testing.T) {
 	access(true, true)
 	require.NoError(t, l.Enable(ctx, workspace, mod.ID, actor, false))
 	access(false, false)
+}
+
+func TestPerpetualAssistantEnableAndHeartbeat(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	workspace := testutil.CreateTestTenant(t, db).ID
+	actor := uuid.NewString()
+	ctx := t.Context()
+	_, err := db.Exec(ctx, "INSERT INTO public.users(id,name,email,password_hash) VALUES($1,'module test',$2,'unused')", actor, actor+"@example.invalid")
+	require.NoError(t, err)
+	defer db.Exec(ctx, "DELETE FROM public.users WHERE id=$1", actor)
+	_, err = db.Exec(ctx, "INSERT INTO public.tenant_users(tenant_id,user_id,role) VALUES($1,$2,'owner')", workspace, actor)
+	require.NoError(t, err)
+	defer db.Exec(ctx, "DELETE FROM public.tenant_users WHERE tenant_id=$1 AND user_id=$2", workspace, actor)
+	defer db.Exec(ctx, "DELETE FROM public.tenant_modules WHERE tenant_id=$1", workspace)
+	if _, ok := Installed[PerpetualModule]; !ok {
+		Installed.Register(moduleapi.Module{ID: PerpetualModule, Version: "1", Migrations: fstest.MapFS{"001.sql": {Data: []byte("SELECT 1")}}})
+		defer delete(Installed, PerpetualModule)
+	}
+	defer db.Exec(ctx, "DELETE FROM public.module_requirements WHERE module_id=$1", PerpetualModule)
+	pub, key, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	installation := uuid.NewString()
+	receipt, err := Sign(key, Grant{Scope{installation, workspace, PerpetualModule}, true, 1, time.Now().Add(-2 * time.Hour).Unix(), 0, true})
+	require.NoError(t, err)
+	var calls atomic.Int32
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if !strings.Contains(string(body), workspace) {
+			// Other tests and packages share the CI database and leave enabled rows behind.
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		calls.Add(1)
+		w.Write([]byte(receipt))
+	}))
+	defer srv.Close()
+	l := Licensing{db, installation, srv.URL, "credential", pub, srv.Client()}
+	require.NoError(t, l.Enable(ctx, workspace, PerpetualModule, actor, true))
+	a, err := l.Access(ctx, workspace, PerpetualModule)
+	require.NoError(t, err)
+	require.True(t, a.Write)
+	calls.Store(0)
+	_ = l.RefreshEnabled(ctx) // other workspaces' rows in the shared database fail against this fake authority
+	require.Zero(t, calls.Load(), "the heartbeat does not check a perpetual receipt")
 }
