@@ -19,6 +19,7 @@
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
 	import { goto } from '$app/navigation';
 	import CreateOrganizationDialog from '#lib/components/CreateOrganizationDialog.svelte';
+	import { openCreateOrg } from '#lib/stores/createOrg.ts';
 
 	let { children } = $props();
 

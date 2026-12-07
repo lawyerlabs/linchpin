@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -1962,4 +1963,50 @@ func TestUpdateTenantPracticeSettings(t *testing.T) {
 
 	w = put(map[string]any{"firm_type": "bank"})
 	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+}
+
+// makeRawRequest creates a request with a pre-encoded JSON body, so the exact bytes are sent.
+func makeRawRequest(method, path string, body []byte, claims *auth.Claims) *http.Request {
+	req := httptest.NewRequest(method, path, bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	if claims != nil {
+		ctx := contextWithClaims(req.Context(), claims)
+		req = req.WithContext(ctx)
+	}
+	return req
+}
+
+func TestUpdateTenantClearablePracticeFields(t *testing.T) {
+	h, repo := setupTenantTestHandlers()
+	repo.addTestTenant("tenant-1", "Firm", "firm")
+	repo.tenantUsers["tenant-1"] = []tenant.TenantUser{{TenantID: "tenant-1", UserID: "user-1", Role: tenant.RoleOwner}}
+	claims := &auth.Claims{UserID: "user-1", Email: "user@example.com"}
+
+	put := func(rawBody string) *httptest.ResponseRecorder {
+		req := makeRawRequest(http.MethodPut, "/tenants/tenant-1", []byte(rawBody), claims)
+		w := httptest.NewRecorder()
+		h.UpdateTenant(w, withURLParams(req, map[string]string{"tenantID": "tenant-1"}))
+		return w
+	}
+
+	// Set the three fields.
+	w := put(`{"settings":{"matter_label":"File","matter_label_plural":"Files","practice_description":"Corp"}}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+
+	// Omit: they stay unchanged.
+	w = put(`{"settings":{}}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var got tenant.Tenant
+	require.NoError(t, json.NewDecoder(w.Body).Decode(&got))
+	assert.Equal(t, "File", got.Settings.MatterLabel, "omit keeps value")
+	assert.Equal(t, "Corp", got.Settings.PracticeDescription, "omit keeps value")
+
+	// Clear by sending empty strings.
+	w = put(`{"settings":{"matter_label":"","matter_label_plural":"","practice_description":""}}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	got = tenant.Tenant{} // reset before decode so omitempty fields read as zero
+	require.NoError(t, json.NewDecoder(w.Body).Decode(&got))
+	assert.Empty(t, got.Settings.MatterLabel, "empty string clears field")
+	assert.Empty(t, got.Settings.MatterLabelPlural, "empty string clears field")
+	assert.Empty(t, got.Settings.PracticeDescription, "empty string clears field")
 }

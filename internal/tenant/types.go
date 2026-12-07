@@ -2,6 +2,7 @@ package tenant
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -44,6 +45,9 @@ type TenantSettings struct {
 	PracticeDescription string         `json:"practice_description,omitempty"`
 	MatterLabel         string         `json:"matter_label,omitempty"`
 	MatterLabelPlural   string         `json:"matter_label_plural,omitempty"`
+
+	// ClearPractice lists clearable practice text fields an update sent as "". Set by UpdateTenantRequest.UnmarshalJSON.
+	ClearPractice []string `json:"-"`
 }
 
 const (
@@ -215,6 +219,32 @@ type UpdateTenantRequest struct {
 	Name              *string          `json:"name,omitempty"`
 	Settings          *TenantSettings  `json:"settings,omitempty"`
 	Vertical          *string          `json:"vertical,omitempty"`
+}
+
+// UnmarshalJSON records which of matter_label, matter_label_plural and practice_description
+// were sent as "", since an omitempty string cannot tell that from omitted.
+func (r *UpdateTenantRequest) UnmarshalJSON(b []byte) error {
+	type plain UpdateTenantRequest
+	if err := json.Unmarshal(b, (*plain)(r)); err != nil {
+		return err
+	}
+	if r.Settings == nil {
+		return nil
+	}
+	// Other settings keys are not all strings, so read only the three that matter.
+	var keys struct {
+		Settings map[string]json.RawMessage `json:"settings"`
+	}
+	if err := json.Unmarshal(b, &keys); err != nil {
+		return err
+	}
+	for _, k := range []string{"matter_label", "matter_label_plural", "practice_description"} {
+		var v *string
+		if err := json.Unmarshal(keys.Settings[k], &v); err == nil && v != nil && strings.TrimSpace(*v) == "" {
+			r.Settings.ClearPractice = append(r.Settings.ClearPractice, k)
+		}
+	}
+	return nil
 }
 
 // CreateUserRequest is the request to create a new user
