@@ -102,7 +102,7 @@
 		position: fixed;
 		inset-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
 		bottom: calc(8px + env(safe-area-inset-bottom));
-		z-index: 40;
+		z-index: var(--z-dock);
 		max-width: 32rem;
 		margin-inline: auto;
 		height: 60px;
@@ -110,8 +110,8 @@
 		grid-template-columns: repeat(5, minmax(0, 1fr));
 		padding: 3px 0;
 		border: 1px solid var(--border);
-		border-radius: 1.1rem;
-		box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
+		border-radius: var(--radius-panel);
+		box-shadow: var(--shadow-soft);
 	}
 	.dock :global(.dock-item) {
 		display: flex;
@@ -123,16 +123,16 @@
 		justify-content: center;
 		gap: .17rem;
 		border: 0;
-		border-radius: .8rem;
+		border-radius: var(--radius-panel);
 		background: transparent;
 		color: var(--muted-foreground);
-		font-size: 12px;
-		font-weight: 600;
+		font-size: var(--legacy-text-xs);
+		font-weight: var(--font-weight-semibold);
 		text-decoration: none;
 	}
 	.dock :global(.dock-item:focus-visible) {
-		outline: 2px solid var(--ring);
-		outline-offset: -2px;
+		outline: var(--focus-ring-width) solid var(--ring);
+		outline-offset: calc(-1 * var(--focus-ring-offset));
 	}
 	.dock :global(.dock-item:hover),
 	.dock :global(.dock-item[aria-current='page']),
@@ -150,6 +150,6 @@
 		border-radius: 50%;
 		color: var(--primary-foreground);
 		background: var(--primary);
-		box-shadow: 0 2px 5px rgb(0 0 0 / 16%);
+		box-shadow: var(--shadow-soft);
 	}
 </style>

@@ -17,11 +17,11 @@
   },
   "src/lib/components/ChatBubble.svelte": {
     "hex": 0,
-    "rgb": 4,
+    "rgb": 2,
     "palette": 0,
     "arbitrary": 2,
     "rawControl": 0,
-    "styleLiteral": 65
+    "styleLiteral": 39
   },
   "src/lib/components/ContactFormModal.svelte": {
     "hex": 0,
@@ -121,19 +121,19 @@
   },
   "src/lib/components/shell/ChatStrip.svelte": {
     "hex": 0,
-    "rgb": 1,
+    "rgb": 0,
     "palette": 0,
     "arbitrary": 0,
     "rawControl": 0,
-    "styleLiteral": 19
+    "styleLiteral": 4
   },
   "src/lib/components/shell/MobileTopBar.svelte": {
     "hex": 0,
-    "rgb": 2,
+    "rgb": 0,
     "palette": 0,
     "arbitrary": 4,
     "rawControl": 0,
-    "styleLiteral": 20
+    "styleLiteral": 11
   },
   "src/lib/components/shell/QuickAddSheet.svelte": {
     "hex": 0,
