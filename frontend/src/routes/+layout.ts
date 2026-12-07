@@ -10,6 +10,7 @@ const TENANT_ROUTES = /^\/(dashboard|matters|boards|contacts|files|settings|admi
 // instead of an error page. Only a missing param redirects; an invalid one is left to the page, so this never loops.
 export const load: LayoutLoad = async ({ url }) => {
 	if (!browser || url.searchParams.has('tenant') || !TENANT_ROUTES.test(url.pathname) || !api.isAuthenticated) return;
+	// On failure, fall through to the page's own no-tenant message; a 401 is already sent to sign-in by api.request.
 	const tenantId = defaultTenantId(await api.getMyTenants().catch(() => []));
 	if (!tenantId) return;
 	const target = new URL(url);
