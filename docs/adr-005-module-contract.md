@@ -37,7 +37,7 @@ A per-tenant `tenant_modules(module_id, entitled, enabled, enabled_by, enabled_a
 
 ### Distribution
 
-- The public repo builds the Apache 2.0 core. Paid first-party modules live in `ee/` directories under a commercial licence (`ee/LICENSE`). They are not open source. The default build excludes `ee/`, and the paid build includes it through a build tag.
+- The public repo builds the Apache 2.0 core. All first-party modules live in `ee/` directories under their own licence (`ee/LICENSE`), whether paid or free. They are not open source. The default build excludes `ee/`, and the module build includes it through a build tag.
 - The paid build is the core plus a generated imports file that registers the licensed modules.
 - Hosted and paid self-host both run the paid build.
 - The database stores a capability marker for each enabled module. A build without that module refuses to start against that database. This is ADR-003's downgrade guard.
