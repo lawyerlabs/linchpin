@@ -184,8 +184,8 @@
 
 /* DESIGN.md: focus is a solid 2px ring-colour outline, not shadcn's translucent ring (contrast). */
 [data-slot]:not(.plugin-slot):focus-visible {
-	outline: 2px solid var(--ring);
-	outline-offset: 2px;
+	outline: var(--focus-ring-width) solid var(--ring);
+	outline-offset: var(--focus-ring-offset);
 	--tw-ring-color: transparent;
 }
 

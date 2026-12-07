@@ -192,6 +192,18 @@ describe('maskTokenBlocks', () => {
   it('blanks @font-face blocks (font-weight ranges are font metadata)', () => {
     expect(slTotal(maskTokenBlocks('@font-face {\n  font-weight: 100 900;\n}\n.x { font-weight: 600; }'))).toBe(1);
   });
+  it('blanks .public-interface and the :where([data-slot]:not(.plugin-slot…) rescale var blocks', () => {
+    const css2 = [
+      '.public-interface {',
+      '  --public-gap: 12px;',
+      '}',
+      ':where([data-slot]:not(.plugin-slot, [data-slot="x"])) {',
+      '  --spacing: calc(0.25rem * 16 / 14);',
+      '}',
+      ':where([data-slot]) .y { gap: 4px; }',
+    ].join('\n');
+    expect(slTotal(maskTokenBlocks(css2))).toBe(1);
+  });
   it('handles nested braces inside a token block', () => {
     const nested = ':root {\n  --a: 1px;\n  @media (x) {\n    --b: 2px;\n  }\n}\n.x { gap: 4px; }';
     expect(slTotal(maskTokenBlocks(nested))).toBe(1);
