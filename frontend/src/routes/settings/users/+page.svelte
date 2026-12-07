@@ -29,17 +29,7 @@
 	import SettingsPageFrame from '#lib/components/settings/SettingsPageFrame.svelte';
 	import SettingsPageHeader from '#lib/components/settings/SettingsPageHeader.svelte';
 	import { parseApiError } from '#lib/utils/tenant.ts';
-
-	function userLabel(u: TenantUser | null | undefined): string | undefined {
-		return u?.name ?? u?.email ?? u?.user_id;
-	}
-
-	/** Resolve a user_id to a display name; truncates unknown ids to 8 chars + '…'. */
-	function resolveId(id: string | null | undefined): string {
-		if (!id) return '-';
-		const u = users.find((u) => u.user_id === id);
-		return u?.name ?? u?.email ?? id.slice(0, 8) + '…';
-	}
+	import { userLabel, userLabelById } from '#lib/utils/userLabel.ts';
 
 	let tenantId = $derived(page.url.searchParams.get('tenant') || '');
 	let canManageAgents = $derived($tenantRole === 'owner' || $tenantRole === 'admin');
@@ -171,7 +161,7 @@
 
 		try {
 			await api.updateTenantUserRole(tenantId, user.user_id, nextRole);
-			success = m.users_successRoleUpdated({ name: user.name ?? user.email ?? user.user_id, role: formatRole(nextRole) });
+			success = m.users_successRoleUpdated({ name: userLabel(user), role: formatRole(nextRole) });
 			await loadWorkspace(false);
 		} catch (err) {
 			error = parseApiError(err);
@@ -196,7 +186,7 @@
 		try {
 			await api.updateTenantUserStatus(tenantId, user.user_id, isActive);
 			users = users.map((item) => (item.user_id === user.user_id ? { ...item, is_active: isActive } : item));
-			success = isActive ? m.users_successRestored({ user: user.name ?? user.email ?? user.user_id }) : m.users_successSuspended({ user: user.name ?? user.email ?? user.user_id });
+			success = isActive ? m.users_successRestored({ user: userLabel(user) }) : m.users_successSuspended({ user: userLabel(user) });
 			if (selectedUserId === user.user_id) {
 				await loadUserSecurity(user.user_id, false);
 			}
@@ -227,7 +217,7 @@
 				selectedUserId = '';
 				clearUserSecurityState();
 			}
-			success = m.users_successRemoved({ name: user.name ?? user.email ?? user.user_id });
+			success = m.users_successRemoved({ name: userLabel(user) });
 		} catch (err) {
 			error = parseApiError(err);
 		} finally {
@@ -300,7 +290,7 @@
 
 		try {
 			await api.revokeTenantUserAuthSession(tenantId, selectedUserId, session.id);
-			success = m.users_successSessionRevoked({ name: selectedUser?.name ?? selectedUser?.email ?? selectedUserId });
+			success = m.users_successSessionRevoked({ name: userLabelById(selectedUserId, users) });
 			await loadUserSecurity(selectedUserId, false);
 		} catch (err) {
 			error = parseApiError(err);
@@ -314,7 +304,7 @@
 			return;
 		}
 
-		if (!(await confirmAction({ title: m.users_revokeSessions(), body: m.users_confirmRevokeAllSessions({ user: selectedUser?.name ?? selectedUserId }), confirmLabel: m.users_revokeSessions(), destructive: true }))) {
+		if (!(await confirmAction({ title: m.users_revokeSessions(), body: m.users_confirmRevokeAllSessions({ user: userLabelById(selectedUserId, users) }), confirmLabel: m.users_revokeSessions(), destructive: true }))) {
 			return;
 		}
 
@@ -324,7 +314,7 @@
 
 		try {
 			await api.revokeTenantUserAuthSessions(tenantId, selectedUserId);
-			success = m.users_successSessionsRevoked({ name: selectedUser?.name ?? selectedUser?.email ?? selectedUserId });
+			success = m.users_successSessionsRevoked({ name: userLabelById(selectedUserId, users) });
 			await loadUserSecurity(selectedUserId, false);
 		} catch (err) {
 			error = parseApiError(err);
@@ -492,12 +482,12 @@
 						<Table.Body>
 							{#each users as user (user.user_id)}
 								<Table.Row>
-									<Table.Cell data-label={m.users_colUser()}>{user.name ?? user.email ?? user.user_id}</Table.Cell>
+									<Table.Cell data-label={m.users_colUser()}>{userLabel(user)}</Table.Cell>
 									<Table.Cell data-label={m.users_colRole()}>
 										{#if canEditUser(user)}
 											<NativeSelect
 												class="role-select w-[150px]"
-												aria-label={m.users_roleFor({ user: user.name ?? user.email ?? user.user_id })}
+												aria-label={m.users_roleFor({ user: userLabel(user) })}
 												name={`role-${user.user_id}`}
 												value={selectedRoles[user.user_id] || user.role}
 												onchange={(event) => changeSelectedRole(user.user_id, event)}
@@ -587,7 +577,7 @@
 		{#if selectedUser}
 			<UserSecurityPanel
 				user={selectedUser}
-				memberIndex={new Map(users.map(u => [u.user_id, u]))}
+				{users}
 				sessions={userSessions}
 				tokens={userTokens}
 				events={userSecurityEvents}
@@ -699,7 +689,7 @@
 											>{formatRole(invitation.role)}</span
 										>
 									</Table.Cell>
-									<Table.Cell data-label={m.users_colInvitedBy()}>{resolveId(invitation.invited_by)}</Table.Cell>
+									<Table.Cell data-label={m.users_colInvitedBy()}>{userLabelById(invitation.invited_by, users)}</Table.Cell>
 									<Table.Cell data-label={m.users_colExpires()}>{formatDateTime(invitation.expires_at)}</Table.Cell>
 									<Table.Cell data-label={m.users_colCreated()}>{formatDateTime(invitation.created_at)}</Table.Cell>
 									<Table.Cell data-label={m.common_actions()}>

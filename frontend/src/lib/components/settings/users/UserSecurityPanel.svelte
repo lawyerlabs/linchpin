@@ -10,6 +10,7 @@
 	import { NativeSelect } from '#lib/components/ui/native-select/index.js';
 	import type { APIToken, RefreshSession, SecurityAuditEvent, TenantUser } from '#lib/api.ts';
 	import * as m from '#lib/paraglide/messages.js';
+	import { userLabel, userLabelById } from '#lib/utils/userLabel.ts';
 	import {
 		formatDateTime,
 		formatMetadata,
@@ -22,7 +23,7 @@
 
 	let {
 		user,
-		memberIndex = new Map(),
+		users = [],
 		sessions,
 		tokens,
 		events,
@@ -40,7 +41,7 @@
 		onRevokeAPIToken
 	}: {
 		user: TenantUser;
-		memberIndex?: Map<string, TenantUser>;
+		users?: TenantUser[];
 		sessions: RefreshSession[];
 		tokens: APIToken[];
 		events: SecurityAuditEvent[];
@@ -58,11 +59,6 @@
 		onRevokeAPIToken: (token: APIToken) => void;
 	} = $props();
 
-	function userLabel(id: string | null | undefined): string {
-		if (!id) return '-';
-		const u = memberIndex.get(id);
-		return u?.name ?? u?.email ?? id;
-	}
 </script>
 
 <section class="admin-section mb-6 user-security-section border-t pt-6">
@@ -70,7 +66,7 @@
 		class="section-heading flex items-center justify-between mb-3 security-heading items-start gap-4 max-[780px]:items-stretch max-[780px]:flex-col"
 	>
 		<div>
-			<h2>{m.users_securityFor({ name: user.name ?? user.email ?? user.user_id })}</h2>
+			<h2>{m.users_securityFor({ name: userLabel(user) })}</h2>
 			<p class="section-note text-muted-foreground text-sm">
 				{m.users_securityMeta({ role: formatRole(user.role), status: formatStatus(user) })}
 			</p>
@@ -268,8 +264,8 @@
 								<Table.Row>
 									<Table.Cell data-label={m.users_colTime()}>{formatDateTime(event.created_at)}</Table.Cell>
 									<Table.Cell data-label={m.users_colAction()}>{formatSecurityAction(event.action)}</Table.Cell>
-									<Table.Cell data-label={m.users_colActor()}>{userLabel(event.actor_user_id)}</Table.Cell>
-									<Table.Cell data-label={m.users_colTarget()}>{userLabel(event.target_user_id)}</Table.Cell>
+									<Table.Cell data-label={m.users_colActor()}>{userLabelById(event.actor_user_id, users)}</Table.Cell>
+									<Table.Cell data-label={m.users_colTarget()}>{userLabelById(event.target_user_id, users)}</Table.Cell>
 									<Table.Cell data-label={m.users_colDetails()}>{formatMetadata(event.metadata)}</Table.Cell>
 								</Table.Row>
 							{/each}

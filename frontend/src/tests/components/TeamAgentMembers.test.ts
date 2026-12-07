@@ -27,7 +27,7 @@ describe('Team agent members', () => {
 		visit('&tab=agents');
 		tenantRole.set('admin');
 		mockApi.listTenantUsers.mockResolvedValue([
-			{ user_id: 'human-id', role: 'owner', is_active: true },
+			{ user_id: 'human-id', name: 'human-id', role: 'owner', is_active: true },
 			{ user_id: 'agent-id', role: 'agent', is_active: true }
 		]);
 		mockApi.listInvitations.mockResolvedValue([]);

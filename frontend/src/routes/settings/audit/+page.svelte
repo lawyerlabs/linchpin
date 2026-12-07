@@ -7,6 +7,7 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { api, type TenantAuditEvent, type TenantUser } from '#lib/api.ts';
+	import { userLabelById } from '#lib/utils/userLabel.ts';
 	import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 	import SkeletonRows from '#lib/components/SkeletonRows.svelte';
 	import * as m from '#lib/paraglide/messages.js';
@@ -144,14 +145,8 @@
 			.join(', ');
 	}
 
-	function userLabel(userId: string | null | undefined): string {
-		if (!userId) return '-';
-		const u = members.get(userId);
-		return u?.name ?? u?.email ?? userId.slice(0, 8) + '…';
-	}
-
 	function getTargetLabel(event: TenantAuditEvent): string {
-		if (event.target_type === 'user') return userLabel(event.target_id);
+		if (event.target_type === 'user') return userLabelById(event.target_id, members);
 		return `${formatMetadataKey(event.target_type)}: ${event.target_id}`;
 	}
 </script>
@@ -233,7 +228,7 @@
 									>{formatAction(event.action)}</span
 								>
 							</Table.Cell>
-							<Table.Cell data-label={m.settings_auditColActor()}>{userLabel(event.actor_user_id)}</Table.Cell>
+							<Table.Cell data-label={m.settings_auditColActor()}>{userLabelById(event.actor_user_id, members)}</Table.Cell>
 							<Table.Cell data-label={m.settings_auditColTarget()}>{getTargetLabel(event)}</Table.Cell>
 							<Table.Cell data-label={m.settings_auditColEmail()}>{event.target_email || '-'}</Table.Cell>
 							<Table.Cell data-label={m.settings_auditColDetails()} class="details max-w-[360px] text-muted-foreground"
