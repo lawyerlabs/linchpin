@@ -2,6 +2,8 @@ package tenant
 
 import (
 	"encoding/json"
+	"fmt"
+	"strings"
 	"time"
 )
 
@@ -44,6 +46,9 @@ type TenantSettings struct {
 	PracticeDescription string         `json:"practice_description,omitempty"`
 	MatterLabel         string         `json:"matter_label,omitempty"`
 	MatterLabelPlural   string         `json:"matter_label_plural,omitempty"`
+
+	// ClearPractice lists clearable practice text fields an update sent as "". Set by UpdateTenantRequest.UnmarshalJSON.
+	ClearPractice []string `json:"-"`
 }
 
 const (
@@ -123,6 +128,7 @@ type User struct {
 // TenantUser represents a user's membership in a tenant
 type TenantUser struct {
 	Name      string    `json:"name,omitempty"`
+	Email     string    `json:"email,omitempty"`
 	TenantID  string    `json:"tenant_id"`
 	UserID    string    `json:"user_id"`
 	Role      string    `json:"role"`
@@ -216,11 +222,46 @@ type UpdateTenantRequest struct {
 	Vertical          *string          `json:"vertical,omitempty"`
 }
 
+// UnmarshalJSON records which of matter_label, matter_label_plural and practice_description
+// were sent as "", since an omitempty string cannot tell that from omitted.
+func (r *UpdateTenantRequest) UnmarshalJSON(b []byte) error {
+	type plain UpdateTenantRequest
+	if err := json.Unmarshal(b, (*plain)(r)); err != nil {
+		return err
+	}
+	if r.Settings == nil {
+		return nil
+	}
+	// Other settings keys are not all strings, so read only the three that matter.
+	var keys struct {
+		Settings map[string]json.RawMessage `json:"settings"`
+	}
+	if err := json.Unmarshal(b, &keys); err != nil {
+		return err
+	}
+	for _, k := range []string{"matter_label", "matter_label_plural", "practice_description"} {
+		var v *string
+		if err := json.Unmarshal(keys.Settings[k], &v); err == nil && v != nil && strings.TrimSpace(*v) == "" {
+			r.Settings.ClearPractice = append(r.Settings.ClearPractice, k)
+		}
+	}
+	return nil
+}
+
 // CreateUserRequest is the request to create a new user
 type CreateUserRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
 	Name     string `json:"name"`
+}
+
+// ErrInvalidFirstOwner marks first-owner input that failed validation before any write.
+var ErrInvalidFirstOwner = fmt.Errorf("invalid first owner request")
+
+// CreateFirstOwnerRequest creates the installation's first owner and firm together
+type CreateFirstOwnerRequest struct {
+	CreateUserRequest
+	FirmName string `json:"firm_name"`
 }
 
 // UserWithTenants represents a user with their tenant memberships

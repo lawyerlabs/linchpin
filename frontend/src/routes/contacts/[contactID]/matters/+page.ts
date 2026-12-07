@@ -11,7 +11,7 @@ export const load = (async ({ params, url }) => {
 	const matterId = url.searchParams.get('matter');
 	const [contact, matters] = await Promise.all([
 		api.getContact(tenantId, params.contactID),
-		api.listMatters(tenantId, params.contactID)
+		api.listMatters(tenantId, params.contactID),
 	]);
 	const matter = matters.find((item) => item.id === matterId);
 	if (matterId && !matter) error(404, m.matters_unavailable());

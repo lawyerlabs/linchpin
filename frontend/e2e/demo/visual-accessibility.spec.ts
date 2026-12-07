@@ -73,7 +73,7 @@ async function mockApi(page: Page) {
 
 async function waitForRouteVisualReady(page: Page, route: string) {
   await page.waitForLoadState('domcontentloaded');
-  if ((page.viewportSize()?.width ?? 0) > 1024) {
+  if ((page.viewportSize()?.width ?? 0) >= 1024) {
     // Sidebar membership loading disables the workspace switcher even after the route is ready.
     await expect(page.getByRole('button', { name: 'Test Company', exact: true })).toBeEnabled();
   }

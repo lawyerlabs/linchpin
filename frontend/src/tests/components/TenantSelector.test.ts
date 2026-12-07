@@ -1,4 +1,47 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import * as m from '#lib/paraglide/messages.js';
+
+const { apiMock } = vi.hoisted(() => ({ apiMock: { getMyTenants: vi.fn() } }));
+
+vi.mock('#lib/api.ts', async () => ({
+	...(await vi.importActual<typeof import('#lib/api.ts')>('#lib/api.ts')),
+	api: apiMock
+}));
+vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/dashboard?tenant=t1') } }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+
+import TenantSelectorHarness from './fixtures/TenantSelectorHarness.svelte';
+
+describe('TenantSelector rendering', () => {
+	beforeEach(() => {
+		apiMock.getMyTenants.mockResolvedValue([
+			{ tenant: { id: 't1', name: 'Acme Corp' }, role: 'owner', is_default: true }
+		]);
+	});
+	afterEach(() => cleanup());
+
+	async function openSwitcher(props: { oncreate?: () => void }) {
+		render(TenantSelectorHarness, props);
+		const trigger = await screen.findByRole('button', { name: /Acme Corp/ });
+		await fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+		await fireEvent.keyDown(trigger, { key: 'Enter' });
+	}
+
+	it('shows the create item and calls oncreate when clicked', async () => {
+		const oncreate = vi.fn();
+		await openSwitcher({ oncreate });
+		await fireEvent.click(await screen.findByRole('menuitem', { name: m.dashboard_createOrganization() }));
+		expect(oncreate).toHaveBeenCalledTimes(1);
+	});
+
+	it('omits the create item without oncreate', async () => {
+		await openSwitcher({});
+		await screen.findByRole('menuitem', { name: /Acme Corp/ });
+		expect(screen.queryByRole('menuitem', { name: m.dashboard_createOrganization() })).toBeNull();
+	});
+});
+
 
 // Test the TenantSelector component logic without component rendering
 // Svelte 5 components require a browser environment for rendering

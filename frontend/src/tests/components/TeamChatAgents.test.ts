@@ -16,8 +16,9 @@ const mockApi = vi.hoisted(() => ({
 	listModules: vi.fn()
 }));
 vi.mock('#lib/api.ts', () => ({ api: mockApi }));
+const mockConfirm = vi.hoisted(() => ({ confirmAction: vi.fn() }));
+vi.mock('#lib/stores/confirm.svelte.ts', () => mockConfirm);
 
-beforeEach(() => mockApi.listModules.mockResolvedValue([]));
 
 const roster: ChatAgent[] = Array.from({ length: 7 }, (_, index) => ({
 	id: `agent-${index + 1}`,
@@ -33,6 +34,7 @@ describe('Team chat agents', () => {
 		vi.resetAllMocks();
 		tenantRole.set('admin');
 		mockApi.getTenant.mockResolvedValue({ chat_agents: roster });
+		mockApi.listModules.mockResolvedValue([{ id: 'assistant' }]);
 		mockApi.listProviderKeys.mockResolvedValue([]);
 		mockApi.listAgentModels.mockResolvedValue([]);
 	});
@@ -65,7 +67,7 @@ describe('Team chat agents', () => {
 
 	it('confirms before turning AI off for the workspace and lets viewers see the state only', async () => {
 		mockApi.setAIEnabled.mockResolvedValue({ ai_enabled: false });
-		const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+		mockConfirm.confirmAction.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
 		try {
 			render(TeamChatAgents, { tenantId: 'tenant-1' });
 			const toggle = await screen.findByRole('button', { name: 'Turn AI off' });
@@ -76,7 +78,7 @@ describe('Team chat agents', () => {
 			expect(mockApi.setAIEnabled).toHaveBeenCalledWith('tenant-1', false);
 			expect(screen.getByText('AI turned off.')).toBeInTheDocument();
 		} finally {
-			confirm.mockRestore();
+			mockConfirm.confirmAction.mockReset();
 		}
 		cleanup();
 		tenantRole.set('viewer');
@@ -136,5 +138,19 @@ describe('Team chat agents', () => {
 		await fireEvent.click(disable);
 		expect(await screen.findByText('Unable to save this agent')).toBeInTheDocument();
 		expect(disable).toBeEnabled();
+	});
+
+	it('shows module-not-installed empty state when listModules returns no assistant entry', async () => {
+		mockApi.listModules.mockResolvedValue([{ id: 'other', unlock: false, access: { enabled: true } }]);
+		render(TeamChatAgents, { tenantId: 'tenant-1' });
+		expect(await screen.findByText('AI module not installed')).toBeInTheDocument();
+	});
+
+	it('shows main UI (not empty state) when listModules fails', async () => {
+		mockApi.listModules.mockRejectedValue(new Error('network'));
+		render(TeamChatAgents, { tenantId: 'tenant-1' });
+		// Main content (agent list heading) should still appear
+		expect(await screen.findByRole('heading', { name: 'Chat agents' })).toBeInTheDocument();
+		expect(screen.queryByText('AI module not installed')).toBeNull();
 	});
 });

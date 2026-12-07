@@ -4,14 +4,17 @@ import { load as loadMatter } from '../../routes/matters/[matterID]/+page';
 import MatterPage from '../../routes/matters/[matterID]/+page.svelte';
 import { load as loadContactMatter } from '../../routes/contacts/[contactID]/matters/+page';
 import ContactMatterPage from '../../routes/contacts/[contactID]/matters/+page.svelte';
+import { tenantMatterLabels } from '#lib/stores/role.ts';
+import { getMatterLabels } from '#lib/workflows/labels.ts';
 
 const api = vi.hoisted(() => ({
 	getTenant: vi.fn(), getMatter: vi.fn(), listMatterActivity: vi.fn(),
-	getContact: vi.fn(), listMatters: vi.fn(), listInvoices: vi.fn()
+	getContact: vi.fn(), listMatters: vi.fn(), listInvoices: vi.fn(),
+	getMyTenants: vi.fn(),
 }));
 vi.mock('#lib/api.ts', () => ({ api }));
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); tenantMatterLabels.set(getMatterLabels(null)); });
 
 it('serves both matter links without any Finance billing UI', async () => {
 	const matter = { id: 'm1', name: 'Practice matter', contact_id: 'c1' };
@@ -21,6 +24,7 @@ it('serves both matter links without any Finance billing UI', async () => {
 	api.getContact.mockResolvedValue(contact);
 	api.listMatters.mockResolvedValue([matter]);
 	api.listMatterActivity.mockResolvedValue([]);
+	api.getMyTenants.mockResolvedValue([]);
 
 	const pageData = await loadMatter({ params: { matterID: 'm1' }, url: new URL('https://example.test/matters/m1?tenant=t1') } as Parameters<typeof loadMatter>[0]);
 	const page = render(MatterPage, { data: pageData });
@@ -31,6 +35,58 @@ it('serves both matter links without any Finance billing UI', async () => {
 	const contactData = await loadContactMatter({ params: { contactID: 'c1' }, url: new URL('https://example.test/contacts/c1/matters?tenant=t1&matter=m1') } as Parameters<typeof loadContactMatter>[0]);
 	render(ContactMatterPage, { data: contactData });
 	expect(screen.getByRole('heading', { name: matter.name })).toBeInTheDocument();
-	expect(screen.getByRole('link', { name: matter.name })).toHaveAttribute('href', '/matters/m1?tenant=t1');
+	// Label-aware, lowercased mid-sentence
+	expect(screen.getByRole('link', { name: 'Open full matter view' })).toHaveAttribute('href', '/matters/m1?tenant=t1');
 	expect(screen.queryByRole('heading', { name: 'Invoices' })).toBeNull();
+});
+
+it('shows empty state when contact has no matters', async () => {
+	const contact = { id: 'c1', name: 'Client', is_active: true, contact_type: 'CUSTOMER' };
+	api.getContact.mockResolvedValue(contact);
+	api.listMatters.mockResolvedValue([]);
+	api.getMyTenants.mockResolvedValue([]);
+
+	const data = await loadContactMatter({ params: { contactID: 'c1' }, url: new URL('https://example.test/contacts/c1/matters?tenant=t1') } as Parameters<typeof loadContactMatter>[0]);
+	render(ContactMatterPage, { data });
+	expect(screen.getByText('No matters yet.')).toBeInTheDocument();
+});
+
+it('row link href includes &matter= and accessible name includes matter name', async () => {
+	const matter = { id: 'm2', name: 'Commercial lease', contact_id: 'c1' };
+	const contact = { id: 'c1', name: 'Client', is_active: true, contact_type: 'CUSTOMER' };
+	api.getContact.mockResolvedValue(contact);
+	api.listMatters.mockResolvedValue([matter]);
+	api.getMyTenants.mockResolvedValue([]);
+
+	const data = await loadContactMatter({ params: { contactID: 'c1' }, url: new URL('https://example.test/contacts/c1/matters?tenant=t1') } as Parameters<typeof loadContactMatter>[0]);
+	render(ContactMatterPage, { data });
+
+	const link = screen.getByRole('link', { name: /Commercial lease/ });
+	expect(link).toHaveAttribute('href', expect.stringContaining('&matter=m2'));
+});
+
+it('uses the tenant matter label (lowercased mid-sentence) and renders the name cell as a row header', async () => {
+	const contact = { id: 'c1', name: 'Client', is_active: true, contact_type: 'CUSTOMER' };
+	api.getContact.mockResolvedValue(contact);
+	api.listMatters.mockResolvedValue([{ id: 'm3', name: 'Merger', contact_id: 'c1' }]);
+	tenantMatterLabels.set(getMatterLabels({ settings: { matter_label: 'Engagement' } } as Parameters<typeof getMatterLabels>[0]));
+
+	const data = await loadContactMatter({ params: { contactID: 'c1' }, url: new URL('https://example.test/contacts/c1/matters?tenant=t1') } as Parameters<typeof loadContactMatter>[0]);
+	render(ContactMatterPage, { data });
+	expect(screen.getByRole('heading', { name: 'Engagements' })).toBeInTheDocument();
+	expect(screen.getByRole('button', { name: 'Create engagement' })).toBeInTheDocument();
+	expect(screen.getByRole('rowheader', { name: 'Merger' }).tagName).toBe('TH');
+	cleanup();
+
+	api.listMatters.mockResolvedValue([]);
+	const empty = await loadContactMatter({ params: { contactID: 'c1' }, url: new URL('https://example.test/contacts/c1/matters?tenant=t1') } as Parameters<typeof loadContactMatter>[0]);
+	render(ContactMatterPage, { data: empty });
+	expect(screen.getByText('No engagements yet.')).toBeInTheDocument();
+});
+
+it('does not fetch memberships just for labels', async () => {
+	api.getContact.mockResolvedValue({ id: 'c1', name: 'Client', is_active: true, contact_type: 'CUSTOMER' });
+	api.listMatters.mockResolvedValue([]);
+	await loadContactMatter({ params: { contactID: 'c1' }, url: new URL('https://example.test/contacts/c1/matters?tenant=t1') } as Parameters<typeof loadContactMatter>[0]);
+	expect(api.getMyTenants).not.toHaveBeenCalled();
 });

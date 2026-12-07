@@ -54,16 +54,32 @@ var (
 )
 
 // practicePatch returns the practice profile fields set in s, keyed by their JSON names.
-// Empty values mean "unchanged", matching the other tenant settings.
+// Empty values mean "unchanged" for most fields; matter_label, matter_label_plural, and
+// practice_description are cleared when s.ClearPractice lists them.
 func practicePatch(s *TenantSettings) map[string]any {
 	patch := map[string]any{}
+	// Fields where empty = unchanged.
 	for key, value := range map[string]string{
 		"firm_type": s.FirmType, "province": strings.ToUpper(strings.TrimSpace(s.Province)), "firm_size": s.FirmSize,
-		"primary_practice_area": s.PrimaryPracticeArea, "practice_description": strings.TrimSpace(s.PracticeDescription),
-		"matter_label": strings.TrimSpace(s.MatterLabel), "matter_label_plural": strings.TrimSpace(s.MatterLabelPlural),
+		"primary_practice_area": s.PrimaryPracticeArea,
 	} {
 		if value != "" {
 			patch[key] = value
+		}
+	}
+	// Three clearable text fields: set when non-empty, cleared when explicitly sent as "".
+	clearSet := map[string]bool{}
+	for _, k := range s.ClearPractice {
+		clearSet[k] = true
+	}
+	for key, value := range map[string]string{
+		"matter_label": strings.TrimSpace(s.MatterLabel), "matter_label_plural": strings.TrimSpace(s.MatterLabelPlural),
+		"practice_description": strings.TrimSpace(s.PracticeDescription),
+	} {
+		if value != "" {
+			patch[key] = value
+		} else if clearSet[key] {
+			patch[key] = ""
 		}
 	}
 	if len(s.PracticeAreas) > 0 {

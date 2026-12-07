@@ -86,7 +86,7 @@
 <style>
 	.plugin-slot {
 		display: grid;
-		gap: 0.75rem;
+		gap: calc(var(--spacing-xs) * 3);
 	}
 
 	.plugin-slot-item {
@@ -96,10 +96,10 @@
 		border-radius: var(--legacy-radius-sm);
 		color: inherit;
 		display: flex;
-		gap: 0.75rem;
+		gap: calc(var(--spacing-xs) * 3);
 		justify-content: space-between;
-		min-height: 3rem;
-		padding: 0.75rem;
+		min-height: var(--spacing-2xl);
+		padding: calc(var(--spacing-xs) * 3);
 		text-decoration: none;
 	}
 
@@ -115,7 +115,7 @@
 
 	.plugin-slot-text {
 		display: grid;
-		gap: 0.25rem;
+		gap: var(--spacing-xs);
 		min-width: 0;
 	}
 
@@ -143,6 +143,6 @@
 		line-height: 1;
 		max-width: 12rem;
 		overflow-wrap: anywhere;
-		padding: 0.375rem 0.5rem;
+		padding: calc(var(--spacing-xs) * 1.5) var(--spacing-sm);
 	}
 </style>

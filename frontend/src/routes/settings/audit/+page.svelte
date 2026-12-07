@@ -6,8 +6,10 @@
   import { NativeSelect } from "#lib/components/ui/native-select/index.js";
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { api, type TenantAuditEvent } from '#lib/api.ts';
+	import { api, type TenantAuditEvent, type TenantUser } from '#lib/api.ts';
+	import { userLabelById } from '#lib/utils/userLabel.ts';
 	import ErrorAlert from '#lib/components/ErrorAlert.svelte';
+	import SkeletonRows from '#lib/components/SkeletonRows.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import SettingsPageFrame from '#lib/components/settings/SettingsPageFrame.svelte';
 	import SettingsPageHeader from '#lib/components/settings/SettingsPageHeader.svelte';
@@ -17,6 +19,8 @@
 	let isLoading = $state(true);
 	let error = $state('');
 	let eventLimit = $state(50);
+	// members: best-effort; silently empty when user lacks permission
+	let members = $state<Map<string, TenantUser>>(new Map());
 
 	const limitOptions = [25, 50, 100, 200];
 
@@ -44,9 +48,18 @@
 		error = '';
 
 		try {
-			events = await api.listTenantAuditEvents(selectedTenantId, limit);
-		} catch (err) {
-			error = err instanceof Error ? err.message : m.errors_loadFailed();
+			const [evts] = await Promise.allSettled([
+				api.listTenantAuditEvents(selectedTenantId, limit),
+				api.listTenantUsers(selectedTenantId).then(
+					(list) => { members = new Map(list.map(u => [u.user_id, u])); },
+					() => { /* forbidden or network error — fall back to id display */ }
+				)
+			]);
+			if (evts.status === 'fulfilled') {
+				events = evts.value;
+			} else {
+				error = evts.reason instanceof Error ? evts.reason.message : m.errors_loadFailed();
+			}
 		} finally {
 			isLoading = false;
 		}
@@ -133,27 +146,28 @@
 	}
 
 	function getTargetLabel(event: TenantAuditEvent): string {
+		if (event.target_type === 'user') return userLabelById(event.target_id, members);
 		return `${formatMetadataKey(event.target_type)}: ${event.target_id}`;
 	}
 </script>
 
 <svelte:head>
-	<title>Audit events - Linchpin</title>
+	<title>{m.settings_auditTitle()} - Linchpin</title>
 </svelte:head>
 
 <SettingsPageFrame width="wide">
-	<SettingsPageHeader scope="workspace" title="Audit events" description={m.settings_auditDesc()} />
+	<SettingsPageHeader scope="workspace" title={m.settings_auditTitle()} description={m.settings_auditDesc()} />
 
 	<div
-		class="toolbar flex items-center gap-3 flex-wrap justify-end max-[720px]:justify-start"
-		aria-label="Audit event controls"
+		class="toolbar flex items-center gap-3 flex-wrap justify-end max-md:justify-start"
+		aria-label={m.settings_auditControls()}
 	>
 		<Label class="limit-label text-muted-foreground text-sm font-semibold" for="event-limit"
-			>Rows</Label
+			>{m.settings_auditRows()}</Label
 		>
 		<NativeSelect
 			id="event-limit"
-			class="limit-select w-[96px] w-full"
+			class="limit-select w-full"
 			value={eventLimit}
 			onchange={changeEventLimit}
 		>
@@ -167,7 +181,7 @@
 			onclick={refreshEvents}
 			disabled={isLoading || !tenantId}
 		>
-			Refresh
+			{m.settings_auditRefresh()}
 		</Button>
 	</div>
 
@@ -176,7 +190,7 @@
 	{/if}
 
 	{#if isLoading}
-		<div class="loading text-center p-8 text-muted-foreground">{m.common_loading()}</div>
+		<SkeletonRows rows={5} columns={6} />
 	{:else if !tenantId}
 		<Card.Root class="empty-state text-center p-8 text-muted-foreground p-4 md:p-6">
 			<p>
@@ -186,7 +200,7 @@
 		</Card.Root>
 	{:else if events.length === 0}
 		<Card.Root class="empty-state text-center p-8 text-muted-foreground p-4 md:p-6">
-			<p>No audit events found.</p>
+			<p>{m.settings_auditNoEvents()}</p>
 		</Card.Root>
 	{:else}
 		<Card.Root class="table-container p-4 md:p-6">
@@ -196,32 +210,28 @@
 			<Table.Root class="audit-table min-w-[960px]">
 				<Table.Header>
 					<Table.Row>
-						<Table.Head>Time</Table.Head>
-						<Table.Head>Action</Table.Head>
-						<Table.Head>Actor</Table.Head>
-						<Table.Head>Target</Table.Head>
-						<Table.Head>Email</Table.Head>
-						<Table.Head>Details</Table.Head>
+						<Table.Head>{m.settings_auditColTime()}</Table.Head>
+						<Table.Head>{m.settings_auditColAction()}</Table.Head>
+						<Table.Head>{m.settings_auditColActor()}</Table.Head>
+						<Table.Head>{m.settings_auditColTarget()}</Table.Head>
+						<Table.Head>{m.settings_auditColEmail()}</Table.Head>
+						<Table.Head>{m.settings_auditColDetails()}</Table.Head>
 					</Table.Row>
 				</Table.Header>
 				<Table.Body>
 					{#each events as event (event.id)}
 						<Table.Row>
-							<Table.Cell data-label="Time">{formatDateTime(event.created_at)}</Table.Cell>
-							<Table.Cell data-label="Action">
+							<Table.Cell data-label={m.settings_auditColTime()}>{formatDateTime(event.created_at)}</Table.Cell>
+							<Table.Cell data-label={m.settings_auditColAction()}>
 								<span
-									class="action-badge inline-flex items-center min-h-7 py-1 px-[0.6rem] bg-primary/10 text-primary font-bold whitespace-nowrap"
+									class="action-badge inline-flex items-center min-h-7 py-1 px-2.5 bg-primary/10 text-primary font-bold whitespace-nowrap"
 									>{formatAction(event.action)}</span
 								>
 							</Table.Cell>
-							<Table.Cell data-label="Actor" class="mono font-mono"
-								>{event.actor_user_id || '-'}</Table.Cell
-							>
-							<Table.Cell data-label="Target" class="mono font-mono"
-								>{getTargetLabel(event)}</Table.Cell
-							>
-							<Table.Cell data-label="Email">{event.target_email || '-'}</Table.Cell>
-							<Table.Cell data-label="Details" class="details max-w-[360px] text-muted-foreground"
+							<Table.Cell data-label={m.settings_auditColActor()}>{userLabelById(event.actor_user_id, members)}</Table.Cell>
+							<Table.Cell data-label={m.settings_auditColTarget()}>{getTargetLabel(event)}</Table.Cell>
+							<Table.Cell data-label={m.settings_auditColEmail()}>{event.target_email || '-'}</Table.Cell>
+							<Table.Cell data-label={m.settings_auditColDetails()} class="details max-w-sm text-muted-foreground"
 								>{formatMetadata(event.metadata)}</Table.Cell
 							>
 						</Table.Row>

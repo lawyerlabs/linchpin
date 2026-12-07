@@ -99,6 +99,8 @@ The checked merge command verifies the executed CI jobs against the three organi
 4. Review the PR and merge via `scripts/merge-checked PR_NUMBER`. CI requires the release branch head to equal its RC and the proposed merge tree to match the tested tree. A change during review needs a new RC.
 5. After green main push CI, run `scripts/tag-tested-release vX.Y.Z FULL_MAIN_MERGE_SHA`. Use a merge commit. The workflow resolves its merged release PR, checks the demo proof and publishes stable tags pointing at the same two manifest digests. Both release types include `images.env` with the digest pins. The `fleet` job then updates every server in `LINCHPIN_FLEET` to it, in order, and stops at the first failure ([setup](deploy/fleet/README.md)). To update a server outside the fleet by hand, download the stable release’s `images.env` and run `sudo /opt/linchpin/update.sh X.Y.Z /path/to/images.env`. It verifies each digest against the published version and persists both pins.
 
+A stable release reuses its RC's image digests, so the binary still reports the RC build version (for example `0.2.0-rc.1`). The stack sets `LINCHPIN_VERSION` to the stable release, and the API uses it for plugin `min_app_version` checks only when it is the same core as the RC build. Any other value falls back to the build version, which fails closed for `min_app_version`.
+
 ## Dependencies and security
 
 Monthly, and after any security advisory about Go, Postgres, Node or a dependency:

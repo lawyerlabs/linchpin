@@ -3,7 +3,7 @@
 Self-hosted practice management for Ontario law firms and other small professional firms. Linchpin started as a standalone Canadian fork of [HMB-research/open-accounting](https://github.com/HMB-research/open-accounting) at commit `8f0d27ef`.
 
 [![CI](https://github.com/lawyerlabs/linchpin/actions/workflows/ci.yml/badge.svg)](https://github.com/lawyerlabs/linchpin/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
 [![Go Version](https://img.shields.io/badge/Go-1.26+-00ADD8?style=flat&logo=go)](https://go.dev/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16+-4169E1?logo=postgresql&logoColor=white)](https://postgresql.org/)
 [![SvelteKit](https://img.shields.io/badge/SvelteKit-3-FF3E00?logo=svelte&logoColor=white)](https://kit.svelte.dev/)
@@ -206,4 +206,6 @@ make verify-contributors       # contributor attribution rules
 
 ## License
 
-MIT License. See [LICENSE](LICENSE).
+Apache License 2.0 with Linchpin terms. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Releases before this license, including `v0.1.0`, are under the MIT License.
+
+Files under `ee/` are not open source. They are not licensed under Apache 2.0 or any OSI-approved license, and are governed by [ee/LICENSE](ee/LICENSE).

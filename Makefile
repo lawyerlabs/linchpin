@@ -1,4 +1,4 @@
-.PHONY: all build build-cli run test test-coverage test-affected test-backend-coverage test-integration test-integration-coverage test-cli-coverage verify-cli-coverage verify-total-coverage verify-contributors verify lint install-golangci-lint clean docker-build docker-up docker-down migrate help
+.PHONY: all build build-cli build-ee run test test-coverage test-affected test-backend-coverage test-integration test-integration-coverage test-cli-coverage verify-cli-coverage verify-total-coverage verify-contributors verify lint install-golangci-lint clean docker-build docker-up docker-down migrate help
 
 # Variables
 BINARY_API=api
@@ -23,6 +23,11 @@ build: build-cli
 	@echo "Building..."
 	$(GO) build -ldflags "-X main.Version=$(VERSION)" -o bin/$(BINARY_API) ./cmd/api
 	$(GO) build -o bin/$(BINARY_MIGRATE) ./cmd/migrate
+
+# Build the ee edition (includes ee/ modules).
+build-ee:
+	$(GO) build -tags ee -ldflags "-X main.Version=$(VERSION)" -o bin/$(BINARY_API)-ee ./cmd/api
+	$(GO) build -tags ee -o bin/$(BINARY_MIGRATE)-ee ./cmd/migrate
 
 # Build the operator CLI once and expose both command names.
 build-cli:

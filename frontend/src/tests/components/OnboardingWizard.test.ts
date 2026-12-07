@@ -49,10 +49,10 @@ async function next() {
 	await fireEvent.click(screen.getByRole('button', { name: m.onboarding_continue() }));
 }
 
-// Advances from About you to the final sample step (about → firm → practice → sample).
+// Advances from You and your firm to the final sample step (you_firm → practice → sample).
 async function goToLastStep() {
 	await screen.findByDisplayValue('Synthetic User');
-	for (let i = 0; i < 3; i++) await next();
+	for (let i = 0; i < 2; i++) await next();
 }
 
 describe('OnboardingWizard', () => {
@@ -86,12 +86,11 @@ describe('OnboardingWizard', () => {
 		expect(screen.getByRole('heading', { name: m.practiceOnboarding_title() })).toBeInTheDocument();
 		const steps = screen.getAllByRole('listitem').map((li) => li.textContent?.trim());
 		expect(steps).toEqual([
-			`1. ${m.practiceOnboarding_about()}`,
-			`2. ${m.practiceOnboarding_firm()}`,
-			`3. ${m.practiceOnboarding_practice()}`,
-			`4. ${m.practiceOnboarding_sample()}`
+			`1. ${m.onb_youAndFirm()}`,
+			`2. ${m.practiceOnboarding_practice()}`,
+			`3. ${m.practiceOnboarding_sample()}`
 		]);
-		expect(screen.getByText(`1. ${m.practiceOnboarding_about()}`)).toHaveAttribute('aria-current', 'step');
+		expect(screen.getByText(`1. ${m.onb_youAndFirm()}`)).toHaveAttribute('aria-current', 'step');
 		expect(screen.queryByText('Company')).not.toBeInTheDocument();
 	});
 
@@ -103,8 +102,8 @@ describe('OnboardingWizard', () => {
 		expect(screen.queryByLabelText(m.practiceOnboarding_licenseNumber())).not.toBeInTheDocument();
 		await fireEvent.change(screen.getByLabelText(m.practiceOnboarding_licenseType()), { target: { value: 'paralegal' } });
 		await fireEvent.input(screen.getByLabelText(m.practiceOnboarding_licenseNumber()), { target: { value: 'p-123' } });
-		for (let i = 0; i < 3; i++) await next();
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_finishWithoutSample() }));
+		for (let i = 0; i < 2; i++) await next();
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
 
 		await waitFor(() => expect(oncomplete).toHaveBeenCalled());
 		expect(apiMock.updateCurrentUser).toHaveBeenCalledWith(
@@ -120,9 +119,9 @@ describe('OnboardingWizard', () => {
 		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
 
 		await goToLastStep();
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_finishWithoutSample() }));
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
 
-		await waitFor(() => expect(oncomplete).toHaveBeenCalledWith(expect.objectContaining({ onboarding_completed: true }), undefined));
+		await waitFor(() => expect(oncomplete).toHaveBeenCalledWith(expect.objectContaining({ onboarding_completed: true }), undefined, undefined));
 		const [id, body] = apiMock.updateTenant.mock.calls[0];
 		expect(id).toBe('tenant-1');
 		expect(body.settings.practice_areas[0]).toEqual({ code: '00', name: 'Firm / Internal' });
@@ -140,13 +139,68 @@ describe('OnboardingWizard', () => {
 		);
 	});
 
+	it('keeps a saved non-default practice area when finishing', async () => {
+		const saved = [
+			{ code: '10', name: 'Corporate & Commercial' },
+			{ code: '99', name: 'Custom Area' }
+		];
+		const oncomplete = vi.fn();
+		render(OnboardingWizard, {
+			props: {
+				tenant: tenant({ settings: { ...tenant().settings, practice_areas: saved, primary_practice_area: '10' } }),
+				oncomplete
+			}
+		});
+
+		await goToLastStep();
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
+
+		await waitFor(() => expect(oncomplete).toHaveBeenCalled());
+		const codes = apiMock.updateTenant.mock.calls[0][1].settings.practice_areas.map((a: { code: string }) => a.code);
+		expect(codes).toEqual(['10', '99']);
+	});
+
+	it('shows an error and lets the user retry when skipping fails to complete', async () => {
+		apiMock.completeOnboarding.mockRejectedValueOnce(new Error('down'));
+		const oncomplete = vi.fn();
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
+
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_skipLater() }));
+		expect(await screen.findByRole('alert')).toBeInTheDocument();
+		expect(oncomplete).not.toHaveBeenCalled();
+
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_skipLater() }));
+		await waitFor(() => expect(oncomplete).toHaveBeenCalled());
+	});
+
+	it('moves focus to the step heading on Continue and Back', async () => {
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn() } });
+		await screen.findByDisplayValue('Synthetic User');
+
+		await next();
+		await waitFor(() => expect(screen.getByRole('heading', { name: m.practiceOnboarding_practice() })).toHaveFocus());
+		await fireEvent.click(screen.getByRole('button', { name: m.onboarding_back() }));
+		await waitFor(() => expect(screen.getByRole('heading', { name: m.onb_youAndFirm() })).toHaveFocus());
+	});
+
+	it('keeps the typed name when navigating back from the practice step', async () => {
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn() } });
+		const name = await screen.findByDisplayValue('Synthetic User');
+		await fireEvent.input(name, { target: { value: 'Edited Name' } });
+
+		await next();
+		await fireEvent.click(screen.getByRole('button', { name: m.onboarding_back() }));
+
+		expect(screen.getByLabelText(m.practiceOnboarding_fullName())).toHaveValue('Edited Name');
+	});
+
 	it('creates the sample matter when asked and still completes if it fails', async () => {
 		apiMock.createSampleMatter.mockRejectedValue(new Error('boom'));
 		const oncomplete = vi.fn();
 		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
 
 		await goToLastStep();
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_createSample() }));
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_openSample() }));
 
 		await waitFor(() => expect(oncomplete).toHaveBeenCalled());
 		expect(apiMock.completeOnboarding).toHaveBeenCalled();
@@ -158,7 +212,7 @@ describe('OnboardingWizard', () => {
 		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
 
 		await goToLastStep();
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_createSample() }));
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_openSample() }));
 
 		await waitFor(() => expect(oncomplete).toHaveBeenCalled());
 		expect(apiMock.installStarterTemplate).toHaveBeenCalledWith('tenant-1', 'contract-review');
@@ -174,10 +228,9 @@ describe('OnboardingWizard', () => {
 
 		await screen.findByDisplayValue('Synthetic User');
 		await next();
-		await next();
 		await fireEvent.click(await screen.findByLabelText(m.practiceOnboarding_startBlank()));
 		await next();
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_finishWithoutSample() }));
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
 
 		await waitFor(() => expect(oncomplete).toHaveBeenCalled());
 		expect(apiMock.installStarterTemplate).not.toHaveBeenCalled();
@@ -189,7 +242,7 @@ describe('OnboardingWizard', () => {
 		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
 
 		await goToLastStep();
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_finishWithoutSample() }));
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
 
 		await waitFor(() => expect(oncomplete).toHaveBeenCalled());
 		expect(apiMock.completeOnboarding).toHaveBeenCalled();
@@ -200,7 +253,7 @@ describe('OnboardingWizard', () => {
 		const oncomplete = vi.fn();
 		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
 
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_skip() }));
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_skipLater() }));
 
 		await waitFor(() => expect(oncomplete).toHaveBeenCalled());
 		expect(apiMock.updateTenant).not.toHaveBeenCalled();
@@ -214,15 +267,15 @@ describe('OnboardingWizard', () => {
 		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
 
 		await goToLastStep();
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_finishWithoutSample() }));
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
 
 		expect(await screen.findByRole('alert')).toBeInTheDocument();
 		expect(apiMock.completeOnboarding).not.toHaveBeenCalled();
 		expect(oncomplete).not.toHaveBeenCalled();
-		// Still on the last step; going back shows the edited draft intact.
-		expect(screen.getByRole('button', { name: m.practiceOnboarding_createSample() })).toBeInTheDocument();
+		// Still on the last step; going back shows the practice step intact.
+		expect(screen.getByRole('button', { name: m.onb_openSample() })).toBeInTheDocument();
 		await fireEvent.click(screen.getByRole('button', { name: m.onboarding_back() }));
-		expect(screen.getByLabelText(m.practiceOnboarding_areaName({ code: '00' }))).toHaveValue('Firm / Internal');
+		expect(screen.getByLabelText(m.onb_primaryArea())).toBeInTheDocument();
 	});
 
 	it('does not repeat a successful starter install when retrying after a failed completion', async () => {
@@ -231,9 +284,9 @@ describe('OnboardingWizard', () => {
 		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
 
 		await goToLastStep();
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_createSample() }));
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_openSample() }));
 		await screen.findByRole('alert');
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_createSample() }));
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_openSample() }));
 
 		await waitFor(() => expect(oncomplete).toHaveBeenCalled());
 		expect(apiMock.installStarterTemplate).toHaveBeenCalledTimes(1);
@@ -246,24 +299,26 @@ describe('OnboardingWizard', () => {
 		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
 
 		await goToLastStep();
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_finishWithoutSample() }));
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
 
 		expect(await screen.findByRole('alert')).toBeInTheDocument();
 		expect(oncomplete).not.toHaveBeenCalled();
 	});
 
-	it('blocks Continue when a practice area name is blank', async () => {
+	it('blocks Continue while starters are still loading on the practice step', async () => {
+		let resolveStarters!: (v: unknown) => void;
+		apiMock.listStarterTemplates.mockReturnValue(new Promise((r) => (resolveStarters = r)));
 		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn() } });
 
 		await screen.findByDisplayValue('Synthetic User');
 		await next();
-		await next();
-		const name = screen.getByLabelText(m.practiceOnboarding_areaName({ code: '00' }));
-		await fireEvent.input(name, { target: { value: '   ' } });
-		await next();
 
-		expect(await screen.findByRole('alert')).toHaveTextContent(m.practiceOnboarding_invalidAreas());
-		expect(screen.getByText(`3. ${m.practiceOnboarding_practice()}`)).toHaveAttribute('aria-current', 'step');
+		// Button label changes to loading text while starters load
+		expect(screen.getByRole('button', { name: m.onb_preparing() })).toBeDisabled();
+		expect(screen.getByText(`2. ${m.practiceOnboarding_practice()}`)).toHaveAttribute('aria-current', 'step');
+
+		resolveStarters([]);
+		await waitFor(() => expect(screen.getByRole('button', { name: m.onboarding_continue() })).toBeEnabled());
 	});
 
 	it('blocks Continue when the name is blank on About you', async () => {
@@ -283,7 +338,7 @@ describe('OnboardingWizard', () => {
 
 		expect(screen.getByRole('status')).toHaveTextContent(m.practiceOnboarding_profileLoading());
 		expect(screen.queryByLabelText(m.practiceOnboarding_fullName())).not.toBeInTheDocument();
-		expect(screen.getByRole('button', { name: m.onboarding_continue() })).toBeDisabled();
+		expect(screen.getByRole('button', { name: m.onb_loadingProfile() })).toBeDisabled();
 
 		resolveUser({ id: 'u1', email: 'user@example.test', name: 'Loaded Name', created_at: '' });
 		expect(await screen.findByLabelText(m.practiceOnboarding_fullName())).toHaveValue('Loaded Name');
@@ -296,7 +351,7 @@ describe('OnboardingWizard', () => {
 		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
 
 		expect(await screen.findByRole('alert')).toHaveTextContent(m.practiceOnboarding_profileFailed());
-		expect(screen.getByRole('button', { name: m.onboarding_continue() })).toBeDisabled();
+		expect(screen.getByRole('button', { name: m.onb_loadingProfile() })).toBeDisabled();
 		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_profileRetry() }));
 		await screen.findByDisplayValue('Synthetic User');
 
@@ -304,10 +359,10 @@ describe('OnboardingWizard', () => {
 		apiMock.getCurrentUser.mockRejectedValueOnce(new Error('down'));
 		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
 		await fireEvent.click(await screen.findByRole('button', { name: m.practiceOnboarding_profileSkip() }));
-		expect(screen.getByText(`2. ${m.practiceOnboarding_firm()}`)).toHaveAttribute('aria-current', 'step');
-		await next();
-		await next();
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_finishWithoutSample() }));
+		expect(screen.getByText(`1. ${m.onb_youAndFirm()}`)).toHaveAttribute('aria-current', 'step');
+		await next(); // you_firm → practice
+		await next(); // practice → sample
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
 
 		await waitFor(() => expect(oncomplete).toHaveBeenCalled());
 		expect(apiMock.updateCurrentUser).not.toHaveBeenCalled();
@@ -322,7 +377,6 @@ describe('OnboardingWizard', () => {
 
 		await screen.findByDisplayValue('Synthetic User');
 		await next();
-		await next();
 		await fireEvent.click(screen.getByLabelText(m.practiceOnboarding_startBlank()));
 		resolveStarters([
 			{ key: 'contract-review', name: 'Contract review', description: 'd', version: 1, reviewed: false, practice_areas: ['10'], stages: [], tasks: [] }
@@ -330,27 +384,18 @@ describe('OnboardingWizard', () => {
 		await screen.findByText('Contract review');
 		expect(screen.getByLabelText(m.practiceOnboarding_startBlank())).toBeChecked();
 		await next();
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_finishWithoutSample() }));
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
 
 		await waitFor(() => expect(oncomplete).toHaveBeenCalled());
 		expect(apiMock.installStarterTemplate).not.toHaveBeenCalled();
 	});
 
-	it('omits empty clients and description, which the server would treat as unchanged, and says so', async () => {
+	it('never sends clients_served or practice_description (moved to Settings)', async () => {
 		const oncomplete = vi.fn();
-		const saved = tenant({
-			settings: { country_code: 'CA', timezone: 'America/Toronto', date_format: 'YYYY-MM-DD', clients_served: ['businesses'], practice_description: 'Saved text' }
-		});
-		render(OnboardingWizard, { props: { tenant: saved, oncomplete } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
 
-		await screen.findByDisplayValue('Synthetic User');
-		await next();
-		await next();
-		expect(screen.getAllByText(m.practiceOnboarding_emptyKeepsSaved())).toHaveLength(2);
-		await fireEvent.click(screen.getByLabelText(m.practiceOnboarding_client_businesses()));
-		await fireEvent.input(screen.getByLabelText(m.practiceOnboarding_description()), { target: { value: '  ' } });
-		await next();
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_finishWithoutSample() }));
+		await goToLastStep();
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
 
 		await waitFor(() => expect(oncomplete).toHaveBeenCalled());
 		const settings = apiMock.updateTenant.mock.calls[0][1].settings;
@@ -364,10 +409,10 @@ describe('OnboardingWizard', () => {
 		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
 
 		await goToLastStep();
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_finishWithoutSample() }));
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
 
 		await waitFor(() =>
-			expect(oncomplete).toHaveBeenCalledWith(expect.objectContaining({ onboarding_completed: true }), m.practiceOnboarding_starterFailed())
+			expect(oncomplete).toHaveBeenCalledWith(expect.objectContaining({ onboarding_completed: true }), m.practiceOnboarding_starterFailed(), undefined)
 		);
 	});
 
@@ -377,11 +422,11 @@ describe('OnboardingWizard', () => {
 		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn() } });
 
 		await screen.findByDisplayValue('Synthetic User');
-		await next();
-		await next();
-		expect(screen.getByRole('button', { name: m.onboarding_continue() })).toBeDisabled();
-		await next();
-		expect(screen.getByText(`3. ${m.practiceOnboarding_practice()}`)).toHaveAttribute('aria-current', 'step');
+		await next(); // you_firm → practice (not blocked by starters on you_firm)
+		const loadingBtn = screen.getByRole('button', { name: m.onb_preparing() });
+		expect(loadingBtn).toBeDisabled();
+		await fireEvent.click(loadingBtn); // click is a no-op while disabled
+		expect(screen.getByText(`2. ${m.practiceOnboarding_practice()}`)).toHaveAttribute('aria-current', 'step');
 
 		resolveStarters([
 			{ key: 'contract-review', name: 'Contract review', description: 'd', version: 1, reviewed: false, practice_areas: ['10'], stages: [], tasks: [] }
@@ -398,12 +443,12 @@ describe('OnboardingWizard', () => {
 		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
 
 		await goToLastStep();
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_finishWithoutSample() }));
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
 		await screen.findByRole('alert');
 		expect(screen.getByText(m.practiceOnboarding_starterFailed())).toBeInTheDocument();
 
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_finishWithoutSample() }));
-		await waitFor(() => expect(oncomplete).toHaveBeenCalledWith(expect.anything(), undefined));
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
+		await waitFor(() => expect(oncomplete).toHaveBeenCalledWith(expect.anything(), undefined, undefined));
 		expect(apiMock.installStarterTemplate).toHaveBeenCalledTimes(2);
 	});
 
@@ -414,11 +459,11 @@ describe('OnboardingWizard', () => {
 		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
 
 		await goToLastStep();
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_finishWithoutSample() }));
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
 		await screen.findByRole('alert');
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_finishWithoutSample() }));
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
 
-		await waitFor(() => expect(oncomplete).toHaveBeenCalledWith(expect.anything(), m.practiceOnboarding_starterFailed()));
+		await waitFor(() => expect(oncomplete).toHaveBeenCalledWith(expect.anything(), m.practiceOnboarding_starterFailed(), undefined));
 	});
 
 	it('never installs a second starter after one succeeded, and locks the choice', async () => {
@@ -427,14 +472,14 @@ describe('OnboardingWizard', () => {
 		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
 
 		await goToLastStep();
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_finishWithoutSample() }));
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
 		await screen.findByRole('alert');
 		await fireEvent.click(screen.getByRole('button', { name: m.onboarding_back() }));
 		expect(screen.getByLabelText(m.practiceOnboarding_startBlank())).toBeDisabled();
 		await next();
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_finishWithoutSample() }));
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
 
-		await waitFor(() => expect(oncomplete).toHaveBeenCalledWith(expect.anything(), undefined));
+		await waitFor(() => expect(oncomplete).toHaveBeenCalledWith(expect.anything(), undefined, undefined));
 		expect(apiMock.installStarterTemplate).toHaveBeenCalledTimes(1);
 	});
 
@@ -445,14 +490,14 @@ describe('OnboardingWizard', () => {
 		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
 
 		await goToLastStep();
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_createSample() }));
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_openSample() }));
 		await screen.findByRole('alert');
 		// First attempt: starter failed, so the sample was made blank.
 		expect(apiMock.createSampleMatter).toHaveBeenCalledWith('tenant-1', undefined);
 		expect(apiMock.applyTaskTemplate).not.toHaveBeenCalled();
 
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_createSample() }));
-		await waitFor(() => expect(oncomplete).toHaveBeenCalledWith(expect.anything(), undefined));
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_openSample() }));
+		await waitFor(() => expect(oncomplete).toHaveBeenCalledWith(expect.anything(), undefined, 'sample-1'));
 		expect(apiMock.createSampleMatter).toHaveBeenCalledTimes(1);
 		expect(apiMock.applyTaskTemplate).toHaveBeenCalledExactlyOnceWith('tenant-1', 'sample-1', 't');
 		expect(apiMock.applyTaskTemplate.mock.invocationCallOrder[0]).toBeLessThan(
@@ -468,12 +513,12 @@ describe('OnboardingWizard', () => {
 		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
 
 		await goToLastStep();
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_createSample() }));
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_openSample() }));
 		await screen.findByRole('alert');
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_createSample() }));
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_openSample() }));
 
 		await waitFor(() =>
-			expect(oncomplete).toHaveBeenCalledWith(expect.anything(), m.practiceOnboarding_sampleTasksFailed())
+			expect(oncomplete).toHaveBeenCalledWith(expect.anything(), m.practiceOnboarding_sampleTasksFailed(), 'sample-1')
 		);
 		expect(apiMock.createSampleMatter).toHaveBeenCalledTimes(1);
 	});
@@ -487,7 +532,7 @@ describe('OnboardingWizard', () => {
 		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
 
 		await goToLastStep();
-		const createSample = () => fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_createSample() }));
+		const createSample = () => fireEvent.click(screen.getByRole('button', { name: m.onb_openSample() }));
 		await createSample(); // starter fails, blank sample created, completion fails
 		await screen.findByRole('alert');
 		await createSample(); // starter installs, apply sent but throws, completion fails again
@@ -496,7 +541,7 @@ describe('OnboardingWizard', () => {
 		expect(screen.getByText(m.practiceOnboarding_sampleTasksFailed())).toBeInTheDocument();
 
 		await createSample(); // completion succeeds
-		await waitFor(() => expect(oncomplete).toHaveBeenCalledWith(expect.anything(), m.practiceOnboarding_sampleTasksFailed()));
+		await waitFor(() => expect(oncomplete).toHaveBeenCalledWith(expect.anything(), m.practiceOnboarding_sampleTasksFailed(), 'sample-1'));
 		expect(apiMock.applyTaskTemplate).toHaveBeenCalledTimes(1);
 		expect(apiMock.createSampleMatter).toHaveBeenCalledTimes(1);
 	});
@@ -511,11 +556,10 @@ describe('OnboardingWizard', () => {
 		});
 		const labels = () => screen.getAllByRole('listitem').map((li) => li.textContent?.trim());
 		const withStep = [
-			`1. ${m.practiceOnboarding_about()}`,
-			`2. ${m.practiceOnboarding_firm()}`,
-			`3. ${m.practiceOnboarding_practice()}`,
-			`4. ${m.practiceOnboarding_aiUnlock()}`,
-			`5. ${m.practiceOnboarding_sample()}`
+			`1. ${m.onb_youAndFirm()}`,
+			`2. ${m.practiceOnboarding_practice()}`,
+			`3. ${m.practiceOnboarding_aiUnlock()}`,
+			`4. ${m.practiceOnboarding_sample()}`
 		];
 
 		async function renderEligible(oncomplete = vi.fn(), props: Partial<Tenant> = {}) {
@@ -526,7 +570,7 @@ describe('OnboardingWizard', () => {
 		}
 
 		async function toUnlockStep() {
-			for (let i = 0; i < 3; i++) await next();
+			for (let i = 0; i < 2; i++) await next();
 		}
 
 		// jsdom validates a form on click-submit, so the forms are submitted directly, as AssistantUnlock's own tests do.
@@ -548,7 +592,7 @@ describe('OnboardingWizard', () => {
 
 			expect(screen.getByText(withStep[0])).toHaveAttribute('aria-current', 'step');
 			await toUnlockStep();
-			expect(screen.getByText(withStep[3])).toHaveAttribute('aria-current', 'step');
+			expect(screen.getByText(withStep[2])).toHaveAttribute('aria-current', 'step');
 			expect(screen.getByText(m.practiceOnboarding_aiUnlockBody())).toBeInTheDocument();
 			expect(screen.getByText(m.assist_unlockConsent())).toBeInTheDocument();
 			expect(apiMock.listModules).toHaveBeenCalledWith('tenant-1');
@@ -571,14 +615,13 @@ describe('OnboardingWizard', () => {
 			await tick();
 
 			expect(labels()).toEqual([
-				`1. ${m.practiceOnboarding_about()}`,
-				`2. ${m.practiceOnboarding_firm()}`,
-				`3. ${m.practiceOnboarding_practice()}`,
-				`4. ${m.practiceOnboarding_sample()}`
+				`1. ${m.onb_youAndFirm()}`,
+				`2. ${m.practiceOnboarding_practice()}`,
+				`3. ${m.practiceOnboarding_sample()}`
 			]);
 			await toUnlockStep();
-			expect(screen.getByText(`4. ${m.practiceOnboarding_sample()}`)).toHaveAttribute('aria-current', 'step');
-			await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_finishWithoutSample() }));
+			expect(screen.getByText(`3. ${m.practiceOnboarding_sample()}`)).toHaveAttribute('aria-current', 'step');
+			await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
 			await waitFor(() => expect(oncomplete).toHaveBeenCalled());
 			expect(apiMock.startAssistantUnlock).not.toHaveBeenCalled();
 		});
@@ -589,7 +632,7 @@ describe('OnboardingWizard', () => {
 			render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn() } });
 			await screen.findByDisplayValue('Synthetic User');
 			await next();
-			expect(labels()).toHaveLength(4);
+			expect(labels()).toHaveLength(3);
 
 			resolve([assistant(true)]);
 
@@ -603,14 +646,14 @@ describe('OnboardingWizard', () => {
 			render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn() } });
 			await screen.findByDisplayValue('Synthetic User');
 			await toUnlockStep();
-			expect(screen.getByText(`4. ${m.practiceOnboarding_sample()}`)).toHaveAttribute('aria-current', 'step');
+			expect(screen.getByText(`3. ${m.practiceOnboarding_sample()}`)).toHaveAttribute('aria-current', 'step');
 
 			resolve([assistant(true)]);
 			await Promise.allSettled([apiMock.listModules.mock.results[0].value]);
 			await tick();
 
-			expect(labels()).toHaveLength(4);
-			expect(screen.getByText(`4. ${m.practiceOnboarding_sample()}`)).toHaveAttribute('aria-current', 'step');
+			expect(labels()).toHaveLength(3);
+			expect(screen.getByText(`3. ${m.practiceOnboarding_sample()}`)).toHaveAttribute('aria-current', 'step');
 		});
 
 		it('skips to the sample step without calling the unlock API', async () => {
@@ -619,8 +662,8 @@ describe('OnboardingWizard', () => {
 
 			await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_aiUnlockSkip() }));
 
-			expect(screen.getByText(withStep[4])).toHaveAttribute('aria-current', 'step');
-			expect(screen.getByRole('button', { name: m.practiceOnboarding_createSample() })).toBeInTheDocument();
+			expect(screen.getByText(withStep[3])).toHaveAttribute('aria-current', 'step');
+			expect(screen.getByRole('button', { name: m.onb_openSample() })).toBeInTheDocument();
 			expect(apiMock.startAssistantUnlock).not.toHaveBeenCalled();
 			expect(apiMock.confirmAssistantUnlock).not.toHaveBeenCalled();
 		});
@@ -640,13 +683,13 @@ describe('OnboardingWizard', () => {
 			expect(screen.queryByRole('button', { name: m.practiceOnboarding_aiUnlockSkip() })).not.toBeInTheDocument();
 
 			await next();
-			expect(screen.getByText(withStep[4])).toHaveAttribute('aria-current', 'step');
+			expect(screen.getByText(withStep[3])).toHaveAttribute('aria-current', 'step');
 			await fireEvent.click(screen.getByRole('button', { name: m.onboarding_back() }));
 
 			expect(screen.getByText(m.practiceOnboarding_aiUnlockDone())).toBeInTheDocument();
 			expect(screen.queryByLabelText(m.assist_unlockEmailLabel())).not.toBeInTheDocument();
 			await next();
-			await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_finishWithoutSample() }));
+			await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
 			await waitFor(() => expect(oncomplete).toHaveBeenCalled());
 			expect(apiMock.startAssistantUnlock).toHaveBeenCalledTimes(1);
 			expect(apiMock.confirmAssistantUnlock).toHaveBeenCalledTimes(1);
@@ -661,7 +704,7 @@ describe('OnboardingWizard', () => {
 
 			expect(await screen.findByRole('alert')).toHaveTextContent('Too many attempts. Try again later.');
 			await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_aiUnlockSkip() }));
-			expect(screen.getByText(withStep[4])).toHaveAttribute('aria-current', 'step');
+			expect(screen.getByText(withStep[3])).toHaveAttribute('aria-current', 'step');
 		});
 
 		it('shows a wrong-code error as an alert and still lets the user skip', async () => {
@@ -674,7 +717,7 @@ describe('OnboardingWizard', () => {
 			expect(await screen.findByRole('alert')).toHaveTextContent('That code is not valid.');
 			expect(screen.queryByText(m.practiceOnboarding_aiUnlockDone())).not.toBeInTheDocument();
 			await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_aiUnlockSkip() }));
-			expect(screen.getByText(withStep[4])).toHaveAttribute('aria-current', 'step');
+			expect(screen.getByText(withStep[3])).toHaveAttribute('aria-current', 'step');
 		});
 	});
 });

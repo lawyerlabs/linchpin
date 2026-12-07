@@ -100,6 +100,7 @@ test.describe("Demo Settings", () => {
       "/settings/audit",
       "/settings/email",
       "/settings/plugins",
+      "/admin/plugins",
       "/settings/security",
       "/settings/api-access",
     ];
@@ -146,7 +147,7 @@ test.describe("Demo Settings", () => {
       { timeout: apiResponseTimeout },
     );
     await page
-      .locator("form#company-settings-form button[type='submit']")
+      .locator("button[form='company-settings-form'][type='submit']")
       .click();
     const updateResponse = await updateResponsePromise;
     const updatePayload = updateResponse.request().postDataJSON() as {

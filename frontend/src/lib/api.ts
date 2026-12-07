@@ -529,11 +529,13 @@ class ApiClient {
   }
 
   // Auth endpoints
-  async register(email: string, password: string, name: string) {
-    return this.request<{ id: string; email: string; name: string }>(
+  async register(email: string, password: string, name: string, firmName?: string) {
+    const body: Record<string, string> = { email, password, name };
+    if (firmName !== undefined) body.firm_name = firmName;
+    return this.request<{ id: string; email: string; name: string; tenant?: { id: string; slug: string; onboarding_completed: boolean } }>(
       "POST",
       "/api/v1/auth/register",
-      { email, password, name },
+      body,
       true,
     );
   }
@@ -1807,6 +1809,7 @@ export interface AgentMemberRoster {
 
 export interface TenantUser {
   name?: string;
+  email?: string;
   tenant_id: string;
   user_id: string;
   role: TenantRole | "agent";

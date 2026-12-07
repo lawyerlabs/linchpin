@@ -33,6 +33,7 @@
 	 * and an optional "next step" panel. `workflow-hero` stays as a hook for E2E readiness checks.
 	 */
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import type { Snippet } from 'svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
@@ -41,12 +42,14 @@
 	interface Props {
 		eyebrow?: string;
 		title: string;
-		description: string;
+		description?: string;
 		backHref?: string;
 		backLabel?: string;
 		badgeLabel?: string;
 		badgeTone?: 'neutral' | 'success' | 'warning' | 'danger';
 		actions?: WorkflowHeroAction[];
+		/** Arbitrary controls rendered after `actions` (see PageHeader). */
+		controls?: Snippet;
 		stats?: WorkflowHeroStat[];
 		aside?: WorkflowHeroAside | null;
 	}
@@ -54,12 +57,13 @@
 	let {
 		eyebrow = '',
 		title,
-		description,
+		description = '',
 		backHref,
 		backLabel,
 		badgeLabel,
 		badgeTone = 'neutral',
 		actions = [],
+		controls,
 		stats = [],
 		aside = null
 	}: Props = $props();
@@ -90,7 +94,7 @@
 <Card.Root
 	class={cn(
 		'workflow-hero grid gap-6 p-6 max-sm:p-5',
-		aside && 'min-[901px]:grid-cols-[minmax(0,1.7fr)_minmax(18rem,0.95fr)]'
+		aside && 'lg:grid-cols-[minmax(0,1.7fr)_minmax(18rem,0.95fr)]'
 	)}
 >
 	<div class="flex min-w-0 flex-col gap-5">
@@ -112,15 +116,17 @@
 			</div>
 		{/if}
 
-		<div class="flex items-start justify-between gap-4 max-[900px]:flex-col">
+		<div class="flex items-start justify-between gap-4 max-lg:flex-col">
 			<div class="max-w-3xl">
 				<!-- Size and weight come from the shared page-title style (app.css). -->
 				<h1>{title}</h1>
-				<p class="text-muted-foreground mt-2 max-w-2xl text-sm">{description}</p>
+				{#if description}
+					<p class="text-muted-foreground mt-2 max-w-2xl text-sm">{description}</p>
+				{/if}
 			</div>
 
-			{#if actions.length > 0}
-				<div class="flex flex-wrap justify-end gap-2 max-[900px]:justify-start max-sm:w-full max-sm:flex-col">
+			{#if actions.length > 0 || controls}
+				<div class="flex flex-wrap justify-end gap-2 max-lg:justify-start max-sm:w-full max-sm:flex-col">
 					{#each actions as action}
 						{#if action.href}
 							<Button
@@ -142,6 +148,7 @@
 							</Button>
 						{/if}
 					{/each}
+					{@render controls?.()}
 				</div>
 			{/if}
 		</div>

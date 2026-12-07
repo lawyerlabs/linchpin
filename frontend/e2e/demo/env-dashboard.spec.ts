@@ -8,7 +8,7 @@ test.describe('Demo Environment - Dashboard', () => {
 
 	test('Dashboard displays organization selector, summaries, and navigation shell', async ({ page }) => {
 		await waitForVisibleContent(page);
-		const orgSelector = page.locator('main .tenant-selector select').first();
+		const orgSelector = page.locator('.tenant-selector button').first();
 		await expect(orgSelector).toBeVisible({ timeout: 10000 });
 
 		const summarySection = page.locator('.summary-grid, .stats, [class*="summary"]').first();

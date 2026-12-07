@@ -11,6 +11,8 @@ const mockApi = vi.hoisted(() => ({
 const navigation = vi.hoisted(() => ({ before: [] as Array<() => void> }));
 
 vi.mock('#lib/api.ts', () => ({ api: mockApi }));
+const mockConfirm = vi.hoisted(() => ({ confirmAction: vi.fn() }));
+vi.mock('#lib/stores/confirm.svelte.ts', () => mockConfirm);
 vi.mock('$app/navigation', () => ({
 	beforeNavigate: (fn: () => void) => navigation.before.push(fn)
 }));
@@ -158,17 +160,16 @@ describe('Personal API tokens', () => {
 	});
 
 	it('revokes a token after confirmation and shows API errors', async () => {
-		const confirm = vi.spyOn(window, 'confirm');
 		mockApi.listAPITokens.mockResolvedValue([token('t1', 'Zapier sync')]);
 		mockApi.revokeAPIToken.mockResolvedValue({ status: 'revoked' });
 		render(PersonalAPITokens, { tenantId: 'tenant-1' });
 		const revoke = await screen.findByRole('button', { name: 'Revoke Zapier sync' });
 
-		confirm.mockReturnValueOnce(false);
+		mockConfirm.confirmAction.mockResolvedValueOnce(false);
 		await fireEvent.click(revoke);
 		expect(mockApi.revokeAPIToken).not.toHaveBeenCalled();
 
-		confirm.mockReturnValueOnce(true);
+		mockConfirm.confirmAction.mockResolvedValueOnce(true);
 		await fireEvent.click(revoke);
 		await waitFor(() => expect(screen.queryByText('Zapier sync')).toBeNull());
 		expect(mockApi.revokeAPIToken).toHaveBeenCalledWith('tenant-1', 't1');

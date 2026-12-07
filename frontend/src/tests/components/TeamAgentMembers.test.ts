@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from '../mocks/app/state.svelte';
 import TeamSettings from '../../routes/settings/users/+page.svelte';
@@ -12,6 +12,8 @@ const mockApi = vi.hoisted(() => ({
 	setAgentMembersPaused: vi.fn(), getTenant: vi.fn()
 }));
 vi.mock('#lib/api.ts', () => ({ api: mockApi }));
+const mockConfirm = vi.hoisted(() => ({ confirmAction: vi.fn() }));
+vi.mock('#lib/stores/confirm.svelte.ts', () => mockConfirm);
 
 function visit(query: string) {
 	page.url = new URL('http://localhost/settings/users?tenant=firm' + query);
@@ -25,7 +27,7 @@ describe('Team agent members', () => {
 		visit('&tab=agents');
 		tenantRole.set('admin');
 		mockApi.listTenantUsers.mockResolvedValue([
-			{ user_id: 'human-id', role: 'owner', is_active: true },
+			{ user_id: 'human-id', name: 'human-id', role: 'owner', is_active: true },
 			{ user_id: 'agent-id', role: 'agent', is_active: true }
 		]);
 		mockApi.listInvitations.mockResolvedValue([]);
@@ -57,9 +59,10 @@ describe('Team agent members', () => {
 		await within(item).findByRole('heading', { name: 'Intake' });
 		expect(mockApi.renameAgentMember).toHaveBeenCalledWith('firm', 'draft', 'Intake');
 
-		vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+		mockConfirm.confirmAction.mockResolvedValueOnce(false);
 		await fireEvent.click(within(item).getByRole('button', { name: 'Revoke' }));
-		expect(mockApi.revokeAgentMember).not.toHaveBeenCalled();
+		await waitFor(() => expect(mockApi.revokeAgentMember).not.toHaveBeenCalled());
+		mockConfirm.confirmAction.mockResolvedValueOnce(true);
 		mockApi.listAgentMembers.mockResolvedValue({ paused: false, agents: [{ ...agent, name: 'Intake', revoked: true }] });
 		await fireEvent.click(within(item).getByRole('button', { name: 'Revoke' }));
 		expect(await within(item).findByText('Revoked')).toBeInTheDocument();
@@ -81,7 +84,7 @@ describe('Team agent members', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
 		expect(screen.queryByDisplayValue('one-time-example')).toBeNull();
 		const credentialRow = screen.getByText('cred').parentElement!;
-		vi.spyOn(window, 'confirm').mockReturnValue(true);
+		mockConfirm.confirmAction.mockResolvedValue(true);
 		await fireEvent.click(within(credentialRow).getByRole('button', { name: 'Revoke' }));
 		expect(mockApi.revokeRunnerCredential).toHaveBeenCalledWith('firm', 'draft', 'cred');
 		expect(await within(credentialRow).findByText('Revoked')).toBeInTheDocument();
@@ -92,9 +95,9 @@ describe('Team agent members', () => {
 		mockApi.listAgentMembers.mockResolvedValue({ paused: false, agents: [agent] });
 		render(TeamSettings);
 		const pause = await screen.findByRole('button', { name: 'Pause all agents' });
-		const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+		mockConfirm.confirmAction.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
 		await fireEvent.click(pause);
-		expect(confirm).toHaveBeenCalledWith(expect.stringContaining('cannot claim work'));
+		expect(mockConfirm.confirmAction).toHaveBeenCalledWith(expect.objectContaining({ body: expect.stringContaining('cannot claim work') }));
 		expect(mockApi.setAgentMembersPaused).not.toHaveBeenCalled();
 		mockApi.listAgentMembers.mockResolvedValue({ paused: true, agents: [agent] });
 		await fireEvent.click(pause);

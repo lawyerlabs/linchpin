@@ -12,6 +12,7 @@
 <Sonner
 	theme="light"
 	class="toaster group"
+	mobileOffset={{ bottom: 'var(--mobile-dock-offset)' }}
 	style="--normal-bg: var(--popover); --normal-text: var(--popover-foreground); --normal-border: var(--border);"
 	toastOptions={{
 		classes: {

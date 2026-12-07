@@ -1,6 +1,12 @@
 import type { Page } from '$app/state';
+import type { Tenant } from '#lib/api.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { HttpError } from '#lib/errors.ts';
+
+export function hasCompanyProfile(tenant: Tenant): boolean {
+	const s = tenant.settings ?? {};
+	return Boolean(s.reg_code || s.address || s.email || s.phone);
+}
 
 /**
  * Result of tenant validation
@@ -9,6 +15,11 @@ export interface TenantValidationResult {
 	tenantId: string | null;
 	valid: boolean;
 	error?: string;
+}
+
+/** The firm to open when the URL names none: the person's default membership, else their first. */
+export function defaultTenantId(memberships: { tenant: { id: string }; is_default: boolean }[]): string | null {
+	return (memberships.find((item) => item.is_default) ?? memberships[0])?.tenant.id ?? null;
 }
 
 export function tenantSwitchUrl(page: Pick<Page, 'url' | 'route'>, tenantId: string): URL {

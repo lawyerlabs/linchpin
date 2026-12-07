@@ -56,8 +56,8 @@
 	--wx-font-weight-b: var(--font-weight-semibold);
 
 	/* --- shape and depth: shadcn values --- */
-	--wx-border: 1px solid var(--border);
-	--wx-border-medium: 1px solid var(--border);
+	--wx-border: var(--hairline) solid var(--border);
+	--wx-border-medium: var(--hairline) solid var(--border);
 	--wx-border-radius: var(--radius-lg);
 	--wx-radius-major: var(--radius-xl);
 	--wx-icon-border-radius: var(--radius-sm);
@@ -68,8 +68,8 @@
 	--wx-padding: calc(var(--spacing) * 2);
 
 	/* --- inputs and buttons: shadcn h-8 controls --- */
-	--wx-input-border: 1px solid var(--input);
-	--wx-input-border-focus: 1px solid var(--ring);
+	--wx-input-border: var(--hairline) solid var(--input);
+	--wx-input-border-focus: var(--hairline) solid var(--ring);
 	--wx-input-border-radius: var(--radius-lg);
 	--wx-input-height: calc(var(--spacing) * 8);
 	--wx-input-padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2.5);
@@ -100,7 +100,7 @@
 	--wx-multicombo-tag-background: var(--muted);
 
 	/* --- overlays --- */
-	--wx-popup-border: 1px solid var(--border);
+	--wx-popup-border: var(--hairline) solid var(--border);
 	--wx-popup-border-radius: var(--radius-lg);
 	--wx-modal-border-radius: var(--radius-xl);
 	--wx-modal-backdrop: color-mix(in oklab, var(--foreground) 10%, transparent);
@@ -114,11 +114,11 @@
 	--wx-table-header-background: var(--muted);
 	--wx-table-select-background: color-mix(in oklab, var(--primary) 10%, var(--background));
 	--wx-table-select-focus-background: color-mix(in oklab, var(--primary) 14%, var(--background));
-	--wx-table-border: 1px solid var(--border);
-	--wx-table-cell-border: 1px solid var(--border);
-	--wx-table-header-border: 1px solid var(--border);
-	--wx-table-header-cell-border: 1px solid var(--border);
-	--wx-table-footer-cell-border: 1px solid var(--border);
+	--wx-table-border: var(--hairline) solid var(--border);
+	--wx-table-cell-border: var(--hairline) solid var(--border);
+	--wx-table-header-border: var(--hairline) solid var(--border);
+	--wx-table-header-cell-border: var(--hairline) solid var(--border);
+	--wx-table-footer-cell-border: var(--hairline) solid var(--border);
 	--wx-header-font-weight: var(--font-weight-medium);
 
 	/* --- filter: AND / OR chips use status roles --- */
@@ -135,7 +135,7 @@
 	--wx-excel-warning-bg: color-mix(in oklab, var(--warning) 10%, var(--background));
 	--wx-fm-background: var(--background);
 	--wx-fm-button-font-color: var(--muted-foreground);
-	--wx-fm-grid-border: 1px solid var(--border);
+	--wx-fm-grid-border: var(--hairline) solid var(--border);
 	--wx-fm-grid-header-color: var(--muted);
 	--wx-fm-select-background: color-mix(in oklab, var(--primary) 10%, var(--background));
 	--wx-avatar-color-dark: var(--foreground);
@@ -164,7 +164,7 @@
 	--wx-kanban-card-shadow-drag: var(--shadow-lg);
 
 	/* Gantt: tasks in primary, critical path destructive, summaries success, milestones pending */
-	--wx-gantt-border: 1px solid var(--border);
+	--wx-gantt-border: var(--hairline) solid var(--border);
 	--wx-gantt-border-color: var(--border);
 	--wx-gantt-bar-shadow: var(--shadow-sm);
 	--wx-gantt-icon-color: var(--muted-foreground);
@@ -215,7 +215,7 @@
 	--wx-fm-box-shadow: var(--shadow-sm);
 	--wx-table-editor-dropdown-shadow: var(--shadow-lg);
 	--wx-table-fixed-column-border: calc(var(--spacing) * 0.75) solid var(--border);
-	--wx-switch-thumb-border-disabled: 1px solid var(--border);
+	--wx-switch-thumb-border-disabled: var(--hairline) solid var(--border);
 
 	font-family: var(--wx-font-family);
 	color: var(--wx-color-font);
@@ -241,8 +241,8 @@
 
 /* DESIGN.md focus rule: a solid 2px ring outline on every keyboard-focused SVAR control. */
 :is(.svar-root, body > .wx-willow-theme) :focus-visible {
-	outline: 2px solid var(--ring);
-	outline-offset: 2px;
+	outline: var(--focus-ring-width) solid var(--ring);
+	outline-offset: var(--focus-ring-offset);
 }
 
 /* The portalled popup positions itself using its measured width. */

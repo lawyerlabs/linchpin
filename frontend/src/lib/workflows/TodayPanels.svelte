@@ -15,6 +15,10 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
 	import { withTenant } from '#lib/components/shell/nav.ts';
 	import { tenantMatterLabels } from '#lib/stores/role.ts';
+	import EmptyState from '#lib/components/EmptyState.svelte';
+	import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
+	import FolderOpen from '@lucide/svelte/icons/folder-open';
+	import Inbox from '@lucide/svelte/icons/inbox';
 
 	import * as m from '#lib/paraglide/messages.js';
 	import { recentMatterIds } from './recentMatters';
@@ -154,7 +158,8 @@
 		{:else if deadlines.status === 'error'}
 			{@render failed()}
 		{:else if deadlines.data.overdue.items.length + deadlines.data.upcoming.items.length === 0}
-			<p class="text-muted-foreground text-sm">{m.today_nothingDue()}</p>
+			<EmptyState compact icon={CheckCircle2} title={m.today_nothingDue()} description={m.today_nothingDueDesc()}
+				action={{ label: m.today_nothingDueCta(), href: withTenant('/matters', tenantId) }} />
 		{:else}
 			<ul class="m-0 grid list-none gap-1 p-0">
 				{#each deadlines.data.overdue.items as task (task.id)}{@render taskRow(task, 'due')}{/each}
@@ -163,7 +168,7 @@
 				{/each}
 			</ul>
 		{/if}
-		<a class="text-primary text-sm font-medium" href={withTenant('/boards/deadlines', tenantId)}>{m.today_allDeadlines()}</a>
+		<a class="text-primary inline-flex items-center text-sm font-medium max-md:min-h-11" href={withTenant('/boards/deadlines', tenantId)}>{m.today_allDeadlines()}</a>
 	</Card.Root>
 
 	<Card.Root class="min-w-0 gap-3 p-4" role="region" aria-labelledby="today-review-heading">
@@ -180,7 +185,11 @@
 		{:else if reviews.status === 'error'}
 			{@render failed()}
 		{:else if reviews.data.items.length === 0}
-			<p class="text-muted-foreground text-sm">{m.today_nothingWaiting()}</p>
+			<div class="text-muted-foreground flex flex-wrap items-center gap-2 p-4 text-sm">
+				<Inbox class="size-4 shrink-0" aria-hidden="true" />
+				<span>{m.today_nothingWaitingDesc()}</span>
+				<a class="text-primary font-medium underline underline-offset-2 max-md:min-h-11 max-md:inline-flex max-md:items-center" href={withTenant('/boards?needs_my_review=true', tenantId)}>{m.boards_reviewQueue()}</a>
+			</div>
 		{:else}
 			<ul class="m-0 grid list-none gap-1 p-0">
 				{#each reviews.data.items as task (task.id)}{@render taskRow(task, 'review')}{/each}
@@ -195,7 +204,8 @@
 		{:else if matters.status === 'error'}
 			{@render failed()}
 		{:else if recent.length === 0}
-			<p class="text-muted-foreground text-sm">{m.today_noRecentMatters({ matters: $tenantMatterLabels.plural })}</p>
+			<EmptyState compact icon={FolderOpen} title={m.today_noRecentMatters({ matters: $tenantMatterLabels.plural })} description={m.today_noRecentMattersDesc()}
+				action={{ label: m.today_noRecentMattersCta(), href: withTenant('/matters', tenantId) }} />
 		{:else}
 			<DashboardRail label={m.today_recentMatters({ matters: pluralLower })} itemCount={recent.length} desktopColumns="md:grid-cols-3">
 				{#each recent as matter (matter.id)}

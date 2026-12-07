@@ -28,6 +28,7 @@
 	let isLoading = $state(false);
 	let isRegister = $state(false);
 	let name = $state('');
+	let firmName = $state('');
 	let rememberMe = $state(false);
 	// Optimistic until the API answers, so an older API without the status route keeps sign-up.
 	let registrationOpen = $state(true);
@@ -132,7 +133,16 @@
 
 		try {
 			if (isRegister) {
-				await api.register(email, password, name);
+				if (firstUser) {
+					const firm = firmName.trim();
+					if (!firm) {
+						error = m.auth_firmNameRequired();
+						return;
+					}
+					await api.register(email, password, name, firm);
+				} else {
+					await api.register(email, password, name);
+				}
 			}
 			await api.login(email, password, rememberMe);
 			window.location.href = '/dashboard';
@@ -153,13 +163,9 @@
 <div class="login-page public-interface min-h-screen flex items-center justify-center p-(--public-shell-gutter)">
 	<Card.Root class="login-card relative mx-auto w-full max-w-md p-(--public-card-padding)">
 		<h1>{firstUser ? m.auth_createOwner() : isRegister ? m.auth_register() : m.auth_welcomeBack()}</h1>
-		<p class="subtitle text-muted-foreground mb-6">
-			{firstUser
-				? m.auth_createOwnerPrompt()
-				: isRegister
-					? m.auth_register()
-					: m.auth_signInPrompt()}
-		</p>
+		{#if firstUser}
+			<p class="subtitle text-muted-foreground mb-6">{m.auth_createOwnerPrompt()}</p>
+		{/if}
 
 		{#if showDemoNotice}
 			<Alert.Root class="demo-notice mb-4">
@@ -256,6 +262,13 @@
 				</Field.Field>
 			{/if}
 
+			{#if firstUser}
+				<Field.Field class="mb-3">
+					<Label for="firmName">{m.auth_firmName()}</Label>
+					<Input type="text" id="firmName" autocomplete="organization" maxlength={120} bind:value={firmName} required />
+				</Field.Field>
+			{/if}
+
 			<Field.Field class="mb-3">
 				<Label for="email">{m.auth_email()}</Label>
 				<Input
@@ -284,7 +297,7 @@
 					<Button
 						variant="ghost"
 						type="button"
-						class="-translate-y-1/2 password-toggle absolute right-2 top-[50%] border-0 text-muted-foreground p-1 flex items-center justify-center"
+						class="-translate-y-1/2 password-toggle absolute right-2 top-1/2 border-0 text-muted-foreground p-1 flex items-center justify-center"
 						onclick={() => (showPassword = !showPassword)}
 						aria-label={showPassword ? 'Hide password' : 'Show password'}
 					>
@@ -356,6 +369,10 @@
 				</Button>
 				<p class="text-sm text-muted-foreground" role="status" aria-live="polite">{passkeyNotice}</p>
 			</div>
+		{/if}
+
+		{#if !isRegister && !firstUser}
+			<p class="sign-in-help mt-4 text-center text-sm text-muted-foreground">{m.auth_signInHelp()}</p>
 		{/if}
 
 		{#if registrationOpen && !firstUser}

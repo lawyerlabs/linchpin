@@ -53,6 +53,8 @@ services:
     environment:
       - DATABASE_URL=postgres://linchpin:${DB_PASSWORD}@db:5432/linchpin?sslmode=disable
       - APP_ENV=production
+      # The release this stack was installed as. A stable release reuses its RC image, so the build version is the RC.
+      - LINCHPIN_VERSION=${LINCHPIN_VERSION:?Set a release version}
       - LINCHPIN_INSTALLATION_ID=${LINCHPIN_INSTALLATION_ID:-}
       - LINCHPIN_INSTALLATION_TOKEN=${LINCHPIN_INSTALLATION_TOKEN:-}
       - LINCHPIN_LICENSING_URL=${LINCHPIN_LICENSING_URL:-}

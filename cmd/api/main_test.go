@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/lawyerlabs/linchpin/internal/auth"
-
+	"github.com/lawyerlabs/linchpin/internal/plugin"
 	"github.com/lawyerlabs/linchpin/internal/tenant"
 )
 
@@ -84,6 +84,49 @@ func TestPluginHostVersion(t *testing.T) {
 	for in, want := range cases {
 		assert.Equal(t, want, pluginHostVersion(in), "input %q", in)
 	}
+}
+
+func TestResolveHostVersion(t *testing.T) {
+	cases := []struct {
+		name    string
+		build   string
+		release string
+		want    string
+		wantErr bool
+	}{
+		{name: "unset keeps RC build version", build: "0.2.0-rc.1", release: "", want: "0.2.0-rc.1"},
+		{name: "exact RC release matches build", build: "0.2.0-rc.1", release: "0.2.0-rc.1", want: "0.2.0-rc.1"},
+		{name: "RC image deployed as stable uses release core", build: "0.2.0-rc.1", release: "0.2.0", want: "0.2.0"},
+		{name: "RC image with a different release core falls back", build: "0.2.0-rc.1", release: "0.3.0", want: "0.2.0-rc.1", wantErr: true},
+		{name: "RC image with a lower release core falls back", build: "0.2.0-rc.1", release: "0.1.0", want: "0.2.0-rc.1", wantErr: true},
+		{name: "other RC of the same core is not a stable release", build: "0.2.0-rc.1", release: "0.2.0-rc.2", want: "0.2.0-rc.1", wantErr: true},
+		{name: "latest is not a release number", build: "0.2.0-rc.1", release: "latest", want: "0.2.0-rc.1", wantErr: true},
+		{name: "v prefix is not accepted", build: "0.2.0-rc.1", release: "v0.2.0", want: "0.2.0-rc.1", wantErr: true},
+		{name: "partial version is malformed", build: "0.2.0-rc.1", release: "0.2", want: "0.2.0-rc.1", wantErr: true},
+		{name: "injected text is malformed", build: "0.2.0-rc.1", release: "0.2.0;id", want: "0.2.0-rc.1", wantErr: true},
+		{name: "stable build with matching release", build: "0.2.0", release: "0.2.0", want: "0.2.0"},
+		{name: "stable build cannot be raised", build: "0.2.0", release: "0.3.0", want: "0.2.0", wantErr: true},
+		{name: "dev build cannot take a release", build: "dev", release: "0.2.0", want: "", wantErr: true},
+		{name: "non-RC prerelease cannot take a release", build: "0.2.0-beta.1", release: "0.2.0", want: "0.2.0-beta.1", wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := resolveHostVersion(tc.build, tc.release)
+			assert.Equal(t, tc.want, got)
+			if tc.wantErr {
+				assert.Error(t, err)
+			} else {
+				assert.NoError(t, err)
+			}
+		})
+	}
+}
+
+func TestApplyPluginHostVersionFallsBackToBuildOnRejectedRelease(t *testing.T) {
+	svc := plugin.NewService(nil, "")
+	assert.Equal(t, "0.2.0-rc.1", applyPluginHostVersion(svc, "0.2.0-rc.1", "0.3.0"))
+	assert.Equal(t, "0.2.0", applyPluginHostVersion(svc, "0.2.0-rc.1", "0.2.0"))
+	assert.Equal(t, "", applyPluginHostVersion(svc, "dev", "0.2.0"))
 }
 
 func TestProductionConfigValidation(t *testing.T) {

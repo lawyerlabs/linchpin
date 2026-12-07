@@ -1,9 +1,11 @@
 <script lang="ts">
+	import { confirmAction } from '#lib/stores/confirm.svelte.ts';
   import ReadOnlyList from "#lib/components/grid/ReadOnlyList.svelte";
   import { canWrite } from "#lib/stores/role.ts";
   import { parseApiError } from "#lib/utils/tenant.ts";
   import { saveBlob } from "#lib/utils/saveBlob.ts";
   import { browser } from "$app/env";
+  import { untrack } from "svelte";
   import { page } from "$app/state";
   import {
     api,
@@ -30,6 +32,7 @@
   import StatusBadge, {
     type StatusConfig,
   } from "#lib/components/StatusBadge.svelte";
+  import SkeletonRows from "#lib/components/SkeletonRows.svelte";
 
   let tenantId = $derived(page.url.searchParams.get("tenant") || "");
   let contacts = $state<Contact[]>([]);
@@ -41,6 +44,8 @@
   let deletingContactId = $state("");
   let filterType = $state<ContactType | "">("");
   let searchQuery = $state("");
+  let appliedFilterType = $state<ContactType | "">("");
+  let appliedSearchQuery = $state("");
   let importError = $state("");
   let importFileName = $state("");
   let importCSVContent = $state("");
@@ -92,7 +97,7 @@
   ]);
 
   let heroAside = $derived.by<WorkflowHeroAside | null>(() => {
-    if (contacts.length === 0) {
+    if (contacts.length === 0 && !hasAppliedFilters) {
       return {
         kicker: m.dashboard_setupCenter(),
         title: m.contacts_firstImportTitle(),
@@ -109,22 +114,32 @@
     return null;
   });
 
+  let hasAppliedFilters = $derived(
+    appliedFilterType !== "" || appliedSearchQuery !== "",
+  );
+
   $effect(() => {
     if (tenantId) {
-      loadContacts(tenantId);
+      untrack(() => loadContacts(tenantId));
     }
   });
 
-  async function loadContacts(tenantId: string) {
+  async function loadContacts(
+    tenantId: string,
+    type: ContactType | "" = filterType,
+    search: string = searchQuery,
+  ) {
     isLoading = true;
     error = "";
 
     try {
       contacts = await api.listContacts(tenantId, {
-        type: filterType || undefined,
-        search: searchQuery || undefined,
+        type: type || undefined,
+        search: search || undefined,
         active_only: true,
       });
+      appliedFilterType = type;
+      appliedSearchQuery = search;
     } catch (err) {
       error = parseApiError(err);
     } finally {
@@ -217,6 +232,15 @@
     }
   }
 
+  function clearFilters() {
+    filterType = "";
+    searchQuery = "";
+    const tenantId = page.url.searchParams.get("tenant");
+    if (tenantId) {
+      loadContacts(tenantId, "", "");
+    }
+  }
+
   function openCreateContact() {
     selectedContactForEdit = null;
     showContactModal = true;
@@ -249,7 +273,7 @@
   async function deleteContact(contact: Contact) {
     const tenantId = page.url.searchParams.get("tenant");
     if (!tenantId || deletingContactId) return;
-    if (!window.confirm(m.contacts_confirmDelete({ name: contact.name })))
+    if (!(await confirmAction({ title: m.common_delete(), body: m.contacts_confirmDelete({ name: contact.name }), confirmLabel: m.common_delete(), destructive: true })))
       return;
 
     deletingContactId = contact.id;
@@ -321,7 +345,20 @@
   {/if}
 
   {#if isLoading}
-    <p>{m.common_loading()}</p>
+    <Card.Root class="p-4">
+      <SkeletonRows rows={5} columns={4} />
+    </Card.Root>
+  {:else if contacts.length === 0 && hasAppliedFilters}
+    <Card.Root class="empty-state">
+      <Empty.Root>
+        <Empty.Header>
+          <Empty.Title>{m.contacts_noMatches()}</Empty.Title>
+        </Empty.Header>
+        <Empty.Content>
+          <Button variant="outline" onclick={clearFilters}>{m.workflows_clearFilters()}</Button>
+        </Empty.Content>
+      </Empty.Root>
+    </Card.Root>
   {:else if contacts.length === 0}
     <Card.Root class="empty-state">
       <Empty.Root>
@@ -347,8 +384,8 @@
         columns={[
           { id: 'name', header: m.common_name(), width: 190, filter: true },
           { id: 'contact_type', header: m.contacts_type(), width: 125, filter: true },
-          { id: 'email', header: m.common_email(), width: 210, filter: true },
-          { id: 'phone', header: m.common_phone(), width: 150, filter: true },
+          { id: 'email', header: m.common_email(), width: 210, filter: true, hideBelow: 'sm' as const },
+          { id: 'phone', header: m.common_phone(), width: 150, filter: true, hideBelow: 'sm' as const },
           { id: 'actions', header: m.common_actions(), width: 270 },
         ]}
       >

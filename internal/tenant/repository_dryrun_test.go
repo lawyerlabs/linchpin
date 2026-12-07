@@ -561,7 +561,7 @@ func TestGORMRepositoryDryRunTenantOperations(t *testing.T) {
 			tenants:        []models.Tenant{tenantModel},
 			users:          []models.User{userModel},
 			tenantUsers:    []models.TenantUserModel{tenantUserModel},
-			tenantUserRows: []TenantUser{{TenantID: tenantModel.ID, UserID: userModel.ID, Name: userModel.Name}},
+			tenantUserRows: []TenantUser{{TenantID: tenantModel.ID, UserID: userModel.ID, Name: userModel.Name, Email: userModel.Email}},
 			invitations:    []models.UserInvitation{invitationModel},
 			auditEvents:    []models.TenantAuditEvent{auditEventModel},
 			count:          0,
@@ -650,6 +650,7 @@ func TestGORMRepositoryDryRunTenantOperations(t *testing.T) {
 	require.Len(t, tenantUsers, 1)
 	assert.Equal(t, userModel.ID, tenantUsers[0].UserID)
 	assert.Equal(t, userModel.Name, tenantUsers[0].Name)
+	assert.Equal(t, userModel.Email, tenantUsers[0].Email)
 
 	require.NoError(t, repo.UpdateTenantUserRole(ctx, tenantModel.ID, userModel.ID, RoleAdmin))
 	require.NoError(t, repo.SetTenantUserActive(ctx, tenantModel.ID, userModel.ID, false))
