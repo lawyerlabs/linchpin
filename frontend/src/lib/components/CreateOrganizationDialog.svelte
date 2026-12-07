@@ -8,6 +8,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Label } from '#lib/components/ui/label/index.ts';
+	import { NativeSelect } from '#lib/components/ui/native-select/index.ts';
 	import { Spinner } from '#lib/components/ui/spinner/index.ts';
 	import * as m from '#lib/paraglide/messages.js';
 
@@ -15,12 +16,14 @@
 
 	let name = $state('');
 	let slug = $state('');
+	let vertical = $state('');
 	let error = $state('');
 	let isCreating = $state(false);
 
 	function close() {
 		open = false;
 		error = '';
+		vertical = '';
 	}
 
 	function generateSlug() {
@@ -32,9 +35,10 @@
 		error = '';
 		isCreating = true;
 		try {
-			const tenant = await api.createTenant(name, slug);
+			const tenant = await api.createTenant(name, slug, undefined, vertical || undefined);
 			name = '';
 			slug = '';
+			vertical = '';
 			open = false;
 			await oncreated(tenant);
 		} catch (err) {
@@ -81,6 +85,15 @@
 					placeholder="my-firm"
 				/>
 				<small>{m.onb_identifierHelp()}</small>
+			</Field.Field>
+
+			<Field.Field class="mb-3">
+				<Label for="create-org-vertical">Industry (optional)</Label>
+				<NativeSelect class="w-full" id="create-org-vertical" bind:value={vertical}>
+					<option value="">General</option>
+					<option value="professional-services">Professional Services</option>
+					<option value="product-business">Product Business</option>
+				</NativeSelect>
 			</Field.Field>
 
 			<div class="mt-4 flex flex-wrap justify-end gap-2 max-md:flex-col-reverse">
