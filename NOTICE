@@ -5,6 +5,9 @@ Linchpin started as a fork of HMB-research/open-accounting at commit 8f0d27ef.
 Code derived from that fork is licensed under the MIT License below, and its
 copyright notice is retained.
 
+Files under ee/ are a separate area. They are not open source and are governed
+by ee/LICENSE, not by the licenses in this file or in LICENSE.
+
 MIT License
 
 Copyright (c) 2024 Open Accounting Contributors

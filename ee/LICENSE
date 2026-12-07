@@ -1,0 +1,23 @@
+Linchpin ee License
+
+Copyright (c) 2026 LawyerLabs Inc. All rights reserved.
+
+This license applies to every file under the ee/ directory of this repository.
+
+1. Not open source. These files are not open source. They are not licensed
+   under the Apache License, Version 2.0, or under any OSI-approved license.
+   The Apache grant in the root LICENSE does not cover them. Do not describe
+   them as open source.
+
+2. No grant by default. You may read these files. You may not use, copy,
+   modify, merge, publish, distribute, sublicense, host, or sell them, in whole
+   or in part, except under a separate written commercial license from
+   LawyerLabs Inc.
+
+3. Contributions. Do not submit changes to files under ee/ unless LawyerLabs
+   Inc. has agreed to accept them in writing.
+
+4. Names. This license grants no right to use "Linchpin" or "LawyerLabs".
+
+5. No warranty. These files are provided "AS IS", without warranty of any
+   kind, express or implied.

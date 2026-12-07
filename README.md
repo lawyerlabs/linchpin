@@ -207,3 +207,5 @@ make verify-contributors       # contributor attribution rules
 ## License
 
 Apache License 2.0 with Linchpin terms. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Releases before this license, including `v0.1.0`, are under the MIT License.
+
+Files under `ee/` are not open source. They are not licensed under Apache 2.0 or any OSI-approved license, and are governed by [ee/LICENSE](ee/LICENSE).

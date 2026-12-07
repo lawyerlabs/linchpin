@@ -19,6 +19,10 @@ v0.1.0, were released under the MIT License. See NOTICE.
 3. Names. This license grants no right to use "Linchpin" or "LawyerLabs"
    beyond what section 6 of the Apache License permits.
 
+4. The ee directory. Sections 1 to 3 and Part II do not apply to any file under
+   the ee/ directory. Those files are governed by ee/LICENSE. They are not open
+   source and are not licensed under an OSI-approved license.
+
 ------------------------------------------------------------------------
 
 Part II - Apache License, Version 2.0
