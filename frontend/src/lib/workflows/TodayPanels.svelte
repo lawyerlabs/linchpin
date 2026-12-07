@@ -158,7 +158,7 @@
 		{:else if deadlines.status === 'error'}
 			{@render failed()}
 		{:else if deadlines.data.overdue.items.length + deadlines.data.upcoming.items.length === 0}
-			<EmptyState compact icon={CheckCircle2} title={m.today_nothingDue()} description={m.today_nothingDueDesc()}
+			<EmptyState compact headingLevel={3} icon={CheckCircle2} title={m.today_nothingDue()} description={m.today_nothingDueDesc()}
 				action={{ label: m.today_nothingDueCta(), href: withTenant('/matters', tenantId) }} />
 		{:else}
 			<ul class="m-0 grid list-none gap-1 p-0">
@@ -203,7 +203,7 @@
 		{:else if matters.status === 'error'}
 			{@render failed()}
 		{:else if recent.length === 0}
-			<EmptyState compact icon={FolderOpen} title={m.today_noRecentMatters({ matters: $tenantMatterLabels.plural })} description={m.today_noRecentMattersDesc()}
+			<EmptyState compact headingLevel={3} icon={FolderOpen} title={m.today_noRecentMatters({ matters: $tenantMatterLabels.plural })} description={m.today_noRecentMattersDesc()}
 				action={{ label: m.today_noRecentMattersCta(), href: withTenant('/matters', tenantId) }} />
 		{:else}
 			<DashboardRail label={m.today_recentMatters({ matters: pluralLower })} itemCount={recent.length} desktopColumns="md:grid-cols-3">

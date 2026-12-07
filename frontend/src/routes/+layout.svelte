@@ -203,7 +203,7 @@
 			if (!open) { showCreate = false; createError = ''; }
 		}}
 	>
-		<Dialog.Content class="max-h-[90dvh] overflow-y-auto sm:max-w-3xl [&>form]:min-w-0">
+		<Dialog.Content class="max-h-dvh overflow-y-auto sm:max-w-lg">
 			<Dialog.Title id="shell-create-org-title">{m.modal_createOrganization()}</Dialog.Title>
 
 			{#if createError}
@@ -249,7 +249,10 @@
 					>
 						{m.common_cancel()}
 					</Button>
-					<Button type="submit" disabled={isCreating}>
+					<Button
+						type="submit"
+						disabled={isCreating}
+					>
 						{#if isCreating}
 							<Spinner class="mr-2 size-4" aria-hidden="true" />
 							{m.onb_creating()}
