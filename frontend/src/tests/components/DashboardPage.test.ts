@@ -33,15 +33,16 @@ vi.mock('#lib/api.ts', async () => {
 	};
 });
 
-vi.mock('$app/state', () => ({
-	page: { url: new URL('http://localhost/dashboard?tenant=tenant-1') }
-}));
+vi.mock('$app/state', () => import('../helpers/page.svelte.ts'));
 
 vi.mock('$app/navigation', () => ({
 	goto: vi.fn()
 }));
 
 import DashboardPage from '../../routes/dashboard/+page.svelte';
+import { page, setPageUrl } from '../helpers/page.svelte.ts';
+
+const switchFirm = (id: string) => setPageUrl(`http://localhost/dashboard?tenant=${id}`);
 
 const membership: TenantMembership = {
 	tenant: {
@@ -67,6 +68,7 @@ describe('DashboardPage states', () => {
 	beforeEach(() => {
 		setLocale(baseLocale, { reload: false });
 		vi.clearAllMocks();
+		switchFirm('tenant-1');
 		apiMock.listDeadlines.mockResolvedValue({ items: [], total: 0, limit: 5, offset: 0 });
 		apiMock.listTasks.mockResolvedValue({ items: [], total: 0, limit: 5, offset: 0 });
 		apiMock.listWorkspaceMatters.mockResolvedValue([]);
@@ -140,7 +142,8 @@ describe('DashboardPage states', () => {
 			onboarding_completed: false
 		});
 		let wizardShownAtGoto = true;
-		vi.mocked(goto).mockImplementation(async () => {
+		vi.mocked(goto).mockImplementation(async (href) => {
+			page.url = new URL(String(href));
 			wizardShownAtGoto = !!screen.queryByRole('heading', { name: m.practiceOnboarding_title() });
 		});
 
@@ -178,10 +181,10 @@ describe('DashboardPage states', () => {
 		expect(await screen.findByRole('region', { name: 'Due & overdue' })).toBeVisible();
 		expect(screen.getByText(m.practiceOnboarding_starterFailed())).toBeVisible();
 
-		const select = screen.getByRole('combobox', { name: m.modal_organizationName() });
-		await fireEvent.change(select, { target: { value: 'tenant-2' } });
-		await fireEvent.change(select, { target: { value: 'tenant-1' } });
-		expect(await screen.findByRole('region', { name: 'Due & overdue' })).toBeVisible();
+		switchFirm('tenant-2');
+		await waitFor(() => expect(apiMock.listTasks).toHaveBeenCalledWith('tenant-2', expect.anything()));
+		switchFirm('tenant-1');
+		await waitFor(() => expect(screen.getByRole('region', { name: 'Due & overdue' })).toBeVisible());
 		expect(screen.queryByRole('heading', { name: m.practiceOnboarding_title() })).not.toBeInTheDocument();
 	});
 
@@ -199,8 +202,7 @@ describe('DashboardPage states', () => {
 		await fireEvent.click(screen.getByRole('button', { name: m.onb_skipLater() }));
 		await waitFor(() => expect(apiMock.completeOnboarding).toHaveBeenCalled());
 
-		const select = screen.getByRole('combobox', { name: m.modal_organizationName() });
-		await fireEvent.change(select, { target: { value: 'tenant-2' } });
+		switchFirm('tenant-2');
 		await waitFor(() => expect(apiMock.listTasks).toHaveBeenCalledWith('tenant-2', expect.anything()));
 		vi.mocked(goto).mockClear();
 		apiMock.listTasks.mockClear();
@@ -210,11 +212,12 @@ describe('DashboardPage states', () => {
 
 		// Today stays on tenant-2: it is not re-rendered for tenant-1 and the URL is untouched.
 		expect(apiMock.listTasks).not.toHaveBeenCalledWith('tenant-1', expect.anything());
-		expect(select).toHaveValue('tenant-2');
+		expect(page.url.searchParams.get('tenant')).toBe('tenant-2');
+		expect(screen.queryByRole('heading', { name: m.practiceOnboarding_title() })).not.toBeInTheDocument();
 		expect(goto).not.toHaveBeenCalled();
 		// The cache still learned that tenant-1 finished: switching back shows Today, not the wizard.
-		await fireEvent.change(select, { target: { value: 'tenant-1' } });
-		expect(await screen.findByRole('region', { name: 'Due & overdue' })).toBeVisible();
+		switchFirm('tenant-1');
+		await waitFor(() => expect(screen.getByRole('region', { name: 'Due & overdue' })).toBeVisible());
 		expect(screen.queryByRole('heading', { name: m.practiceOnboarding_title() })).not.toBeInTheDocument();
 	});
 });

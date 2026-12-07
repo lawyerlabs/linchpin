@@ -19,7 +19,13 @@
 	import * as m from '#lib/paraglide/messages.js';
 
 	let tenants = $state<TenantMembership[]>([]);
-	let selectedTenant = $state<Tenant | null>(null);
+	// Follows ?tenant=, so the sidebar TenantSelector's goto switches firms without a remount.
+	const urlTenantId = $derived(page.url.searchParams.get('tenant'));
+	const selectedTenant = $derived<Tenant | null>(
+		tenants.find((t) => t.tenant.id === urlTenantId)?.tenant ??
+			(tenants.find((t) => t.is_default) ?? tenants[0])?.tenant ??
+			null
+	);
 	let isLoading = $state(true);
 	let error = $state('');
 	// Set when onboarding finished but a starter board or sample matter failed; outlives the wizard.
@@ -49,40 +55,42 @@
 		!!selectedTenant && !!selectedTenant.onboarding_completed && !canSetUp && !firmWelcomeHidden
 	);
 
-	onMount(async () => {
+	// Last unknown ?tenant= id we already reloaded the list for, so a bad id falls back instead of looping.
+	let reloadedFor: string | null = null;
+	// Firm created here: the URL points at it a moment before `tenants` lists it.
+	let createdId: string | null = null;
+
+	async function loadTenants() {
+		reloadedFor = urlTenantId;
 		try {
 			tenants = await api.getMyTenants();
-			if (tenants.length > 0) {
-				const urlTenantId = page.url.searchParams.get('tenant');
-				if (urlTenantId) {
-					const urlTenant = tenants.find((t) => t.tenant.id === urlTenantId)?.tenant;
-					if (urlTenant) {
-						selectedTenant = urlTenant;
-					} else {
-						selectedTenant = tenants.find((t) => t.is_default)?.tenant || tenants[0].tenant;
-					}
-				} else {
-					selectedTenant = tenants.find((t) => t.is_default)?.tenant || tenants[0].tenant;
-				}
-				if (selectedTenant && selectedTenant.id !== page.url.searchParams.get('tenant')) {
-					const url = new URL(page.url.href);
-					url.searchParams.set('tenant', selectedTenant.id);
-					goto(url.toString(), { replace: true, reset: false });
-				}
-			}
 		} catch (err) {
 			error = parseApiError(err);
 		} finally {
 			isLoading = false;
 		}
+	}
+
+	onMount(loadTenants);
+
+	$effect(() => {
+		if (isLoading || !selectedTenant || selectedTenant.id === urlTenantId || urlTenantId === createdId) return;
+		if (urlTenantId && urlTenantId !== reloadedFor) {
+			// e.g. a firm just created from the shell dialog: refresh before treating the id as unknown.
+			void loadTenants();
+			return;
+		}
+		const url = new URL(page.url.href);
+		url.searchParams.set('tenant', selectedTenant.id);
+		goto(url.toString(), { replace: true, reset: false });
 	});
 
 	async function onTenantCreated(tenant: Tenant) {
-		tenants = [...tenants, { tenant, role: 'owner', is_default: tenants.length === 0 }];
+		createdId = tenant.id;
 		const url = new URL(page.url.href);
 		url.searchParams.set('tenant', tenant.id);
 		await goto(url.toString(), { replace: true, reset: false });
-		selectedTenant = tenant;
+		tenants = [...tenants, { tenant, role: 'owner', is_default: tenants.length === 0 }];
 	}
 </script>
 
@@ -99,25 +107,6 @@
 
 	{#if setupNotice}
 		<Alert.Root variant="warning" role="status" class="mb-4">{setupNotice}</Alert.Root>
-	{/if}
-
-	{#if !isLoading && tenants.length > 1}
-		<!-- sr-only firm switcher for test coverage; visible switching is via sidebar TenantSelector -->
-		<label class="sr-only" for="dashboard-firm-select">{m.modal_organizationName()}</label>
-		<select
-			id="dashboard-firm-select"
-			class="sr-only"
-			aria-label={m.modal_organizationName()}
-			value={selectedTenant?.id ?? ''}
-			onchange={(e) => {
-				const id = (e.target as HTMLSelectElement).value;
-				selectedTenant = tenants.find((t) => t.tenant.id === id)?.tenant ?? null;
-			}}
-		>
-			{#each tenants as membership (membership.tenant.id)}
-				<option value={membership.tenant.id}>{membership.tenant.name}</option>
-			{/each}
-		</select>
 	{/if}
 
 	{#if isLoading}
@@ -138,7 +127,6 @@
 					oncomplete={(updated, notice, sampleMatterId) => {
 						tenants = tenants.map((t) => (t.tenant.id === updated.id ? { ...t, tenant: updated } : t));
 						if (selectedTenant?.id !== updated.id) return;
-						selectedTenant = updated;
 						setupNotice = notice ?? '';
 						if (sampleMatterId) {
 							void goto(`/boards?matter=${sampleMatterId}&tenant=${updated.id}`);
