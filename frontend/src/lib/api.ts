@@ -661,6 +661,10 @@ class ApiClient {
     return this.request<Tenant>("PUT", `/api/v1/tenants/${tenantId}`, data);
   }
 
+  async setChatRetention(tenantId: string, days: number) {
+    return this.request<Tenant>('PUT', `/api/v1/tenants/${tenantId}`, { chat_retention_days: days });
+  }
+
   async setAIEnabled(tenantId: string, enabled: boolean) {
     return this.request<Tenant>('PUT', `/api/v1/tenants/${tenantId}`, { ai_enabled: enabled });
   }
@@ -962,8 +966,41 @@ class ApiClient {
     data: AIChatRequest,
     options: { onDelta: (text: string) => void; signal?: AbortSignal },
   ): Promise<AIChatReply> {
+    return this.streamChat(`/api/v1/tenants/${tenantId}/ai/chat`, data, options);
+  }
+
+  /** Streams a turn from the assistant module's chat endpoint. */
+  async streamAssistantChat(
+    tenantId: string,
+    data: AIChatRequest,
+    options: { onDelta: (text: string) => void; signal?: AbortSignal },
+  ): Promise<AIChatReply> {
+    return this.streamChat(`/api/v1/tenants/${tenantId}/modules/assistant/chat`, data, options);
+  }
+
+  /** Assistant module conversation history. */
+  async listAssistantConversations(tenantId: string) {
+    return this.request<AssistantConversation[]>(
+      "GET", `/api/v1/tenants/${tenantId}/modules/assistant/conversations`);
+  }
+
+  async getAssistantConversation(tenantId: string, id: string) {
+    return this.request<AssistantMessage[]>(
+      "GET", `/api/v1/tenants/${tenantId}/modules/assistant/conversations/${id}`);
+  }
+
+  async deleteAssistantConversation(tenantId: string, id: string) {
+    return this.request<void>(
+      "DELETE", `/api/v1/tenants/${tenantId}/modules/assistant/conversations/${id}`);
+  }
+
+  private async streamChat(
+    path: string,
+    data: AIChatRequest,
+    options: { onDelta: (text: string) => void; signal?: AbortSignal },
+  ): Promise<AIChatReply> {
     const response = await this.fetchWithAuth(
-      `/api/v1/tenants/${tenantId}/ai/chat`,
+      path,
       {
         method: "POST",
         headers: {
@@ -1639,6 +1676,7 @@ export interface Tenant {
   onboarding_completed: boolean;
   vertical?: string | null;
   chat_agents?: ChatAgent[];
+  chat_retention_days?: number;
   ai_enabled?: boolean;
   created_at: string;
   updated_at: string;
@@ -1878,13 +1916,28 @@ export interface AcceptInvitationRequest {
 export interface AIChatHistoryMessage {
   role: "user" | "assistant";
   content: string;
+  attachments?: AIChatAttachment[];
 }
 
 export interface AIChatRequest {
+  save_conversation?: boolean;
+  conversation_id?: string;
   message: string;
   history: AIChatHistoryMessage[];
   page_context?: string;
   agent?: string;
+  send_feedback?: boolean;
+  feedback_id?: string;
+  feedback_page?: string;
+  feedback_reply?: boolean;
+  attachments?: AIChatAttachment[];
+}
+
+/** A record the user attached to a chat turn; the assistant reads it with its tools. */
+export interface AIChatAttachment {
+  type: 'matter' | 'task';
+  id: string;
+  label: string;
 }
 
 export interface ChatAgent {
@@ -1908,6 +1961,23 @@ export interface AgentModelAssignment {
 export interface AIChatReply {
   text: string;
   navigate?: { path: string; label: string };
+  conversation_id?: string;
+  history_save_failed?: boolean;
+  feedback_id?: string;
+  feedback_preview?: string;
+}
+
+export interface AssistantConversation {
+  id: string;
+  agent: string;
+  title: string;
+  updated_at: string;
+}
+
+export interface AssistantMessage {
+  role: "user" | "assistant";
+  content?: string;
+  attachments?: { type: "matter" | "task"; id: string }[];
 }
 
 export interface TenantMembership {
