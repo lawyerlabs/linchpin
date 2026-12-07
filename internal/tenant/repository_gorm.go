@@ -444,7 +444,7 @@ func (r *GORMRepository) ListTenantUsers(ctx context.Context, tenantID string) (
 
 	users := []TenantUser{}
 	if err := db.Table("public.tenant_users AS member").
-		Select("member.tenant_id, member.user_id, member.role, member.is_default, member.is_active, member.created_at, u.name").
+		Select("member.tenant_id, member.user_id, member.role, member.is_default, member.is_active, member.created_at, u.name, u.email").
 		Joins("JOIN public.users u ON u.id=member.user_id").
 		Where("member.tenant_id = ?", tenantID).
 		Order("member.created_at, member.user_id").Find(&users).Error; err != nil {

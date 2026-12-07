@@ -160,7 +160,7 @@
 
 		try {
 			await api.updateTenantUserRole(tenantId, user.user_id, nextRole);
-			success = m.settings_successRoleUpdated({ name: user.name ?? user.user_id, role: formatRole(nextRole) });
+			success = m.users_successRoleUpdated({ name: user.name ?? user.email ?? user.user_id, role: formatRole(nextRole) });
 			await loadWorkspace(false);
 		} catch (err) {
 			error = parseApiError(err);
@@ -216,7 +216,7 @@
 				selectedUserId = '';
 				clearUserSecurityState();
 			}
-			success = m.settings_successRemoved({ name: user.name ?? user.user_id });
+			success = m.users_successRemoved({ name: user.name ?? user.email ?? user.user_id });
 		} catch (err) {
 			error = parseApiError(err);
 		} finally {
@@ -289,7 +289,7 @@
 
 		try {
 			await api.revokeTenantUserAuthSession(tenantId, selectedUserId, session.id);
-			success = m.settings_successSessionRevoked({ id: session.id });
+			success = m.users_successSessionRevoked({ name: selectedUser?.name ?? selectedUser?.email ?? selectedUserId });
 			await loadUserSecurity(selectedUserId, false);
 		} catch (err) {
 			error = parseApiError(err);
