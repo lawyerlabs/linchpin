@@ -94,7 +94,7 @@
 <Card.Root
 	class={cn(
 		'workflow-hero grid gap-6 p-6 max-sm:p-5',
-		aside && 'min-[901px]:grid-cols-[minmax(0,1.7fr)_minmax(18rem,0.95fr)]'
+		aside && 'lg:grid-cols-[minmax(0,1.7fr)_minmax(18rem,0.95fr)]'
 	)}
 >
 	<div class="flex min-w-0 flex-col gap-5">
@@ -116,7 +116,7 @@
 			</div>
 		{/if}
 
-		<div class="flex items-start justify-between gap-4 max-[900px]:flex-col">
+		<div class="flex items-start justify-between gap-4 max-lg:flex-col">
 			<div class="max-w-3xl">
 				<!-- Size and weight come from the shared page-title style (app.css). -->
 				<h1>{title}</h1>
@@ -126,7 +126,7 @@
 			</div>
 
 			{#if actions.length > 0 || controls}
-				<div class="flex flex-wrap justify-end gap-2 max-[900px]:justify-start max-sm:w-full max-sm:flex-col">
+				<div class="flex flex-wrap justify-end gap-2 max-lg:justify-start max-sm:w-full max-sm:flex-col">
 					{#each actions as action}
 						{#if action.href}
 							<Button

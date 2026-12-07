@@ -71,10 +71,10 @@
 
 <Card.Root class="setup-center mb-6 relative overflow-hidden p-4">
 	<div
-		class="setup-center-header grid grid-cols-[minmax(0,_1.4fr)_minmax(250px,_0.8fr)] gap-6 mb-4 items-stretch max-[900px]:grid-cols-1"
+		class="setup-center-header grid grid-cols-[minmax(0,_1.4fr)_minmax(250px,_0.8fr)] gap-6 mb-4 items-stretch max-lg:grid-cols-1"
 	>
 		<div class="setup-overview-copy relative">
-			<div class="setup-eyebrow text-xs font-bold uppercase text-primary mb-[0.35rem]">
+			<div class="setup-eyebrow text-xs font-bold uppercase text-primary mb-1">
 				{m.dashboard_setupCenter()}
 			</div>
 			<h3>{m.dashboard_setupCenterTitle()}</h3>
@@ -82,14 +82,14 @@
 		</div>
 
 		<div
-			class="bg-primary text-primary-foreground setup-progress flex flex-col gap-3 min-w-[220px] p-5 rounded-xl max-[900px]:w-full max-[900px]:min-w-0"
+			class="bg-primary text-primary-foreground setup-progress flex flex-col gap-3 min-w-56 p-5 rounded-xl max-lg:w-full max-lg:min-w-0"
 		>
 			<div class="setup-progress-label flex justify-between items-baseline text-sm text-muted">
 				<span>{m.dashboard_setupProgress()}</span>
 				<strong>{completedCount}/{tasks.length}</strong>
 			</div>
 			<div
-				class="bg-background/20 rounded-full setup-progress-bar h-[0.6rem] overflow-hidden"
+				class="bg-background/20 rounded-full setup-progress-bar h-2 overflow-hidden"
 				aria-hidden="true"
 			>
 				<div
@@ -106,12 +106,12 @@
 
 	{#if nextTask}
 		<a
-			class="border bg-muted setup-spotlight grid grid-cols-[minmax(0,_1fr)_auto] items-center gap-4 py-4 px-[1.1rem] mb-4 rounded-xl bg-card no-underline max-[900px]:grid-cols-1"
+			class="border bg-muted setup-spotlight grid grid-cols-[minmax(0,_1fr)_auto] items-center gap-4 py-4 px-4 mb-4 rounded-xl bg-card no-underline max-lg:grid-cols-1"
 			href={nextTask.href}
 			aria-label={`${nextTask.actionLabel}: ${nextTask.title}`}
 		>
 			<div class="setup-spotlight-copy">
-				<div class="setup-spotlight-meta flex items-center gap-[0.65rem] flex-wrap mb-[0.55rem]">
+				<div class="setup-spotlight-meta flex items-center gap-2.5 flex-wrap mb-2">
 					<Badge variant={statusVariant(nextTask.status)}>{statusLabel(nextTask.status)}</Badge>
 					<span class="setup-spotlight-link font-bold uppercase text-primary"
 						>{nextTask.actionLabel}</span
@@ -121,7 +121,7 @@
 				<p>{nextTask.description}</p>
 			</div>
 			<div
-				class="setup-spotlight-mark inline-flex items-center justify-center w-[2.8rem] h-[2.8rem] bg-primary/10 text-primary"
+				class="setup-spotlight-mark inline-flex items-center justify-center size-10 bg-primary/10 text-primary"
 				aria-hidden="true"
 			>
 				<svg
@@ -143,7 +143,7 @@
 	<div class="setup-task-grid grid grid-cols-[repeat(auto-fit,_minmax(240px,_1fr))] gap-4">
 		{#each tasks as task (task.id)}
 			<article
-				class="setup-task-card flex flex-col gap-[0.85rem] p-[1.15rem] rounded-xl border bg-card"
+				class="setup-task-card flex flex-col gap-3 p-4 rounded-xl border bg-card"
 				class:border-success={task.completed}
 				class:border-primary={task.status === 'next'}
 			>
@@ -169,7 +169,7 @@
 				</div>
 
 				<div class="task-content">
-					<div class="task-header flex justify-between gap-2 items-start mb-[0.35rem]">
+					<div class="task-header flex justify-between gap-2 items-start mb-1">
 						<h4>{task.title}</h4>
 						<Badge variant={statusVariant(task.status)}>{statusLabel(task.status)}</Badge>
 					</div>

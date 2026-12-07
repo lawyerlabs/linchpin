@@ -207,7 +207,7 @@
 	.landing-nav {
 		position: sticky;
 		top: 0;
-		z-index: 100;
+		z-index: var(--z-dialog);
 		background: var(--public-surface);
 		border-bottom: 1px solid var(--public-border);
 	}
@@ -223,12 +223,12 @@
 
 	.brand-logo {
 		display: block;
-		height: 2rem;
+		height: var(--spacing-xl);
 		width: auto;
 	}
 
 	.footer-logo {
-		height: 1.5rem;
+		height: var(--spacing-lg);
 		margin: 0 auto;
 	}
 
@@ -238,13 +238,13 @@
 		letter-spacing: var(--public-tracking-meta);
 		text-transform: uppercase;
 		color: var(--public-accent);
-		font-weight: 600;
+		font-weight: var(--font-weight-semibold);
 		margin-bottom: var(--public-gap-default);
 	}
 
 	h1,
 	h2 {
-		font-weight: 700;
+		font-weight: var(--font-weight-bold);
 		color: var(--foreground);
 	}
 
@@ -267,14 +267,14 @@
 		line-height: var(--public-lh-lede);
 		color: var(--muted-foreground);
 		margin-bottom: var(--public-gap-section);
-		max-width: 40rem;
+		max-width: var(--content-prose);
 	}
 
 	.body {
 		font-size: var(--public-size-body);
 		line-height: var(--public-lh-body);
 		color: var(--muted-foreground);
-		max-width: 40rem;
+		max-width: var(--content-prose);
 	}
 
 	.cta-row {
@@ -299,7 +299,7 @@
 		margin: 0 auto;
 	}
 
-	@media (min-width: 1024px) {
+	@media (width >= 64rem) {
 		.hero {
 			grid-template-columns: 7fr 5fr;
 		}
@@ -327,7 +327,7 @@
 	}
 
 	.showcase-text {
-		max-width: 40rem;
+		max-width: var(--content-prose);
 	}
 
 	.shot {
@@ -344,8 +344,8 @@
 	}
 
 	.shot-scroll:focus-visible {
-		outline: 2px solid var(--public-accent);
-		outline-offset: -2px;
+		outline: var(--focus-ring-width) solid var(--public-accent);
+		outline-offset: calc(-1 * var(--focus-ring-offset));
 	}
 
 	.shot img {
@@ -356,13 +356,13 @@
 	}
 
 	/* Shots with a phone capture show at natural width below 768px instead of the desktop scroll minimum. */
-	@media (max-width: 767px) {
+	@media (width < 48rem) {
 		.shot-responsive img {
 			min-width: 0;
 		}
 	}
 
-	@media (min-width: 1024px) {
+	@media (width >= 64rem) {
 		.shot img {
 			min-width: 0;
 		}
@@ -393,13 +393,13 @@
 		margin-top: var(--public-gap-section);
 		font-size: var(--public-size-h3);
 		line-height: var(--public-lh-h3);
-		font-weight: 700;
+		font-weight: var(--font-weight-bold);
 	}
 
 	.plan h3 {
 		font-size: var(--public-size-h3);
 		line-height: var(--public-lh-h3);
-		font-weight: 700;
+		font-weight: var(--font-weight-bold);
 	}
 
 	.principles {
@@ -453,14 +453,14 @@
 		margin-top: var(--public-gap-compact);
 	}
 
-	@media (min-width: 1024px) {
+	@media (width >= 64rem) {
 		.showcase-row {
 			grid-template-columns: 5fr 7fr;
 		}
 
 	}
 
-	@media (max-width: 1024px) {
+	@media (width < 64rem) {
 		.principles {
 			grid-template-columns: 1fr;
 		}
