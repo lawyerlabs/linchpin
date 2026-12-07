@@ -61,9 +61,10 @@ version: '3.8'
 
 services:
   api:
-    image: ghcr.io/lawyerlabs/linchpin/api:latest
+    image: ${LINCHPIN_API_IMAGE:-ghcr.io/lawyerlabs/linchpin/api:${LINCHPIN_VERSION:?Set a release version}}
     environment:
       - DATABASE_URL=${DATABASE_URL}
+      - LINCHPIN_VERSION=${LINCHPIN_VERSION:?Set a release version}
       - APP_ENV=production
       - JWT_SECRET=${JWT_SECRET}
       - PORT=8080
@@ -90,7 +91,7 @@ services:
     restart: unless-stopped
 
   migrate:
-    image: ghcr.io/lawyerlabs/linchpin/api:latest
+    image: ${LINCHPIN_API_IMAGE:-ghcr.io/lawyerlabs/linchpin/api:${LINCHPIN_VERSION:?Set a release version}}
     command: ["./migrate", "-db", "${DATABASE_URL}", "-path", "migrations", "-direction", "up"]
     depends_on:
       - db
