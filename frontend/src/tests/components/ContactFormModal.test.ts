@@ -219,6 +219,24 @@ describe("ContactFormModal", () => {
     expect(payload.reg_code).toBe("NEW-REG");
   });
 
+  it("sends empty reg_code when a non-empty value is cleared on edit", async () => {
+    render(ContactFormModal, {
+      open: true,
+      tenantId: "tenant-1",
+      contact: createContact({ id: "c1", reg_code: "OLD-REG" }),
+      onSave: vi.fn(),
+      onClose: vi.fn(),
+    });
+
+    await fireEvent.input(screen.getByLabelText("Registration Number"), {
+      target: { value: "" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(apiMock.updateContact).toHaveBeenCalledTimes(1));
+    expect(apiMock.updateContact.mock.calls[0][2].reg_code).toBe("");
+  });
+
   it("omits reg_code from update payload when unchanged", async () => {
     render(ContactFormModal, {
       open: true,

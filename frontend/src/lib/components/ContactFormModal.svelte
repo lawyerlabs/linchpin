@@ -265,7 +265,7 @@
         </div>
 
         <details class="group" open={identifiersOpen}>
-          <summary class="text-muted-foreground hover:text-foreground cursor-pointer select-none text-sm font-medium">
+          <summary class="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 cursor-pointer select-none rounded-md text-sm font-medium outline-none focus-visible:ring-3">
             {m.contacts_identifiers()}
           </summary>
           <div class="mt-3 grid gap-4 sm:grid-cols-2">

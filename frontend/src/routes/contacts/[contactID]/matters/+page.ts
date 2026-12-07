@@ -13,7 +13,7 @@ export const load = (async ({ params, url }) => {
 	const [contact, matters, memberships] = await Promise.all([
 		api.getContact(tenantId, params.contactID),
 		api.listMatters(tenantId, params.contactID),
-		api.getMyTenants(),
+		api.getMyTenants().catch(() => []),
 	]);
 	const membership = memberships.find((item) => item.tenant.id === tenantId);
 	const matter = matters.find((item) => item.id === matterId);

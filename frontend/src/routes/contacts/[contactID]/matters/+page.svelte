@@ -21,6 +21,9 @@
 	let base = $derived(
 		`/contacts/${data.contact.id}/matters?tenant=${data.tenantId}`,
 	);
+	// Lowercase for mid-sentence use, as QuickAddSheet does.
+	let singular = $derived(data.labels.singular.toLocaleLowerCase());
+	let plural = $derived(data.labels.plural.toLocaleLowerCase());
 	let canCreate = $derived(
 		$canWrite('contacts') && data.contact.is_active && data.contact.contact_type !== 'SUPPLIER',
 	);
@@ -65,7 +68,7 @@
 			<a
 				class="text-primary underline-offset-2 hover:underline"
 				href={`/matters/${data.matter.id}?tenant=${data.tenantId}`}
-			>{m.contacts_mattersViewLink({ singular: data.labels.singular })}</a>
+			>{m.contacts_mattersViewLink({ singular })}</a>
 		</p>
 	{:else}
 		<PageHeader
@@ -78,7 +81,7 @@
 
 		<Card.Root class="p-0">
 			{#if data.matters.length === 0}
-				<div class="p-4 text-muted-foreground text-sm">{m.matters_empty()}</div>
+				<div class="p-4 text-muted-foreground text-sm">{m.contacts_mattersEmpty({ matters: plural })}</div>
 			{:else}
 				<Table.Root class="table-mobile-cards">
 					<Table.Header>
@@ -90,7 +93,7 @@
 					<Table.Body>
 						{#each data.matters as matter (matter.id)}
 							<Table.Row>
-								<Table.Cell scope="row" data-label={m.common_name()}>{matter.name}</Table.Cell>
+								<Table.Head scope="row" data-label={m.common_name()}>{matter.name}</Table.Head>
 								<Table.Cell data-label={m.common_actions()} class="actions-cell text-right">
 									<a
 										class={buttonVariants({ variant: 'outline', size: 'sm' })}
@@ -108,7 +111,7 @@
 		{#if canCreate}
 			<Card.Root>
 				<Card.Header>
-					<Card.Title>{m.contacts_mattersCreate({ singular: data.labels.singular })}</Card.Title>
+					<Card.Title>{m.contacts_mattersCreate({ singular })}</Card.Title>
 				</Card.Header>
 				<Card.Content>
 					<form onsubmit={create} class="flex flex-col gap-3">
@@ -117,7 +120,7 @@
 							<Input id="matter-name" maxlength={255} required bind:value={name} />
 						</Field.Field>
 						<div>
-							<Button type="submit" disabled={saving || !name.trim()}>{saving ? m.common_loading() : m.contacts_mattersCreate({ singular: data.labels.singular })}</Button>
+							<Button type="submit" disabled={saving || !name.trim()}>{saving ? m.common_loading() : m.contacts_mattersCreate({ singular })}</Button>
 						</div>
 						{#if failure}
 							<Alert.Root variant="destructive">
