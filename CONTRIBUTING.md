@@ -138,4 +138,4 @@ Open an issue with the "question" label or start a discussion in the Discussions
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the MIT License.
+By contributing, you agree that your contributions will be licensed under the Apache License 2.0 with Linchpin terms, as set out in [LICENSE](LICENSE).
