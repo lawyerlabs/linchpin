@@ -38,7 +38,6 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import BoardAdminDialogs from './BoardAdminDialogs.svelte';
 	import TaskCardFooter, { type CardMark } from './TaskCardFooter.svelte';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import BoardCardContent, { type WorkflowKanbanCard } from './BoardCardContent.svelte';
 	import BoardTaskDialogs from './BoardTaskDialogs.svelte';
 	import {
@@ -789,7 +788,6 @@
 	export function triggerRefresh() { void loadWorkspace(true); }
 </script>
 
-<Tooltip.Provider>
 <div class="ui-root flex min-w-0 flex-col gap-5" data-testid="workflow-board-root">
 	<Card.Root>
 		<Card.Header class="gap-2 p-3">
@@ -1151,7 +1149,6 @@
 		</div>
 	{/if}
 </div>
-</Tooltip.Provider>
 
 <TaskDetailSheet
 	{today}
