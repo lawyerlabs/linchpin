@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { get } from 'svelte/store';
 import { goto } from '$app/navigation';
 import { baseLocale, setLocale } from '#lib/paraglide/runtime.js';
 import { HttpError } from '#lib/errors.ts';
 import * as m from '#lib/paraglide/messages.js';
 import type { TenantMembership } from '#lib/api.ts';
+import { openCreateOrg } from '#lib/stores/createOrg.ts';
 
 const { apiMock } = vi.hoisted(() => ({
 	apiMock: {
@@ -132,30 +134,32 @@ describe('DashboardPage states', () => {
 		expect(screen.queryByRole('heading', { name: m.practiceOnboarding_title() })).not.toBeInTheDocument();
 	});
 
-	it('points the URL at a newly created tenant before showing its wizard', async () => {
+	it('clicking Create Organization opens the shell dialog via the openCreateOrg store', async () => {
 		apiMock.getMyTenants.mockResolvedValue([]);
-		apiMock.createTenant.mockResolvedValue({
-			...membership.tenant,
-			id: 'tenant-new',
-			name: 'New Firm',
-			slug: 'new-firm',
-			onboarding_completed: false
-		});
-		let wizardShownAtGoto = true;
-		vi.mocked(goto).mockImplementation(async (href) => {
-			page.url = new URL(String(href));
-			wizardShownAtGoto = !!screen.queryByRole('heading', { name: m.practiceOnboarding_title() });
-		});
+		openCreateOrg.set(false);
 
 		render(DashboardPage);
-		await fireEvent.click(await screen.findByRole('button', { name: m.dashboard_createOrganization() }));
-		await fireEvent.input(screen.getByLabelText(m.modal_organizationName()), { target: { value: 'New Firm' } });
-		const dialog = screen.getByRole('dialog');
-		await fireEvent.click(within(dialog).getByRole('button', { name: m.modal_createOrganization() }));
+		await screen.findByRole('heading', { name: m.dashboard_welcome() });
+		expect(get(openCreateOrg)).toBe(false);
 
+		await fireEvent.click(screen.getByRole('button', { name: m.dashboard_createOrganization() }));
+		expect(get(openCreateOrg)).toBe(true);
+	});
+
+	it('reloads tenants when navigated to an unknown ?tenant= id (shell-created firm)', async () => {
+		// First load: empty list. Then URL changes to a new id → guard reloads.
+		apiMock.getMyTenants
+			.mockResolvedValueOnce([])
+			.mockResolvedValueOnce([{ ...membership, tenant: { ...membership.tenant, id: 'tenant-new', onboarding_completed: false } }]);
+		vi.mocked(goto).mockImplementation(async (href) => { page.url = new URL(String(href)); });
+
+		render(DashboardPage);
+		await screen.findByRole('heading', { name: m.dashboard_welcome() });
+
+		// Simulate layout navigating to new tenant after creation.
+		switchFirm('tenant-new');
+		await waitFor(() => expect(apiMock.getMyTenants).toHaveBeenCalledTimes(2));
 		expect(await screen.findByRole('heading', { name: m.practiceOnboarding_title() })).toBeVisible();
-		await waitFor(() => expect(goto).toHaveBeenCalledWith(expect.stringContaining('tenant=tenant-new'), expect.anything()));
-		expect(wizardShownAtGoto).toBe(false);
 	});
 
 	it('stores the completed tenant in the list and keeps any setup notice after the wizard closes', async () => {
