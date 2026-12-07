@@ -3,6 +3,7 @@
 package modules
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"testing"
@@ -71,4 +72,8 @@ func seedUnlockRow(t *testing.T, db *pgxpool.Pool, workspace string) {
 	require.NoError(t, err)
 	_, err = db.Exec(ctx, "INSERT INTO public.tenant_modules(tenant_id,module_id,revision,issued_at,receipt) VALUES($1,$2,0,0,'') ON CONFLICT DO NOTHING", workspace, PerpetualModule)
 	require.NoError(t, err)
+	// Enabled rows left behind would be refreshed by other tests' heartbeats on a shared database.
+	t.Cleanup(func() {
+		_, _ = db.Exec(context.Background(), "DELETE FROM public.tenant_modules WHERE tenant_id=$1", workspace)
+	})
 }
