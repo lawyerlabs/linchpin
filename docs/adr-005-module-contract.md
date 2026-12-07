@@ -33,7 +33,7 @@ The host exposes narrow services only, such as journal posting inside a caller-o
 
 ### Entitlement
 
-A per-tenant `tenant_modules(module_id, entitled, enabled, enabled_by, enabled_at)` record. Entitlement gates modules only. Core features are never gated. An entitled tenant's owner or admin enables the module. Disabling a module hides its routes and navigation and keeps its data. On hosted, the operator sets entitlement. On self-host, a signed licence file sets it.
+A per-tenant `tenant_modules(module_id, entitled, enabled, enabled_by, enabled_at)` record. Entitlement gates modules only. Core features are never gated. An entitled tenant's owner or admin enables the module. Disabling a module hides its routes and navigation and keeps its data. On hosted, the operator sets entitlement. On self-host, a signed licence file sets it for paid modules. The assistant is not paid: its entitlement is the email unlock in ADR-012's 2026-12-06 amendment, which uses a non-expiring receipt.
 
 ### Distribution
 

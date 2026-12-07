@@ -190,3 +190,10 @@ Payment and billing, email unlock on hosted, expiry or check-ins for the unlock,
   not work.
 - Anyone who edits a self-hosted binary can bypass the unlock. This is accepted: the unlock is for lead capture, not
   enforcement.
+
+### Unlock ownership (2026-12-06)
+
+- The email unlock handlers (`cmd/api/handlers_unlock.go`) and the licensing authority (`cmd/licensing`) stay in core.
+  They are licensing plumbing, not AI logic. Any module can reuse them, and only `modules.PerpetualModule` ties them to
+  the assistant.
+- The module does not implement the unlock. Core checks the receipt and gates module routes.
