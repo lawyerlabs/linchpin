@@ -2,8 +2,9 @@
 	import WorkspaceFiles from '#lib/files/WorkspaceFiles.svelte';
 	import MatterActivity from '#lib/workflows/MatterActivity.svelte';
 	import * as m from '#lib/paraglide/messages.js';
-	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import PageHeader from '#lib/components/PageHeader.svelte';
+	import StatusBadge from '#lib/components/StatusBadge.svelte';
 	import { withTenant } from '#lib/components/shell/nav.ts';
 	import { recordMatterVisit } from '#lib/workflows/recentMatters.ts';
 	import type { PageData } from './$types';
@@ -17,15 +18,24 @@
 
 <svelte:head><title>{matter.name} · {data.labels.plural}</title></svelte:head>
 <div class="container flex flex-col gap-4">
-	<nav aria-label="Breadcrumb"><a href={withTenant('/matters', data.tenantId)}>{data.labels.plural}</a></nav>
-	<header>
-		<p class="text-muted-foreground">{matter.reference} · {matter.client_name}</p>
-		<h1>{matter.name}{#if matter.tags?.includes('sample')} <Badge variant="secondary">{m.workspace_sample()}</Badge>{/if}</h1>
-	</header>
+	<PageHeader
+		title={matter.name}
+		backHref={withTenant('/matters', data.tenantId)}
+		backLabel={data.labels.plural}
+		eyebrow={matter.reference + ' · ' + matter.client_name}
+		badgeLabel={matter.tags?.includes('sample') ? m.workspace_sample() : undefined}
+	/>
+
 	<dl class="grid gap-4 rounded-md border p-4 sm:grid-cols-3">
 		<div>
 			<dt>{m.workspace_stage()}</dt>
-			<dd>{matter.stage ?? m.workspace_none()}</dd>
+			<dd>
+				{#if matter.stage}
+					<StatusBadge status={matter.stage} config={{ [matter.stage]: { variant: 'info', label: matter.stage } }} />
+				{:else}
+					<StatusBadge status={m.workspace_none()} config={{}} />
+				{/if}
+			</dd>
 		</div>
 		<div>
 			<dt>{m.workspace_lawyer()}</dt>
@@ -33,7 +43,7 @@
 		</div>
 		<div>
 			<dt>{m.workspace_keyDate()}</dt>
-			<dd>{matter.next_key_date ?? m.workspace_none()}</dd>
+			<dd>{matter.next_key_date ?? '—'}</dd>
 		</div>
 	</dl>
 	<nav aria-label={matter.name} class="flex flex-wrap gap-2">

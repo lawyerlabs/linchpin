@@ -41,7 +41,7 @@ describe('firm-wide workspace', () => {
 		render(MatterWorkspace, { data });
 		expect(screen.getByRole('heading', { name: 'Cases' })).toBeVisible();
 		expect(screen.getAllByText('Example Co.')).toHaveLength(2);
-		expect(screen.getAllByText('None')).toHaveLength(2);
+		expect(screen.getAllByText('—')).toHaveLength(2);
 		expect(screen.getByRole('link', { name: 'Tasks for Closing' })).toHaveAttribute(
 			'href',
 			'/boards?tenant=firm&matter=m2',
@@ -53,6 +53,20 @@ describe('firm-wide workspace', () => {
 		expect(screen.queryByRole('button', { name: 'Edit Lease' })).toBeNull();
 	});
 
+	it('searches, filters and sorts the loaded list', async () => {
+		render(MatterWorkspace, { data });
+		const rows = () => screen.getAllByRole('row').slice(1).map((r) => r.textContent);
+		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search matters' }), { target: { value: 'clos' } });
+		expect(rows()).toHaveLength(1);
+		expect(rows()[0]).toContain('Closing');
+		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search matters' }), { target: { value: 'zzz' } });
+		expect(screen.getByText('No matters match your search or filters.')).toBeVisible();
+		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search matters' }), { target: { value: '' } });
+		await fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'name' } });
+		expect(rows()[0]).toContain('Closing');
+		await fireEvent.change(screen.getByLabelText('Filter by stage'), { target: { value: 'Intake' } });
+		expect(rows()).toHaveLength(2);
+	});
 	it('offers eligible members and sends the edited metadata for the selected matter', async () => {
 		vi.spyOn(api, 'getMatterAccess').mockResolvedValue({ restricted: true, user_ids: ['eligible', 'agent-1'] });
 		const membership = {

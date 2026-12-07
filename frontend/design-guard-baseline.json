@@ -301,7 +301,7 @@
     "palette": 0,
     "arbitrary": 0,
     "rawControl": 1,
-    "styleLiteral": 2
+    "styleLiteral": 0
   },
   "src/routes/matters/[matterID]/+page.svelte": {
     "hex": 0,
