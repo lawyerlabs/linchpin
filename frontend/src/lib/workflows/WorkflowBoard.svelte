@@ -780,6 +780,17 @@
 						{m.workflows_filters()}{appliedFilters.length ? ' (' + appliedFilters.length + ')' : ''}
 					</Button>
 				{/if}
+				{#if canCreateInLane && selectedBoardId && columns.length}
+					<Button
+						type="button"
+						class="board-task-action"
+						aria-label={m.workflows_newTask()}
+						onclick={() => openLaneTask(filterColumnId || columns[0].id)}
+						data-testid="new-task-btn"
+					>
+						<Plus aria-hidden="true" />
+					</Button>
+				{/if}
 				<details>
 					<summary class="cursor-pointer rounded-md px-2 py-1 text-sm font-medium">{m.workflows_more()}</summary>
 					<div class="flex flex-wrap gap-2 py-2">
@@ -789,17 +800,6 @@
 						{#if deadlinesHref}
 							<Button variant="outline" href={deadlinesHref}>
 								{m.workflows_deadlinesLink()}
-							</Button>
-						{/if}
-						{#if canCreateInLane && selectedBoardId && columns.length}
-							<Button
-								type="button"
-								class="board-task-action"
-								aria-label={m.workflows_newTask()}
-								onclick={() => openLaneTask(filterColumnId || columns[0].id)}
-								data-testid="new-task-btn"
-							>
-								<Plus aria-hidden="true" />
 							</Button>
 						{/if}
 						<Button
@@ -1194,10 +1194,11 @@
 			height: 48px;
 			padding: 0;
 			border-radius: 50%;
-			background: #213064;
-			color: white;
-			box-shadow: 0 3px 9px #182a4333;
+			background: var(--primary);
+			color: var(--primary-foreground);
+			box-shadow: var(--shadow-soft);
 		}
+		/* Out of the way while the mobile menu popover is open. */
 		:global(body:has(#mobile-navigation) .board-task-action) { visibility: hidden; }
 	}
 	.workflow-lanes :global(.wx-card:has(+ [data-task-footer])) {
