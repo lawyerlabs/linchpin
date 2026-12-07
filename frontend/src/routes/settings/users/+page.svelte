@@ -486,7 +486,7 @@
 									<Table.Cell data-label={m.users_colRole()}>
 										{#if canEditUser(user)}
 											<NativeSelect
-												class="role-select w-[150px]"
+												class="role-select w-44"
 												aria-label={m.users_roleFor({ user: userLabel(user) })}
 												name={`role-${user.user_id}`}
 												value={selectedRoles[user.user_id] || user.role}
@@ -498,7 +498,7 @@
 											</NativeSelect>
 										{:else}
 											<span
-												class="role-badge inline-flex items-center min-h-7 py-1 px-[0.6rem] bg-primary/10 text-primary font-bold whitespace-nowrap"
+												class="role-badge inline-flex items-center min-h-7 py-1 px-2.5 bg-primary/10 text-primary font-bold whitespace-nowrap"
 												>{formatRole(user.role)}</span
 											>
 										{/if}
@@ -506,7 +506,7 @@
 									<Table.Cell data-label={m.common_status()}>
 										<span
 											data-suspended={!user.is_active}
-											class="inline-flex items-center min-h-7 py-1 px-[0.6rem] bg-success/10 text-success font-bold whitespace-nowrap data-[suspended=true]:bg-muted data-[suspended=true]:text-muted-foreground"
+											class="inline-flex items-center min-h-7 py-1 px-2.5 bg-success/10 text-success font-bold whitespace-nowrap data-[suspended=true]:bg-muted data-[suspended=true]:text-muted-foreground"
 										>
 											{formatStatus(user)}
 										</span>
@@ -602,7 +602,7 @@
 			</div>
 
 			<form
-				class="card invite-form grid grid-cols-[minmax(220px,_1fr)_minmax(180px,_220px)_auto] gap-4 max-[780px]:grid-cols-1"
+				class="card invite-form grid grid-cols-[minmax(220px,_1fr)_minmax(180px,_220px)_auto] gap-4 max-md:grid-cols-1"
 				onsubmit={submitInvitation}
 			>
 				<Field.Field class="mb-3">
@@ -624,7 +624,7 @@
 					</NativeSelect>
 				</Field.Field>
 				<Button
-					class="invite-button justify-center min-w-[110px] max-[780px]:w-full"
+					class="invite-button justify-center min-w-32 max-md:w-full"
 					type="submit"
 					disabled={actionId === 'invite'}
 				>
@@ -685,7 +685,7 @@
 									<Table.Cell data-label={m.common_email()}>{invitation.email}</Table.Cell>
 									<Table.Cell data-label={m.users_colRole()}>
 										<span
-											class="role-badge inline-flex items-center min-h-7 py-1 px-[0.6rem] bg-primary/10 text-primary font-bold whitespace-nowrap"
+											class="role-badge inline-flex items-center min-h-7 py-1 px-2.5 bg-primary/10 text-primary font-bold whitespace-nowrap"
 											>{formatRole(invitation.role)}</span
 										>
 									</Table.Cell>
