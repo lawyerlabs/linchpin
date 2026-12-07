@@ -175,6 +175,37 @@ const contact = await api.createContact(tenantId, {
 // Token refresh on 401 errors is built-in
 ```
 
+## Design Token Guard
+
+`scripts/design-guard.mjs` is a ratchet that prevents hardcoded design values from growing.
+
+### What it counts
+
+| Category | What is detected |
+|----------|-----------------|
+| `hex` | Hex colour literals (`#rgb`, `#rrggbb`, `#rrggbbaa`) in style/class contexts |
+| `rgb` | `rgb()`, `rgba()`, `hsl()`, `hsla()`, `oklch()` literals not wrapped in `var()` |
+| `palette` | Raw Tailwind palette classes, e.g. `bg-blue-500`, `text-red-200` |
+| `arbitrary` | Tailwind arbitrary values, e.g. `mt-[12px]`, `w-[calc(100%-2rem)]` |
+| `rawControl` | Bare `<button>`, `<input>`, `<select>`, `<textarea>` in `src/routes/**` |
+| `styleLiteral` | CSS declarations (in `<style>` blocks, `style="…"` attributes, `style:prop` directives, and non-token `.css` files) with a raw `px`/`rem`/`em` length, `font-weight` number, `z-index` number or `ms`/`s` transition/animation duration, outside `var()`. `0` and `1px` hairline borders are allowed. A multi-line value counts once. Only static literal values count; interpolated expressions are skipped. |
+
+Excluded from scanning: `tokens.css` (fully excluded); `tailwind.css` and `app.css` are scanned but their `:root {}`, `.dark {}` and `@theme {}` token-definition blocks are masked. Vendored UI (`src/lib/components/ui`), generated files (`src/lib/paraglide`), dev routes, and tests are excluded entirely.
+
+### Ratchet rule
+
+The baseline (`design-guard-baseline.json`) records the current count per file per category. CI runs the guard in compare mode; it exits 1 if **any** file exceeds its baseline in any category. New files with non-zero counts also fail.
+
+```bash
+# Check (compare mode — used in CI)
+bun run design:guard
+
+# After removing hardcoded values, lower the baseline (commit the JSON)
+node scripts/design-guard.mjs --write
+```
+
+The goal is **0** in every category. When you replace a hardcoded value with a design token, re-run `--write` to ratchet the baseline down. Don't use `--write` to raise it: use a token or a `ui/` component instead.
+
 ## Testing
 
 ### Unit Tests (Vitest)
