@@ -33,6 +33,7 @@
 	 * and an optional "next step" panel. `workflow-hero` stays as a hook for E2E readiness checks.
 	 */
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import type { Snippet } from 'svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
@@ -41,12 +42,14 @@
 	interface Props {
 		eyebrow?: string;
 		title: string;
-		description: string;
+		description?: string;
 		backHref?: string;
 		backLabel?: string;
 		badgeLabel?: string;
 		badgeTone?: 'neutral' | 'success' | 'warning' | 'danger';
 		actions?: WorkflowHeroAction[];
+		/** Arbitrary controls rendered after `actions` (see PageHeader). */
+		controls?: Snippet;
 		stats?: WorkflowHeroStat[];
 		aside?: WorkflowHeroAside | null;
 	}
@@ -54,12 +57,13 @@
 	let {
 		eyebrow = '',
 		title,
-		description,
+		description = '',
 		backHref,
 		backLabel,
 		badgeLabel,
 		badgeTone = 'neutral',
 		actions = [],
+		controls,
 		stats = [],
 		aside = null
 	}: Props = $props();
@@ -116,10 +120,12 @@
 			<div class="max-w-3xl">
 				<!-- Size and weight come from the shared page-title style (app.css). -->
 				<h1>{title}</h1>
-				<p class="text-muted-foreground mt-2 max-w-2xl text-sm">{description}</p>
+				{#if description}
+					<p class="text-muted-foreground mt-2 max-w-2xl text-sm">{description}</p>
+				{/if}
 			</div>
 
-			{#if actions.length > 0}
+			{#if actions.length > 0 || controls}
 				<div class="flex flex-wrap justify-end gap-2 max-[900px]:justify-start max-sm:w-full max-sm:flex-col">
 					{#each actions as action}
 						{#if action.href}
@@ -142,6 +148,7 @@
 							</Button>
 						{/if}
 					{/each}
+					{@render controls?.()}
 				</div>
 			{/if}
 		</div>
