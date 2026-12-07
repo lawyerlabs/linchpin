@@ -18,7 +18,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { isActivePath, withTenant, type NavGroup, type Navigation } from './nav';
 
-	let { nav, onSearch, onLogout }: { nav: Navigation; onSearch: () => void; onLogout: () => void } = $props();
+	let { nav, onSearch, onLogout, oncreate }: { nav: Navigation; onSearch: () => void; onLogout: () => void; oncreate?: () => void } = $props();
 
 	const sidebar = Sidebar.useSidebar();
 
@@ -148,7 +148,7 @@
 				/>
 			{/if}
 		</div>
-		<TenantSelector />
+		<TenantSelector {oncreate} />
 		{#if !sidebar.isMobile}
 			<Sidebar.MenuButton variant="outline" aria-label={m.nav_searchWorkspace()} aria-haspopup="dialog"
 				aria-keyshortcuts="Control+K Meta+K" tooltipContent={m.nav_searchWorkspace()} onclick={onSearch}>

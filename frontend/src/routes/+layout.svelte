@@ -3,7 +3,7 @@
 	import { onMount } from 'svelte';
 	import '../tailwind.css';
 	import { page } from '$app/state';
-	import { api } from '#lib/api.ts';
+	import { api, type Tenant } from '#lib/api.ts';
 	import { aiEnabled } from '#lib/stores/ai.ts';
 	import { authStore, isAuthenticated as authState } from '#lib/stores/auth.ts';
 	import { loadTenantRole, resetTenantRole, tenantMatterLabels, tenantRole } from '#lib/stores/role.ts';
@@ -17,8 +17,16 @@
 	import MobileTopBar from '#lib/components/shell/MobileTopBar.svelte';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.ts';
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
+	import { goto } from '$app/navigation';
+	import CreateOrganizationDialog from '#lib/components/CreateOrganizationDialog.svelte';
 
 	let { children } = $props();
+
+	let showCreate = $state(false);
+
+	async function onTenantCreated(tenant: Tenant) {
+		await goto(`/dashboard?tenant=${tenant.id}`, { replace: true, reset: false });
+	}
 
 	const SIDEBAR_COLLAPSED_KEY = 'sidebar-collapsed';
 
@@ -129,9 +137,9 @@
 {#if isAuthenticated}
 	<Sidebar.Provider bind:open={sidebarOpen} onOpenChange={persistSidebar} class="app-authenticated">
 		<WorkspaceSearch bind:this={search} {nav} />
-		<AppSidebar {nav} onSearch={() => search?.openSearch()} onLogout={handleLogout} />
+		<AppSidebar {nav} onSearch={() => search?.openSearch()} onLogout={handleLogout} oncreate={() => (showCreate = true)} />
 		<Sidebar.Inset class="min-w-0 pb-8 max-[1024px]:pb-[calc(var(--mobile-dock-offset)+4rem)]">
-			<MobileTopBar {nav} askOpen={chatOpen} onAsk={$aiEnabled ? () => (chatOpen = !chatOpen) : undefined} onLogout={handleLogout} onSearch={() => search?.openSearch()} />
+			<MobileTopBar {nav} oncreate={() => (showCreate = true)} askOpen={chatOpen} onAsk={$aiEnabled ? () => (chatOpen = !chatOpen) : undefined} onLogout={handleLogout} onSearch={() => search?.openSearch()} />
 			<div class="pt-8 max-[1024px]:pt-4">
 				{#if chatTenant && ($tenantRole === 'owner' || $tenantRole === 'admin')}
 					{#key chatTenant}<BackupHealthBanner tenantId={chatTenant} />{/key}
@@ -159,6 +167,8 @@
 		</main>
 	</div>
 {/if}
+
+<CreateOrganizationDialog bind:open={showCreate} oncreated={onTenantCreated} />
 
 <Toaster />
 

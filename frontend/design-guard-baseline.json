@@ -51,7 +51,7 @@
     "hex": 0,
     "rgb": 0,
     "palette": 0,
-    "arbitrary": 20,
+    "arbitrary": 18,
     "rawControl": 0,
     "styleLiteral": 0
   },
@@ -268,14 +268,6 @@
     "rgb": 0,
     "palette": 0,
     "arbitrary": 1,
-    "rawControl": 0,
-    "styleLiteral": 0
-  },
-  "src/routes/dashboard/+page.svelte": {
-    "hex": 0,
-    "rgb": 0,
-    "palette": 0,
-    "arbitrary": 5,
     "rawControl": 0,
     "styleLiteral": 0
   },
