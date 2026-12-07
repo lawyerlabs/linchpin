@@ -216,6 +216,26 @@ describe('API Client Retry Integration', () => {
 
 	});
 
+	describe('module requests', () => {
+		it.each(['POST', 'PUT', 'PATCH', 'DELETE'] as const)('sends one %s on a lost response', async method => {
+			const { api } = await import('#lib/api.ts');
+			api.setTokens('test-token', 'test-refresh');
+			mockFetch.mockRejectedValue(new TypeError('Failed to fetch'));
+			await expect(api.requestModule(method, '/api/v1/tenants/firm/modules/finance/journal-entries', {})).rejects.toThrow();
+			expect(mockFetch).toHaveBeenCalledTimes(1);
+		});
+
+		it('still retries module GETs', async () => {
+			const { api } = await import('#lib/api.ts');
+			api.setTokens('test-token', 'test-refresh');
+			mockFetch.mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({}) })
+				.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ([]) });
+			vi.useFakeTimers();
+			await resolveWithRetryTimers(api.requestModule('GET', '/api/v1/tenants/firm/modules/finance/accounts'));
+			expect(mockFetch).toHaveBeenCalledTimes(2);
+		});
+	});
+
 	describe('Successful Retry Scenarios', () => {
 		it('should retry on 500 and succeed on second attempt', async () => {
 			const { api } = await import('#lib/api.ts');

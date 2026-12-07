@@ -48,14 +48,18 @@ func TestModuleRoutesServeOnlyInstalledModules(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, w.Code)
 
 	w = httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest("GET", "/modules/finance/permissions", nil))
+	r.ServeHTTP(w, httptest.NewRequest("GET", "/modules/unknown-module/status", nil))
 	require.Equal(t, http.StatusNotFound, w.Code)
 
 	w = httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest("GET", "/modules", nil))
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Contains(t, w.Body.String(), `"id":"sample"`)
-	require.NotContains(t, w.Body.String(), `"id":"finance"`)
+	if editionFinanceRegistered {
+		require.Contains(t, w.Body.String(), `"id":"finance"`)
+	} else {
+		require.NotContains(t, w.Body.String(), `"id":"finance"`)
+	}
 }
 
 func TestModuleRoutePermission(t *testing.T) {

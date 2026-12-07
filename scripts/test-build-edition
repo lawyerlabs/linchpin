@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Build core and ee editions and check the artifact contents: finance only ships with ee.
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/.." && pwd)
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/build-edition.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+cd "$repo"
+
+sh scripts/build-edition.sh "$tmp/core" 0.0.0-test core
+sh scripts/build-edition.sh "$tmp/ee" 0.0.0-test ee
+
+fail() { echo "FAIL: $*" >&2; exit 1; }
+for f in api migrate migrations/001_core.up.sql LICENSE VERSION SHA256SUMS; do
+  [[ -e $tmp/core/$f ]] || fail "core missing $f"
+done
+for f in LICENSE-EE EDITION modules/finance/001_ledger.sql modules/assistant/001_chat_history.sql; do
+  [[ -e $tmp/ee/$f ]] || fail "ee missing $f"
+done
+[[ $(cat "$tmp/core/VERSION") == 0.0.0-test ]] || fail "core VERSION"
+[[ $(cat "$tmp/ee/EDITION") == ee ]] || fail "ee EDITION"
+[[ ! -e $tmp/core/modules && ! -e $tmp/core/LICENSE-EE && ! -e $tmp/core/EDITION ]] || fail "core artifact carries ee files"
+[[ $(grep -c 'finance' "$tmp/core/SHA256SUMS") -eq 0 ]] || fail "core SHA256SUMS lists finance"
+for d in core ee; do
+  for f in LICENSE THIRD_PARTY_NOTICES_GO.txt; do
+    grep -q " $f\$" "$tmp/$d/SHA256SUMS" || fail "$d SHA256SUMS lacks $f"
+  done
+done
+(cd "$tmp/ee" && sha256sum -c SHA256SUMS >/dev/null) || fail "ee checksums do not verify"
+(cd "$tmp/core" && sha256sum -c SHA256SUMS >/dev/null) || fail "core checksums do not verify"
+if grep -q 'ee/finance\|finance/accounts' "$tmp/core/api"; then fail "core api binary references Finance"; fi
+if ! grep -q 'ee/finance' "$tmp/ee/api"; then fail "ee api binary lacks Finance"; fi
+if sh scripts/build-edition.sh "$tmp/bad" 1.0.0 bogus 2>/dev/null; then fail "unknown edition accepted"; fi
+[[ ! -e $tmp/bad ]] || fail "invalid edition created output"
+echo ok-all

@@ -1,0 +1,81 @@
+# Finance module (ee)
+
+Operator notes for the Phase 2 finance ledger. The implementation is still under
+validation; treat this as a description of the code, not a release statement.
+
+## Licence and edition
+
+- This directory is not open source. Every file under `ee/` is covered by
+  `ee/LICENSE` (Copyright (c) 2026 LawyerLabs Inc. All rights reserved).
+- The core edition excludes this module. Core builds never contain `ee/` files.
+- The ee edition builds with `-tags ee` and includes the module.
+
+## Scope (Phase 2)
+
+- Chart of accounts, including hierarchy and deactivation
+- Journal entries: draft, post, void
+- Journal entry templates: apply, generate, generate due
+- Default currency setting
+- Period close and reopen
+- Reports: trial balance and account balance
+
+Out of scope for Phase 2: banking, invoicing, payments, tax, payroll and trust
+accounting. Any future migration of legacy finance data will be an export and
+re-import, not an in-place upgrade. There are no finance `oli` commands yet.
+
+## API
+
+Base path: `/api/v1/tenants/{tenant}/modules/finance`
+
+| Permission | Routes |
+|---|---|
+| `PermViewReports` | `GET` accounts, account hierarchy, journal entries, templates, default currency, periods, reports |
+| `PermCreateEntries` | create, update and deactivate accounts; create, post and void journal entries; create, apply and generate templates |
+| `PermManageSettings` | `PUT /settings/default-currency`, `POST /periods/close`, `POST /periods/reopen` |
+
+`module.go` lists every route.
+
+## Runtime behaviour
+
+- Each handler runs in the host ledger transaction. `GET` requests are read-only;
+  all other requests are read-write.
+- Expired licence: reads still accept an expired module receipt, but writes are
+  refused, so the ledger becomes read-only (`cmd/api/module_host_finance.go`).
+- Posting into a closed period returns `409 Accounting period is closed`.
+- Posting fails with `409 Journal evidence is not an approved supporting document`
+  when either of these is true:
+  - Any linked document is not active and approved, or its type is not one of
+    `supporting_document`, `payroll_register`, `receipt` or `tax_support`.
+  - The entry requires evidence and has no approved link.
+- A template entry that requires evidence cannot be auto-posted (`409`).
+- Tenant SQL lives in `migrations/`. The module adds no shared (public) schema SQL.
+
+## Build and check
+
+Frontend, run from `frontend/`:
+
+```sh
+bun run check:ee      # type-check the ee edition
+bun run build:ee      # build the ee edition
+bun run check         # core edition (finance excluded)
+bun run build
+```
+
+Backend:
+
+```sh
+make build-ee
+sh scripts/build-edition.sh OUTPUT VERSION ee   # release artifacts; OUTPUT must not exist
+```
+
+## Tests
+
+Integration tests use real PostgreSQL. With `DATABASE_URL` unset, the test
+helper starts a disposable container; Docker must be available. Never point these
+tests at a production database.
+
+```sh
+env -u DATABASE_URL go test -race -tags 'ee integration' ./ee/finance/...
+env -u DATABASE_URL go test -race -tags 'ee integration' ./cmd/api -run '^TestFinance'
+go test -tags ee ./ee/finance/... ./internal/modules/...
+```

@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 
 const srcDir = fileURLToPath(new URL('./src', import.meta.url));
@@ -9,6 +9,8 @@ export default defineConfig({
 	plugins: [svelte({ configFile: false })],
 	test: {
 		include: ['src/**/*.{test,spec}.{js,ts}'],
+		// src/routes/finance is the ee edition link; its tests run under vitest.finance.config.ts.
+		exclude: [...configDefaults.exclude, 'src/routes/finance/**'],
 		globals: true,
 		environment: 'jsdom',
 		setupFiles: ['./src/tests/setup.ts'],

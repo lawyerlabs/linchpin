@@ -1,0 +1,80 @@
+package finance
+
+import (
+	"embed"
+	"io/fs"
+	"net/http"
+
+	"github.com/lawyerlabs/linchpin/pkg/moduleapi"
+)
+
+const Version = "0.1.0"
+
+//go:embed migrations/*.sql
+var tenantMigrationFiles embed.FS
+
+// TenantMigrations holds the ledger SQL applied inside each workspace schema.
+var TenantMigrations = mustSub(tenantMigrationFiles, "migrations")
+
+//go:embed public
+var publicFiles embed.FS
+
+// Migrations is the shared (public) module SQL. The ledger has none, so the directory is empty.
+var Migrations = mustSub(publicFiles, "public")
+
+func mustSub(f fs.FS, dir string) fs.FS {
+	sub, err := fs.Sub(f, dir)
+	if err != nil {
+		panic(err)
+	}
+	return sub
+}
+
+// Register is called by the ee build's generated imports file.
+func Register(h moduleapi.Host) { h.Register(Module()) }
+
+// Module returns the descriptor. Routes run under /modules/finance on the host.
+func Module() moduleapi.Module {
+	return moduleapi.Module{
+		ID:      ID,
+		Version: Version,
+		Navigation: []moduleapi.NavigationEntry{
+			{Label: "Chart of accounts", Path: "/finance/accounts"},
+			{Label: "Journal", Path: "/finance/journal"},
+			{Label: "Trial balance", Path: "/finance/trial-balance"},
+		},
+		Permissions:      []string{string(moduleapi.PermViewReports), string(moduleapi.PermCreateEntries), string(moduleapi.PermManageSettings)},
+		Migrations:       Migrations,
+		TenantMigrations: TenantMigrations,
+		Routes: []moduleapi.Route{
+			{Method: http.MethodGet, Path: "/accounts", Handler: ledger(listAccounts), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodGet, Path: "/accounts/hierarchy", Handler: ledger(accountHierarchy), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodGet, Path: "/accounts/{accountID}", Handler: ledger(getAccount), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/accounts", Handler: ledger(createAccount), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodPut, Path: "/accounts/{accountID}", Handler: ledger(updateAccount), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodDelete, Path: "/accounts/{accountID}", Handler: ledger(deactivateAccount), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodGet, Path: "/journal-entries", Handler: ledger(listJournalEntries), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodGet, Path: "/journal-entries/{entryID}", Handler: ledger(getJournalEntry), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/journal-entries", Handler: ledger(createJournalEntry), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodPost, Path: "/journal-entries/{entryID}/post", Handler: ledger(postJournalEntry), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodGet, Path: "/journal-entries/{entryID}/evidence", Handler: ledger(listJournalEvidence), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/journal-entries/{entryID}/evidence", Handler: ledger(attachJournalEvidence), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodDelete, Path: "/journal-entries/{entryID}/evidence/{documentID}", Handler: ledger(detachJournalEvidence), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodPost, Path: "/journal-entries/{entryID}/void", Handler: ledger(voidJournalEntry), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodGet, Path: "/journal-entry-templates", Handler: ledger(listTemplates), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodGet, Path: "/journal-entry-templates/{templateID}", Handler: ledger(getTemplate), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/journal-entry-templates", Handler: ledger(createTemplate), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodPost, Path: "/journal-entry-templates/{templateID}/apply", Handler: ledger(applyTemplate), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodPost, Path: "/journal-entry-templates/{templateID}/generate", Handler: ledger(generateTemplate), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodPost, Path: "/journal-entry-templates/generate-due", Handler: ledger(generateDueTemplates), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodGet, Path: "/settings", Handler: ledger(getSettings), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodGet, Path: "/settings/default-currency", Handler: ledger(getDefaultCurrency), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPut, Path: "/settings/default-currency", Handler: ledger(updateDefaultCurrency), Permission: moduleapi.PermManageSettings},
+			{Method: http.MethodGet, Path: "/periods", Handler: ledger(listPeriodCloses), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/periods/close", Handler: ledger(closePeriod), Permission: moduleapi.PermManageSettings},
+			{Method: http.MethodPost, Path: "/periods/reopen", Handler: ledger(reopenPeriod), Permission: moduleapi.PermManageSettings},
+			{Method: http.MethodGet, Path: "/reports/trial-balance", Handler: ledger(trialBalance), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodGet, Path: "/reports/account-balance/{accountID}", Handler: ledger(accountBalance), Permission: moduleapi.PermViewReports},
+		},
+	}
+}
