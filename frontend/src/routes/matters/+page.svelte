@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, type MatterWorkspaceRow, type TenantUser } from '#lib/api.ts';
@@ -38,7 +39,7 @@
 	let sortBy = $state<'name' | 'next_key_date' | 'stage'>('next_key_date');
 
 	// Reset filters and close sheet when the tenant actually changes (not on same-tenant data refresh)
-	let prevTenantId = $state(data.tenantId);
+	let prevTenantId = $state(untrack(() => data.tenantId));
 	$effect(() => {
 		const tid = data.tenantId;
 		if (tid === prevTenantId) return;
