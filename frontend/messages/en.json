@@ -659,7 +659,7 @@
   "landing_tradeoffBody": "Linchpin has not been signed off for live client or trust records. Run it alongside what you use today, tell us what breaks, and decide for yourself. You’ll rent a small server and own everything on it. Your firm handles backups and updates, and the install guide walks you through each step.",
   "landing_aiEyebrow": "AI with a person in charge",
   "landing_aiTitle": "An assistant you can switch off.",
-  "landing_aiBody": "A free Workspace Guide helps you set up and change settings. The paid AI assistant can read and draft across your matters, but changes wait for a person to approve them. Your firm can turn all AI off.",
+  "landing_aiBody": "A free Workspace Guide helps you set up and change settings. The optional AI assistant module can read and draft across your matters, but changes wait for a person to approve them. Your firm can turn all AI off.",
   "landing_ctaEyebrow": "Get started",
   "landing_ctaTitle": "Try the experiment.",
   "landing_ctaBody": "Download the free version, or look around the demo first. Using an AI agent? Give it the install-with-an-agent guide from the download page. It installs on a server, not your own computer: a new one rented for Linchpin, or one you already have. If you're unsure, start with a new one.",

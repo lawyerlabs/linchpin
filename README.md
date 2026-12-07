@@ -40,7 +40,7 @@ Every firm is a tenant in its own PostgreSQL schema. A firm can run Linchpin on 
 - **Tasks and boards**: matter tasks on boards. Columns can hand work to a member or an AI agent.
 - **Reviews**: drafts wait for a person to approve them before they take effect.
 - **Files**: workspace and matter files that can be shared with a matter or task, plus evidence attachments with review, retention and legal holds.
-- **AI agents**: an in-app chat assistant with tool calls and saved history. Agent members run tasks with scoped, revocable credentials ([ADR-010](docs/adr-010-agent-runner-access.md)). An MCP server (`mcp-server/`) serves outside AI clients.
+- **AI agents**: a free Workspace Guide in the app; the matter assistant, saved history and agent drafts come from the separate assistant module ([ADR-012](docs/adr-012-ai-assistant-module.md)). Agent members run tasks with scoped, revocable credentials ([ADR-010](docs/adr-010-agent-runner-access.md)). An MCP server (`mcp-server/`) serves outside AI clients.
 
 ### Platform
 
