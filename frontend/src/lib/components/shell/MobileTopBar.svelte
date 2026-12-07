@@ -14,7 +14,7 @@
 	import { isActivePath, withTenant, type Navigation, type NavLink } from './nav';
 	import QuickAddSheet from './QuickAddSheet.svelte';
 
-	let { nav, onSearch, onLogout, onAsk, askOpen }: { nav: Navigation; onAsk?: () => void; askOpen: boolean; onSearch: () => void; onLogout: () => void } = $props();
+	let { nav, onSearch, onLogout, onAsk, askOpen, oncreate }: { nav: Navigation; onAsk?: () => void; askOpen: boolean; onSearch: () => void; onLogout: () => void; oncreate?: () => void } = $props();
 	const sidebar = Sidebar.useSidebar();
 	let tenantId = $derived(page.url.searchParams.get('tenant'));
 	let pathname = $derived(page.url.pathname);
@@ -76,7 +76,7 @@
 			class="bg-background z-50 grid max-h-[min(70dvh,38rem)] w-[min(32rem,calc(100vw_-_1rem))] gap-2 overflow-y-auto rounded-2xl border p-4 shadow-lg"
 		>
 			<h2 class="text-base font-semibold">{m.workspace_menuTitle()}</h2>
-			<TenantSelector />
+			<TenantSelector {oncreate} />
 			{#if tenantId && $canWrite('tasks')}
 				<button type="button" class="min-h-11 rounded-lg border" onclick={() => { sidebar.setOpenMobile(false); quickAddOpen = true; }}>{m.quickAdd_title()}</button>
 			{/if}

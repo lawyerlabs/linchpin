@@ -139,6 +139,61 @@ describe('OnboardingWizard', () => {
 		);
 	});
 
+	it('keeps a saved non-default practice area when finishing', async () => {
+		const saved = [
+			{ code: '10', name: 'Corporate & Commercial' },
+			{ code: '99', name: 'Custom Area' }
+		];
+		const oncomplete = vi.fn();
+		render(OnboardingWizard, {
+			props: {
+				tenant: tenant({ settings: { ...tenant().settings, practice_areas: saved, primary_practice_area: '10' } }),
+				oncomplete
+			}
+		});
+
+		await goToLastStep();
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
+
+		await waitFor(() => expect(oncomplete).toHaveBeenCalled());
+		const codes = apiMock.updateTenant.mock.calls[0][1].settings.practice_areas.map((a: { code: string }) => a.code);
+		expect(codes).toEqual(['10', '99']);
+	});
+
+	it('shows an error and lets the user retry when skipping fails to complete', async () => {
+		apiMock.completeOnboarding.mockRejectedValueOnce(new Error('down'));
+		const oncomplete = vi.fn();
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
+
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_skipLater() }));
+		expect(await screen.findByRole('alert')).toBeInTheDocument();
+		expect(oncomplete).not.toHaveBeenCalled();
+
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_skipLater() }));
+		await waitFor(() => expect(oncomplete).toHaveBeenCalled());
+	});
+
+	it('moves focus to the step heading on Continue and Back', async () => {
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn() } });
+		await screen.findByDisplayValue('Synthetic User');
+
+		await next();
+		await waitFor(() => expect(screen.getByRole('heading', { name: m.practiceOnboarding_practice() })).toHaveFocus());
+		await fireEvent.click(screen.getByRole('button', { name: m.onboarding_back() }));
+		await waitFor(() => expect(screen.getByRole('heading', { name: m.onb_youAndFirm() })).toHaveFocus());
+	});
+
+	it('keeps the typed name when navigating back from the practice step', async () => {
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn() } });
+		const name = await screen.findByDisplayValue('Synthetic User');
+		await fireEvent.input(name, { target: { value: 'Edited Name' } });
+
+		await next();
+		await fireEvent.click(screen.getByRole('button', { name: m.onboarding_back() }));
+
+		expect(screen.getByLabelText(m.practiceOnboarding_fullName())).toHaveValue('Edited Name');
+	});
+
 	it('creates the sample matter when asked and still completes if it fails', async () => {
 		apiMock.createSampleMatter.mockRejectedValue(new Error('boom'));
 		const oncomplete = vi.fn();

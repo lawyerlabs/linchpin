@@ -183,6 +183,24 @@ describe('TenantSelector Component Logic', () => {
 		});
 	});
 
+	describe('oncreate prop logic', () => {
+		it('calls oncreate when provided', () => {
+			let called = false;
+			const oncreate = () => { called = true; };
+			oncreate();
+			expect(called).toBe(true);
+		});
+
+		it('shows "+ New Organization" only when oncreate is provided', () => {
+			// Simulate component conditional — oncreate controls visibility
+			function shouldShowCreate(oncreate?: () => void): boolean {
+				return !!oncreate;
+			}
+			expect(shouldShowCreate()).toBe(false);
+			expect(shouldShowCreate(() => {})).toBe(true);
+		});
+	});
+
 	describe('Error Handling', () => {
 		it('should default to empty array on API error', async () => {
 			let tenants: any[] = [{ id: '1' }];

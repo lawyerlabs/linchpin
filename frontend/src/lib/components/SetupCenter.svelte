@@ -2,6 +2,7 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import type { Tenant } from '#lib/api.ts';
+	import { hasCompanyProfile } from '#lib/utils/tenant.ts';
 	import * as m from '#lib/paraglide/messages.js';
 
 	interface Props {
@@ -9,7 +10,7 @@
 	}
 
 	type SetupTask = {
-		id: 'company' | 'invite';
+		id: 'company';
 		title: string;
 		description: string;
 		actionLabel: string;
@@ -20,11 +21,6 @@
 
 	let { tenant }: Props = $props();
 
-	function hasCompanyProfile(tenantValue: Tenant): boolean {
-		const settings = tenantValue.settings ?? {};
-		return Boolean(settings.reg_code || settings.address || settings.email || settings.phone);
-	}
-
 	let tasks = $derived.by<SetupTask[]>(() => {
 		const candidateTasks: SetupTask[] = [
 			{
@@ -34,18 +30,6 @@
 				actionLabel: m.dashboard_setupTaskCompanyAction(),
 				href: `/settings/company?tenant=${tenant.id}`,
 				completed: hasCompanyProfile(tenant),
-				status: 'recommended'
-			},
-			{
-				id: 'invite',
-				title: m.today_setupInviteTitle(),
-				description: m.today_setupInviteDesc(),
-				actionLabel: m.today_setupInviteAction(),
-				href: `/settings/users?tenant=${tenant.id}`,
-				// shortcut: use settings?.members_invited once API exposes it; skip task when indeterminate
-				completed: !!((tenant.settings as unknown) as Record<string, unknown> | undefined)?.[
-					'members_invited'
-				],
 				status: 'recommended'
 			}
 		];
@@ -124,6 +108,7 @@
 		<a
 			class="border bg-muted setup-spotlight grid grid-cols-[minmax(0,_1fr)_auto] items-center gap-4 py-4 px-[1.1rem] mb-4 rounded-xl bg-card no-underline max-[900px]:grid-cols-1"
 			href={nextTask.href}
+			aria-label={`${nextTask.actionLabel}: ${nextTask.title}`}
 		>
 			<div class="setup-spotlight-copy">
 				<div class="setup-spotlight-meta flex items-center gap-[0.65rem] flex-wrap mb-[0.55rem]">

@@ -49,7 +49,8 @@
 				name: name.trim() || undefined,
 				password: password || undefined
 			});
-			window.location.href = `/login?invited=1&tenant=${invitation?.tenant_id ?? ''}`;
+			const tid = invitation?.tenant_id;
+			window.location.href = `/login?invited=1${tid ? `&tenant=${tid}` : ''}`;
 		} catch (err) {
 			formError = parseApiError(err);
 		} finally {

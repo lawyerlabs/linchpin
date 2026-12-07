@@ -9,7 +9,7 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import SetupCenter from '#lib/components/SetupCenter.svelte';
-	import { parseApiError } from '#lib/utils/tenant.ts';
+	import { hasCompanyProfile, parseApiError } from '#lib/utils/tenant.ts';
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -41,7 +41,7 @@
 	);
 	const canSetUp = $derived(!!selectedRole && can(selectedRole, 'settings'));
 	const allTasksDone = $derived(!!selectedTenant && !!selectedTenant.onboarding_completed && canSetUp &&
-		Boolean(selectedTenant.settings?.reg_code || selectedTenant.settings?.address || selectedTenant.settings?.email || selectedTenant.settings?.phone));
+		hasCompanyProfile(selectedTenant));
 
 	// FirmWelcome: dismissed per-tenant via localStorage
 	function firmWelcomeDismissed(tenantId: string): boolean {

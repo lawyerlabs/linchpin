@@ -112,8 +112,12 @@
 		(s?.practice_areas?.length ? s.practice_areas : DEFAULT_AREAS).map((a) => ({ ...a }))
 	);
 	let primary = $state(s?.primary_practice_area || '10');
-	// Other areas = all DEFAULT_AREAS except the primary (checked by default)
-	let otherAreaCodes = $state<string[]>(DEFAULT_AREAS.filter((a) => a.code !== primary).map((a) => a.code));
+	// Other areas: seed from saved areas when available, else all defaults except primary
+	let otherAreaCodes = $state<string[]>(
+		areas.length > 1
+			? areas.filter((a) => a.code !== primary).map((a) => a.code)
+			: DEFAULT_AREAS.filter((a) => a.code !== primary).map((a) => a.code)
+	);
 	let starters = $state<StarterTemplate[]>([]);
 	let starterKey = $state('');
 	let starterTouched = false;
@@ -126,7 +130,7 @@
 	let installedTemplateId = $state<string | null>(null);
 	let sampleMatterId = $state<string | null>(null);
 	let sampleHasStarter = $state(false);
-	let sampleBtn = $state<HTMLElement | null>(null);
+	let stepHeading = $state<HTMLElement>();
 	let starterFailed = $state(false);
 	let sampleFailed = $state(false);
 	let sampleTasksFailed = $state(false);
@@ -222,15 +226,14 @@
 			return;
 		}
 		if (current === 'practice' && nextBlocked) return;
-		step += 1;
+		go(1);
 	}
 
-	// Focus sample button when arriving at that step
-	$effect(() => {
-		if (current === 'sample') {
-			tick().then(() => sampleBtn?.focus());
-		}
-	});
+	// Move focus to the new step's heading so keyboard and screen-reader users land on it.
+	function go(delta: number) {
+		step += delta;
+		void tick().then(() => stepHeading?.focus());
+	}
 
 	// Order: save profile → install starter → create sample → complete → refresh tenant.
 	async function finish(mode: 'sample' | 'save' | 'skip') {
@@ -318,6 +321,8 @@
 	{#if error}
 		<p role="alert" class="mb-4 text-destructive">{error}</p>
 	{/if}
+
+	<h3 tabindex="-1" bind:this={stepHeading} class="mb-4 text-lg font-semibold outline-none">{STEP_LABELS[current]()}</h3>
 
 	{#if current === 'you_firm'}
 		<div class="grid gap-6">
@@ -502,11 +507,11 @@
 		<Button class="mr-auto" variant="ghost" disabled={busy} onclick={() => finish('skip')}>{m.onb_skipLater()}</Button>
 
 		{#if step > 0}
-			<Button variant="outline" disabled={busy} onclick={() => ((error = ''), (step -= 1))}>{m.onboarding_back()}</Button>
+			<Button variant="outline" disabled={busy} onclick={() => ((error = ''), go(-1))}>{m.onboarding_back()}</Button>
 		{/if}
 
 		{#if current === 'sample'}
-			<Button bind:ref={sampleBtn} disabled={busy} onclick={() => finish('sample')}>
+			<Button disabled={busy} onclick={() => finish('sample')}>
 				{#if busy}
 					<Spinner class="mr-2 size-4" aria-hidden="true" />
 					{m.onb_creating()}

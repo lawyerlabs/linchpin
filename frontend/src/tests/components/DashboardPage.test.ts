@@ -82,7 +82,7 @@ describe('DashboardPage states', () => {
 
 		render(DashboardPage);
 
-		await screen.findByText(m.dashboard_welcome());
+		await screen.findByRole('heading', { name: m.dashboard_welcome() });
 		expect(screen.getByText(m.dashboard_createFirst())).toBeInTheDocument();
 		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 	});
