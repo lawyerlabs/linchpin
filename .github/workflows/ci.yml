@@ -223,6 +223,21 @@ jobs:
           test -f build/handler.js
           test -f build/client/_app/version.json
 
+  design-guard:
+    runs-on: [self-hosted, linux, local-ci]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      - name: Ratchet guard – hardcoded design values
+        working-directory: frontend
+        run: node scripts/design-guard.mjs
+
   docker:
     runs-on: [self-hosted, linux, local-ci]
     timeout-minutes: 15
