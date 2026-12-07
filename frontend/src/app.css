@@ -906,6 +906,7 @@ button:disabled {
 		background: var(--color-surface);
 	}
 
+	.table-mobile-cards :is(td, th)[data-label],
 	.table-mobile-cards td {
 		display: flex;
 		justify-content: space-between;
@@ -917,6 +918,7 @@ button:disabled {
 		text-align: right;
 	}
 
+	.table-mobile-cards :is(td, th)[data-label]::before,
 	.table-mobile-cards td::before {
 		content: attr(data-label);
 		font-weight: 600;
