@@ -22,6 +22,7 @@
 
 	let {
 		user,
+		memberIndex = new Map(),
 		sessions,
 		tokens,
 		events,
@@ -39,6 +40,7 @@
 		onRevokeAPIToken
 	}: {
 		user: TenantUser;
+		memberIndex?: Map<string, TenantUser>;
 		sessions: RefreshSession[];
 		tokens: APIToken[];
 		events: SecurityAuditEvent[];
@@ -55,6 +57,12 @@
 		onRevokeSession: (session: RefreshSession) => void;
 		onRevokeAPIToken: (token: APIToken) => void;
 	} = $props();
+
+	function userLabel(id: string | null | undefined): string {
+		if (!id) return '-';
+		const u = memberIndex.get(id);
+		return u?.name ?? u?.email ?? id;
+	}
 </script>
 
 <section class="admin-section mb-6 user-security-section border-t pt-6">
@@ -62,7 +70,7 @@
 		class="section-heading flex items-center justify-between mb-3 security-heading items-start gap-4 max-[780px]:items-stretch max-[780px]:flex-col"
 	>
 		<div>
-			<h2>Security for {user.user_id}</h2>
+			<h2>{m.users_securityFor({ name: user.name ?? user.email ?? user.user_id })}</h2>
 			<p class="section-note text-muted-foreground text-sm">
 				Role: {formatRole(user.role)} · Status: {formatStatus(user)}
 			</p>
@@ -128,9 +136,7 @@
 							<Table.Body>
 								{#each sessions as session (session.id)}
 									<Table.Row>
-										<Table.Cell data-label="Session" class="mono font-mono"
-											>{session.id}</Table.Cell
-										>
+										<Table.Cell data-label={m.users_colSession()} class="mono font-mono">{session.id}</Table.Cell>
 										<Table.Cell data-label={m.common_status()}>
 											<span
 												data-suspended={!isActiveSession(session)}
@@ -139,12 +145,8 @@
 												{isActiveSession(session) ? m.common_active() : m.common_inactive()}
 											</span>
 										</Table.Cell>
-										<Table.Cell data-label="Last used"
-											>{formatDateTime(session.last_used_at)}</Table.Cell
-										>
-										<Table.Cell data-label="Expires"
-											>{formatDateTime(session.expires_at)}</Table.Cell
-										>
+										<Table.Cell data-label={m.users_colLastUsed()}>{formatDateTime(session.last_used_at)}</Table.Cell>
+										<Table.Cell data-label={m.users_colExpires()}>{formatDateTime(session.expires_at)}</Table.Cell>
 										<Table.Cell data-label={m.common_actions()}>
 											<Button
 												variant="destructive"
@@ -190,10 +192,8 @@
 							<Table.Body>
 								{#each tokens as token (token.id)}
 									<Table.Row>
-										<Table.Cell data-label="Name">{token.name}</Table.Cell>
-										<Table.Cell data-label="Prefix" class="mono font-mono"
-											>{token.token_prefix}</Table.Cell
-										>
+										<Table.Cell data-label={m.common_name()}>{token.name}</Table.Cell>
+										<Table.Cell data-label={m.users_colPrefix()} class="mono font-mono">{token.token_prefix}</Table.Cell>
 										<Table.Cell data-label={m.common_status()}>
 											<span
 												data-suspended={!isActiveToken(token)}
@@ -202,9 +202,7 @@
 												{isActiveToken(token) ? m.common_active() : m.common_inactive()}
 											</span>
 										</Table.Cell>
-										<Table.Cell data-label="Last used"
-											>{formatDateTime(token.last_used_at)}</Table.Cell
-										>
+										<Table.Cell data-label={m.users_colLastUsed()}>{formatDateTime(token.last_used_at)}</Table.Cell>
 										<Table.Cell data-label={m.common_actions()}>
 											<Button
 												variant="destructive"
@@ -268,17 +266,10 @@
 						<Table.Body>
 							{#each events as event (event.id)}
 								<Table.Row>
-									<Table.Cell data-label="Time">{formatDateTime(event.created_at)}</Table.Cell
-									>
-									<Table.Cell data-label="Action"
-										>{formatSecurityAction(event.action)}</Table.Cell
-									>
-									<Table.Cell data-label="Actor" class="mono font-mono">
-										{event.actor_email || event.actor_user_id || '-'}
-									</Table.Cell>
-									<Table.Cell data-label="Target" class="mono font-mono">
-										{event.target_email || event.target_user_id || '-'}
-									</Table.Cell>
+									<Table.Cell data-label={m.users_colTime()}>{formatDateTime(event.created_at)}</Table.Cell>
+									<Table.Cell data-label={m.users_colAction()}>{formatSecurityAction(event.action)}</Table.Cell>
+									<Table.Cell data-label={m.users_colActor()}>{userLabel(event.actor_user_id)}</Table.Cell>
+									<Table.Cell data-label={m.users_colTarget()}>{userLabel(event.target_user_id)}</Table.Cell>
 									<Table.Cell data-label={m.users_colDetails()}>{formatMetadata(event.metadata)}</Table.Cell>
 								</Table.Row>
 							{/each}

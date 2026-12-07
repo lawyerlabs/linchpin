@@ -24,6 +24,7 @@
 	let savingDays = $state(false);
 	let aiOn = $state(true);
 	let assistantModule = $state<{ id: string; unlock: boolean; access: { enabled: boolean } } | undefined>();
+	let moduleFailed = $state(false);
 	let showUnlock = $derived(shouldShowAssistantUnlock(assistantModule, aiOn));
 	let savingAI = $state(false);
 	let loading = $state(true);
@@ -61,7 +62,8 @@
 			try {
 				assistantModule = (await api.listModules(tenantId)).find((item) => item.id === 'assistant');
 			} catch {
-				// Unlock is optional; a module-list failure only hides the unlock form.
+				// listModules failure: hide unlock form but don't show "not installed" empty state.
+				moduleFailed = true;
 				assistantModule = undefined;
 			}
 		} catch (err) {
@@ -210,7 +212,7 @@
 </script>
 
 <section id="chat-agents" class="mb-6 scroll-mt-20" aria-labelledby="team-chat-agents-heading">
-	{#if !loading && !loadFailed && assistantModule === undefined}
+	{#if !loading && !loadFailed && !moduleFailed && assistantModule === undefined}
 		<Card.Root>
 			<Card.Header>
 				<h2 id="team-chat-agents-heading" class="font-semibold">{m.teamAgents_title()}</h2>

@@ -30,6 +30,10 @@
 	import SettingsPageHeader from '#lib/components/settings/SettingsPageHeader.svelte';
 	import { parseApiError } from '#lib/utils/tenant.ts';
 
+	function userLabel(u: TenantUser | null | undefined): string | undefined {
+		return u?.name ?? u?.email ?? u?.user_id;
+	}
+
 	let tenantId = $derived(page.url.searchParams.get('tenant') || '');
 	let canManageAgents = $derived($tenantRole === 'owner' || $tenantRole === 'admin');
 	let agentTab = $derived(canManageAgents && (page.url.searchParams.get('tab') === 'agents' || page.url.hash === '#chat-agents'));
@@ -185,7 +189,7 @@
 		try {
 			await api.updateTenantUserStatus(tenantId, user.user_id, isActive);
 			users = users.map((item) => (item.user_id === user.user_id ? { ...item, is_active: isActive } : item));
-			success = isActive ? m.users_successRestored({ user: user.name ?? user.user_id }) : m.users_successSuspended({ user: user.name ?? user.user_id });
+			success = isActive ? m.users_successRestored({ user: user.name ?? user.email ?? user.user_id }) : m.users_successSuspended({ user: user.name ?? user.email ?? user.user_id });
 			if (selectedUserId === user.user_id) {
 				await loadUserSecurity(user.user_id, false);
 			}
@@ -313,7 +317,7 @@
 
 		try {
 			await api.revokeTenantUserAuthSessions(tenantId, selectedUserId);
-			success = m.settings_successSessionsRevoked({ name: selectedUser?.name ?? selectedUserId });
+			success = m.users_successSessionsRevoked({ name: selectedUser?.name ?? selectedUser?.email ?? selectedUserId });
 			await loadUserSecurity(selectedUserId, false);
 		} catch (err) {
 			error = parseApiError(err);
@@ -337,7 +341,7 @@
 
 		try {
 			await api.revokeTenantUserAPIToken(tenantId, selectedUserId, token.id);
-			success = m.settings_successTokenRevoked({ name: token.name });
+			success = m.users_successTokenRevoked({ name: token.name });
 			await loadUserSecurity(selectedUserId, false);
 		} catch (err) {
 			error = parseApiError(err);
@@ -367,7 +371,7 @@
 			inviteEmail = '';
 			inviteRole = 'viewer';
 			if (invitation.email_sent) {
-				success = m.settings_inviteCreatedEmail({ email: invitation.email });
+				success = m.users_inviteCreatedEmail({ email: invitation.email });
 			} else if (invitation.invite_url) {
 				inviteLink = { email: invitation.email, url: invitation.invite_url };
 			}
@@ -394,7 +398,7 @@
 		try {
 			await api.revokeInvitation(tenantId, invitation.id);
 			invitations = invitations.filter((item) => item.id !== invitation.id);
-			success = m.settings_successInvitationRevoked({ email: invitation.email });
+			success = m.users_successInvitationRevoked({ email: invitation.email });
 		} catch (err) {
 			error = parseApiError(err);
 		} finally {
@@ -481,12 +485,12 @@
 						<Table.Body>
 							{#each users as user (user.user_id)}
 								<Table.Row>
-									<Table.Cell data-label="User" class="mono font-mono">{user.name ?? user.user_id}</Table.Cell>
-									<Table.Cell data-label="Role">
+									<Table.Cell data-label={m.users_colUser()}>{user.name ?? user.email ?? user.user_id}</Table.Cell>
+									<Table.Cell data-label={m.users_colRole()}>
 										{#if canEditUser(user)}
 											<NativeSelect
 												class="role-select w-[150px]"
-												aria-label={m.users_roleFor({ user: user.user_id })}
+												aria-label={m.users_roleFor({ user: user.name ?? user.email ?? user.user_id })}
 												name={`role-${user.user_id}`}
 												value={selectedRoles[user.user_id] || user.role}
 												onchange={(event) => changeSelectedRole(user.user_id, event)}
@@ -576,6 +580,7 @@
 		{#if selectedUser}
 			<UserSecurityPanel
 				user={selectedUser}
+				memberIndex={new Map(users.map(u => [u.user_id, u]))}
 				sessions={userSessions}
 				tokens={userTokens}
 				events={userSecurityEvents}
@@ -632,20 +637,20 @@
 			{#if inviteLink}
 				<div class="card mt-3 grid gap-2">
 					<p>
-						{m.settings_inviteLinkDesc({ email: inviteLink.email })}
+						{m.users_inviteLinkDesc({ email: inviteLink.email })}
 					</p>
 					<div class="flex items-center gap-2">
-						<Input class="mono font-mono" readonly value={inviteLink.url} aria-label="Invitation link" />
+						<Input class="mono font-mono" readonly value={inviteLink.url} aria-label={m.settings_invitationLinkLabel()} />
 						<Button
 							type="button"
 							variant="outline"
 							onclick={() =>
 								navigator.clipboard
 									.writeText(inviteLink?.url ?? '')
-									.then(() => (success = m.settings_inviteLinkCopied()))
-									.catch(() => (error = m.settings_inviteLinkCopyFailed()))}
+									.then(() => (success = m.users_inviteLinkCopied()))
+									.catch(() => (error = m.users_inviteLinkCopyFailed()))}
 						>
-							{m.settings_inviteLinkCopy()}
+							{m.users_inviteLinkCopy()}
 						</Button>
 					</div>
 				</div>
@@ -681,21 +686,15 @@
 							{#each invitations as invitation (invitation.id)}
 								<Table.Row>
 									<Table.Cell data-label={m.common_email()}>{invitation.email}</Table.Cell>
-									<Table.Cell data-label="Role">
+									<Table.Cell data-label={m.users_colRole()}>
 										<span
 											class="role-badge inline-flex items-center min-h-7 py-1 px-[0.6rem] bg-primary/10 text-primary font-bold whitespace-nowrap"
 											>{formatRole(invitation.role)}</span
 										>
 									</Table.Cell>
-									<Table.Cell data-label="Invited by" class="mono font-mono"
-										>{invitation.invited_by}</Table.Cell
-									>
-									<Table.Cell data-label="Expires"
-										>{formatDateTime(invitation.expires_at)}</Table.Cell
-									>
-									<Table.Cell data-label="Created"
-										>{formatDateTime(invitation.created_at)}</Table.Cell
-									>
+									<Table.Cell data-label={m.users_colInvitedBy()}>{userLabel(users.find(u => u.user_id === invitation.invited_by) ?? null) ?? invitation.invited_by}</Table.Cell>
+									<Table.Cell data-label={m.users_colExpires()}>{formatDateTime(invitation.expires_at)}</Table.Cell>
+									<Table.Cell data-label={m.users_colCreated()}>{formatDateTime(invitation.created_at)}</Table.Cell>
 									<Table.Cell data-label={m.common_actions()}>
 										<Button
 											variant="destructive"
