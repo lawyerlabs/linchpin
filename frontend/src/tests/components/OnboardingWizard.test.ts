@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tick } from 'svelte';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { baseLocale, setLocale } from '#lib/paraglide/runtime.js';
 import * as m from '#lib/paraglide/messages.js';
@@ -565,6 +566,9 @@ describe('OnboardingWizard', () => {
 			render(OnboardingWizard, { props: { tenant: tenant(overrides), oncomplete } });
 			await screen.findByDisplayValue('Synthetic User');
 			await waitFor(() => expect(apiMock.listModules).toHaveBeenCalled());
+			// Let the module check fully settle so a late (wrong) insert would be caught below.
+			await Promise.allSettled([apiMock.listModules.mock.results[0].value]);
+			await tick();
 
 			expect(labels()).toEqual([
 				`1. ${m.practiceOnboarding_about()}`,
@@ -577,6 +581,36 @@ describe('OnboardingWizard', () => {
 			await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_finishWithoutSample() }));
 			await waitFor(() => expect(oncomplete).toHaveBeenCalled());
 			expect(apiMock.startAssistantUnlock).not.toHaveBeenCalled();
+		});
+
+		it('adds the step when the module check settles late, keeping aria-current on the same step', async () => {
+			let resolve!: (v: unknown[]) => void;
+			apiMock.listModules.mockReturnValue(new Promise((res) => (resolve = res)));
+			render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn() } });
+			await screen.findByDisplayValue('Synthetic User');
+			await next();
+			expect(labels()).toHaveLength(4);
+
+			resolve([assistant(true)]);
+
+			await waitFor(() => expect(labels()).toEqual(withStep));
+			expect(screen.getByText(withStep[1])).toHaveAttribute('aria-current', 'step');
+		});
+
+		it('does not insert the step once the user has reached the sample step', async () => {
+			let resolve!: (v: unknown[]) => void;
+			apiMock.listModules.mockReturnValue(new Promise((res) => (resolve = res)));
+			render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn() } });
+			await screen.findByDisplayValue('Synthetic User');
+			await toUnlockStep();
+			expect(screen.getByText(`4. ${m.practiceOnboarding_sample()}`)).toHaveAttribute('aria-current', 'step');
+
+			resolve([assistant(true)]);
+			await Promise.allSettled([apiMock.listModules.mock.results[0].value]);
+			await tick();
+
+			expect(labels()).toHaveLength(4);
+			expect(screen.getByText(`4. ${m.practiceOnboarding_sample()}`)).toHaveAttribute('aria-current', 'step');
 		});
 
 		it('skips to the sample step without calling the unlock API', async () => {
@@ -598,7 +632,9 @@ describe('OnboardingWizard', () => {
 
 			await unlock();
 
-			expect(await screen.findByText(m.practiceOnboarding_aiUnlockDone())).toBeInTheDocument();
+			const done = await screen.findByText(m.practiceOnboarding_aiUnlockDone());
+			expect(done).toHaveAttribute('role', 'status');
+			await waitFor(() => expect(done).toHaveFocus());
 			expect(apiMock.startAssistantUnlock).toHaveBeenCalledExactlyOnceWith('tenant-1', 'user@example.com');
 			expect(apiMock.confirmAssistantUnlock).toHaveBeenCalledExactlyOnceWith('tenant-1', 'user@example.com', '123456');
 			expect(screen.queryByRole('button', { name: m.practiceOnboarding_aiUnlockSkip() })).not.toBeInTheDocument();

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { api, type PracticeArea, type StarterTemplate, type Tenant } from '#lib/api.ts';
 	import { parseApiError } from '#lib/utils/tenant.ts';
 	import { shouldShowAssistantUnlock } from '#lib/assistant-unlock.ts';
@@ -49,6 +49,7 @@
 	// The unlock step joins the list only when the install can unlock the assistant (see loadUnlock).
 	let unlockOffered = $state(false);
 	let unlocked = $state(false);
+	let unlockedNote = $state<HTMLElement>();
 	const stepIds = $derived<StepId[]>(
 		unlockOffered ? ['about', 'firm', 'practice', 'unlock', 'sample'] : ['about', 'firm', 'practice', 'sample']
 	);
@@ -466,10 +467,17 @@
 	{:else if current === 'unlock'}
 		<div class="grid gap-4">
 			<p>{m.practiceOnboarding_aiUnlockBody()}</p>
-			{#if unlocked}
-				<p role="status">{m.practiceOnboarding_aiUnlockDone()}</p>
-			{:else}
-				<AssistantUnlock tenantId={tenant.id} onUnlocked={() => (unlocked = true)} />
+			<!-- Always mounted so the announcement is read; focus moves here because the form (and its focused button) unmounts. -->
+			<p role="status" tabindex="-1" bind:this={unlockedNote}>{unlocked ? m.practiceOnboarding_aiUnlockDone() : ''}</p>
+			{#if !unlocked}
+				<AssistantUnlock
+					tenantId={tenant.id}
+					onUnlocked={async () => {
+						unlocked = true;
+						await tick();
+						unlockedNote?.focus();
+					}}
+				/>
 			{/if}
 		</div>
 	{:else}
