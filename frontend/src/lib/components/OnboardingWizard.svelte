@@ -507,7 +507,7 @@
 		{#if current === 'sample'}
 			<Button bind:ref={sampleBtn} disabled={busy} onclick={() => finish('sample')}>
 				{#if busy}
-					<Spinner class="mr-2 size-4" />
+					<Spinner class="mr-2 size-4" aria-hidden="true" />
 					{m.onb_creating()}
 				{:else}
 					{m.onb_openSample()}
@@ -517,7 +517,7 @@
 		{:else}
 			<Button disabled={busy || nextBlocked} onclick={next}>
 				{#if nextBlocked}
-					<Spinner class="mr-2 size-4" />
+					<Spinner class="mr-2 size-4" aria-hidden="true" />
 					{loadingLabel}
 				{:else if current === 'unlock' && !unlocked}
 					{m.practiceOnboarding_aiUnlockSkip()}
