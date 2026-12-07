@@ -6,7 +6,7 @@
   import { NativeSelect } from "#lib/components/ui/native-select/index.js";
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { api, type TenantAuditEvent } from '#lib/api.ts';
+	import { api, type TenantAuditEvent, type TenantUser } from '#lib/api.ts';
 	import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 	import SkeletonRows from '#lib/components/SkeletonRows.svelte';
 	import * as m from '#lib/paraglide/messages.js';
@@ -18,6 +18,8 @@
 	let isLoading = $state(true);
 	let error = $state('');
 	let eventLimit = $state(50);
+	// members: best-effort; silently empty when user lacks permission
+	let members = $state<Map<string, TenantUser>>(new Map());
 
 	const limitOptions = [25, 50, 100, 200];
 
@@ -45,9 +47,18 @@
 		error = '';
 
 		try {
-			events = await api.listTenantAuditEvents(selectedTenantId, limit);
-		} catch (err) {
-			error = err instanceof Error ? err.message : m.errors_loadFailed();
+			const [evts] = await Promise.allSettled([
+				api.listTenantAuditEvents(selectedTenantId, limit),
+				api.listTenantUsers(selectedTenantId).then(
+					(list) => { members = new Map(list.map(u => [u.user_id, u])); },
+					() => { /* forbidden or network error — fall back to id display */ }
+				)
+			]);
+			if (evts.status === 'fulfilled') {
+				events = evts.value;
+			} else {
+				error = evts.reason instanceof Error ? evts.reason.message : m.errors_loadFailed();
+			}
 		} finally {
 			isLoading = false;
 		}
@@ -133,7 +144,14 @@
 			.join(', ');
 	}
 
+	function userLabel(userId: string | null | undefined): string {
+		if (!userId) return '-';
+		const u = members.get(userId);
+		return u?.name ?? u?.email ?? userId.slice(0, 8) + '…';
+	}
+
 	function getTargetLabel(event: TenantAuditEvent): string {
+		if (event.target_type === 'user') return userLabel(event.target_id);
 		return `${formatMetadataKey(event.target_type)}: ${event.target_id}`;
 	}
 </script>
@@ -147,7 +165,7 @@
 
 	<div
 		class="toolbar flex items-center gap-3 flex-wrap justify-end max-[720px]:justify-start"
-		aria-label="Audit event controls"
+		aria-label={m.settings_auditControls()}
 	>
 		<Label class="limit-label text-muted-foreground text-sm font-semibold" for="event-limit"
 			>{m.settings_auditRows()}</Label
@@ -215,12 +233,8 @@
 									>{formatAction(event.action)}</span
 								>
 							</Table.Cell>
-							<Table.Cell data-label={m.settings_auditColActor()} class="mono font-mono"
-								>{event.actor_user_id || '-'}</Table.Cell
-							>
-							<Table.Cell data-label={m.settings_auditColTarget()} class="mono font-mono"
-								>{getTargetLabel(event)}</Table.Cell
-							>
+							<Table.Cell data-label={m.settings_auditColActor()}>{userLabel(event.actor_user_id)}</Table.Cell>
+							<Table.Cell data-label={m.settings_auditColTarget()}>{getTargetLabel(event)}</Table.Cell>
 							<Table.Cell data-label={m.settings_auditColEmail()}>{event.target_email || '-'}</Table.Cell>
 							<Table.Cell data-label={m.settings_auditColDetails()} class="details max-w-[360px] text-muted-foreground"
 								>{formatMetadata(event.metadata)}</Table.Cell

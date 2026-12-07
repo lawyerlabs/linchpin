@@ -150,7 +150,7 @@ describe('Team chat agents', () => {
 		mockApi.listModules.mockRejectedValue(new Error('network'));
 		render(TeamChatAgents, { tenantId: 'tenant-1' });
 		// Main content (agent list heading) should still appear
-		expect(await screen.findByRole('heading', { name: 'Team chat agents' })).toBeInTheDocument();
+		expect(await screen.findByRole('heading', { name: 'Chat agents' })).toBeInTheDocument();
 		expect(screen.queryByText('AI module not installed')).toBeNull();
 	});
 });
