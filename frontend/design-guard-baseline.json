@@ -31,14 +31,6 @@
     "rawControl": 0,
     "styleLiteral": 0
   },
-  "src/lib/components/DashboardRail.svelte": {
-    "hex": 0,
-    "rgb": 0,
-    "palette": 0,
-    "arbitrary": 1,
-    "rawControl": 0,
-    "styleLiteral": 0
-  },
   "src/lib/components/FormModal.svelte": {
     "hex": 0,
     "rgb": 0,
@@ -51,7 +43,7 @@
     "hex": 0,
     "rgb": 0,
     "palette": 0,
-    "arbitrary": 18,
+    "arbitrary": 3,
     "rawControl": 0,
     "styleLiteral": 0
   },
@@ -59,7 +51,7 @@
     "hex": 0,
     "rgb": 0,
     "palette": 0,
-    "arbitrary": 5,
+    "arbitrary": 2,
     "rawControl": 0,
     "styleLiteral": 0
   },
@@ -215,14 +207,6 @@
     "rawControl": 0,
     "styleLiteral": 5
   },
-  "src/routes/+error.svelte": {
-    "hex": 0,
-    "rgb": 0,
-    "palette": 0,
-    "arbitrary": 1,
-    "rawControl": 0,
-    "styleLiteral": 0
-  },
   "src/routes/+layout.svelte": {
     "hex": 0,
     "rgb": 0,
@@ -237,7 +221,7 @@
     "palette": 0,
     "arbitrary": 0,
     "rawControl": 0,
-    "styleLiteral": 17
+    "styleLiteral": 5
   },
   "src/routes/admin/plugins/+page.svelte": {
     "hex": 0,
@@ -248,14 +232,6 @@
     "styleLiteral": 0
   },
   "src/routes/contacts/+page.svelte": {
-    "hex": 0,
-    "rgb": 0,
-    "palette": 0,
-    "arbitrary": 1,
-    "rawControl": 0,
-    "styleLiteral": 0
-  },
-  "src/routes/login/+page.svelte": {
     "hex": 0,
     "rgb": 0,
     "palette": 0,

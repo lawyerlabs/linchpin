@@ -30,7 +30,7 @@
 
 <div class="error-container min-h-screen flex items-center justify-center p-8 bg-muted">
 	<div
-		class="rounded-xl border bg-card p-6 error-card max-w-[400px] w-full text-center p-10 rounded-lg"
+		class="rounded-xl border bg-card error-card max-w-sm w-full text-center p-10"
 	>
 		<div class="error-icon text-muted-foreground mb-6 flex justify-center">
 			{#if page.status === 404}

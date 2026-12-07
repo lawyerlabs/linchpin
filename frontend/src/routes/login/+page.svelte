@@ -284,7 +284,7 @@
 					<Button
 						variant="ghost"
 						type="button"
-						class="-translate-y-1/2 password-toggle absolute right-2 top-[50%] border-0 text-muted-foreground p-1 flex items-center justify-center"
+						class="-translate-y-1/2 password-toggle absolute right-2 top-1/2 border-0 text-muted-foreground p-1 flex items-center justify-center"
 						onclick={() => (showPassword = !showPassword)}
 						aria-label={showPassword ? 'Hide password' : 'Show password'}
 					>
