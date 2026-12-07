@@ -155,7 +155,7 @@ func (r *GORMRepository) UpdateAccount(ctx context.Context, schemaName string, a
 	updates := map[string]interface{}{
 		"code":         a.Code,
 		"name":         a.Name,
-		"account_type": AccountType(a.AccountType),
+		"account_type": a.AccountType,
 		"parent_id":    a.ParentID,
 		"description":  a.Description,
 	}
@@ -741,8 +741,8 @@ func (r *GORMRepository) GetTrialBalance(ctx context.Context, schemaName, tenant
 			AccountCode:   r.AccountCode,
 			AccountName:   r.AccountName,
 			AccountType:   AccountType(r.AccountType),
-			DebitBalance:  closingSide(r.TotalDebits.Decimal.Sub(r.TotalCredits.Decimal)),
-			CreditBalance: closingSide(r.TotalCredits.Decimal.Sub(r.TotalDebits.Decimal)),
+			DebitBalance:  closingSide(r.TotalDebits.Sub(r.TotalCredits.Decimal)),
+			CreditBalance: closingSide(r.TotalCredits.Sub(r.TotalDebits.Decimal)),
 			NetBalance:    r.NetBalance.Decimal,
 		}
 	}
@@ -810,8 +810,8 @@ func (r *GORMRepository) GetPeriodBalances(ctx context.Context, schemaName, tena
 			AccountCode:   r.AccountCode,
 			AccountName:   r.AccountName,
 			AccountType:   AccountType(r.AccountType),
-			DebitBalance:  closingSide(r.TotalDebits.Decimal.Sub(r.TotalCredits.Decimal)),
-			CreditBalance: closingSide(r.TotalCredits.Decimal.Sub(r.TotalDebits.Decimal)),
+			DebitBalance:  closingSide(r.TotalDebits.Sub(r.TotalCredits.Decimal)),
+			CreditBalance: closingSide(r.TotalCredits.Sub(r.TotalDebits.Decimal)),
 			NetBalance:    r.NetBalance.Decimal,
 		}
 	}
