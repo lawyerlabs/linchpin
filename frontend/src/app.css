@@ -996,10 +996,10 @@ button:disabled {
 }
 
 /* ==========================================================================
-   Small Mobile Styles (width < 40rem)
+   Small Mobile Styles (width < 30rem)
    ========================================================================== */
 
-@media (width < 40rem) {
+@media (width < 30rem) {
 	html,
 	body {
 		font-size: 13px;
