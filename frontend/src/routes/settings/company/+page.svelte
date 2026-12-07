@@ -33,6 +33,9 @@
 	let logo = $state('');
 	let timezone = $state('');
 	let dateFormat = $state('');
+	let matterLabel = $state('');
+	let matterLabelPlural = $state('');
+	let practiceDescription = $state('');
 
 	onMount(async () => {
 		if (!tenantId) {
@@ -70,6 +73,9 @@
 		logo = t.settings?.logo || '';
 		timezone = t.settings?.timezone || 'America/Toronto';
 		dateFormat = t.settings?.date_format || 'YYYY-MM-DD';
+		matterLabel = t.settings?.matter_label || '';
+		matterLabelPlural = t.settings?.matter_label_plural || '';
+		practiceDescription = t.settings?.practice_description || '';
 	}
 
 	async function saveSettings(e: Event) {
@@ -82,7 +88,10 @@
 			const settings: Partial<TenantSettings> = {
 				reg_code: regCode,
 				address, email, phone, logo, timezone,
-				date_format: dateFormat
+				date_format: dateFormat,
+				...(matterLabel.trim() ? { matter_label: matterLabel.trim() } : {}),
+				...(matterLabelPlural.trim() ? { matter_label_plural: matterLabelPlural.trim() } : {}),
+				...(practiceDescription.trim() ? { practice_description: practiceDescription.trim() } : {})
 			};
 
 			tenant = await api.updateTenant(tenantId, {
@@ -292,11 +301,25 @@
 				</div>
 			</Card.Root>
 
-			<div class="form-actions flex justify-end pt-4">
-				<Button type="submit" disabled={isSaving}>
-					{isSaving ? m.settings_saving() : m.settings_saveSettings()}
-				</Button>
-			</div>
+			<!-- Practice profile -->
+			<Card.Root class="settings-section mb-6 p-4">
+				<h2>{m.today_practiceProfileSection()}</h2>
+				<p class="text-muted-foreground text-sm mb-4">{m.today_practiceProfileDesc()}</p>
+				<div class="form-grid grid grid-cols-[repeat(2,_1fr)] gap-4 max-[640px]:grid-cols-1">
+					<Field.Field class="mb-3">
+						<Label for="matterLabel">{m.today_matterLabelSingular()}</Label>
+						<Input type="text" id="matterLabel" bind:value={matterLabel} placeholder={m.today_matterLabelHelp()} />
+					</Field.Field>
+					<Field.Field class="mb-3">
+						<Label for="matterLabelPlural">{m.today_matterLabelPlural()}</Label>
+						<Input type="text" id="matterLabelPlural" bind:value={matterLabelPlural} placeholder={m.today_matterLabelHelp()} />
+					</Field.Field>
+					<Field.Field class="mb-3">
+						<Label for="practiceDescription">{m.today_practiceDescription()}</Label>
+						<Textarea id="practiceDescription" bind:value={practiceDescription} rows={3} placeholder={m.today_practiceDescriptionHelp()} />
+					</Field.Field>
+				</div>
+			</Card.Root>
 		</form>
 	{/if}
 </SettingsPageFrame>

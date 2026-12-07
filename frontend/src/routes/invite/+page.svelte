@@ -49,7 +49,7 @@
 				name: name.trim() || undefined,
 				password: password || undefined
 			});
-			window.location.href = '/login?invited=1';
+			window.location.href = `/login?invited=1&tenant=${invitation?.tenant_id ?? ''}`;
 		} catch (err) {
 			formError = parseApiError(err);
 		} finally {

@@ -1,12 +1,14 @@
 <script lang="ts">
-  import * as Alert from "#lib/components/ui/alert/index.js";
-  import * as Card from "#lib/components/ui/card/index.js";
-  import * as Dialog from "#lib/components/ui/dialog/index.js";
-  import * as Field from "#lib/components/ui/field/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
-  import { NativeSelect } from "#lib/components/ui/native-select/index.js";
+	import * as Alert from '#lib/components/ui/alert/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import PageHeader from '#lib/components/PageHeader.svelte';
+	import EmptyState from '#lib/components/EmptyState.svelte';
+	import SetupCenter from '#lib/components/SetupCenter.svelte';
 	import { parseApiError } from '#lib/utils/tenant.ts';
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
@@ -15,6 +17,8 @@
 	import TodayPanels from '#lib/workflows/TodayPanels.svelte';
 	import OnboardingWizard from '#lib/components/OnboardingWizard.svelte';
 	import { can } from '#lib/utils/permissions.ts';
+	import Building2 from '@lucide/svelte/icons/building-2';
+	import Users2 from '@lucide/svelte/icons/users-2';
 	let returnFocusId = $state(untrack(() => page.state?.todayTaskFocus));
 	import * as m from '#lib/paraglide/messages.js';
 
@@ -22,6 +26,9 @@
 	let selectedTenant = $state<Tenant | null>(null);
 	let isLoading = $state(true);
 	let error = $state('');
+	// dialog-scoped error shown inside Dialog.Content
+	let dialogError = $state('');
+	let isCreating = $state(false);
 	// Set when onboarding finished but a starter board or sample matter failed; outlives the wizard.
 	let setupNotice = $state('');
 	let showCreateTenant = $state(false);
@@ -33,26 +40,41 @@
 		tenants.find((membership) => membership.tenant.id === selectedTenant?.id)?.role
 	);
 	const canSetUp = $derived(!!selectedRole && can(selectedRole, 'settings'));
+	const allTasksDone = $derived(!!selectedTenant && !!selectedTenant.onboarding_completed && canSetUp &&
+		Boolean(selectedTenant.settings?.reg_code || selectedTenant.settings?.address || selectedTenant.settings?.email || selectedTenant.settings?.phone));
+
+	// FirmWelcome: dismissed per-tenant via localStorage
+	function firmWelcomeDismissed(tenantId: string): boolean {
+		try { return !!localStorage.getItem(`firmwelcome-seen-${tenantId}`); } catch { return false; }
+	}
+	function dismissFirmWelcome(tenantId: string) {
+		try { localStorage.setItem(`firmwelcome-seen-${tenantId}`, '1'); } catch {}
+		firmWelcomeHidden = true;
+	}
+	let firmWelcomeHidden = $state(false);
+	$effect(() => {
+		if (selectedTenant) firmWelcomeHidden = firmWelcomeDismissed(selectedTenant.id);
+	});
+	const showFirmWelcome = $derived(
+		!!selectedTenant && !!selectedTenant.onboarding_completed && !canSetUp && !firmWelcomeHidden
+	);
 
 	onMount(async () => {
 		try {
 			tenants = await api.getMyTenants();
 			if (tenants.length > 0) {
-				// Check for tenant ID in URL parameter first
 				const urlTenantId = page.url.searchParams.get('tenant');
 				if (urlTenantId) {
 					const urlTenant = tenants.find((t) => t.tenant.id === urlTenantId)?.tenant;
 					if (urlTenant) {
 						selectedTenant = urlTenant;
 					} else {
-						// URL tenant not found in user's tenants, fall back to default
 						selectedTenant = tenants.find((t) => t.is_default)?.tenant || tenants[0].tenant;
 					}
 				} else {
 					selectedTenant = tenants.find((t) => t.is_default)?.tenant || tenants[0].tenant;
 				}
-				// Keep the shell on the selected tenant, including when an invalid URL falls back.
-				if (selectedTenant && selectedTenant.id !== urlTenantId) {
+				if (selectedTenant && selectedTenant.id !== page.url.searchParams.get('tenant')) {
 					const url = new URL(page.url.href);
 					url.searchParams.set('tenant', selectedTenant.id);
 					goto(url.toString(), { replace: true, reset: false });
@@ -67,7 +89,8 @@
 
 	async function createTenant(e: Event) {
 		e.preventDefault();
-		error = '';
+		dialogError = '';
+		isCreating = true;
 
 		try {
 			const tenant = await api.createTenant(
@@ -77,7 +100,6 @@
 				newTenantVertical || undefined
 			);
 			tenants = [...tenants, { tenant, role: 'owner', is_default: tenants.length === 0 }];
-			// Point the URL at the new tenant before its wizard renders.
 			const url = new URL(page.url.href);
 			url.searchParams.set('tenant', tenant.id);
 			await goto(url.toString(), { replace: true, reset: false });
@@ -87,7 +109,9 @@
 			newTenantSlug = '';
 			newTenantVertical = '';
 		} catch (err) {
-			error = parseApiError(err);
+			dialogError = parseApiError(err);
+		} finally {
+			isCreating = false;
 		}
 	}
 
@@ -103,16 +127,8 @@
 	<title>{m.nav_today()} - Linchpin</title>
 </svelte:head>
 
-
 <div class="container">
-	<div
-		class="header flex justify-between items-center mb-6 gap-4 flex-wrap max-[768px]:flex-col max-[768px]:items-stretch"
-	>
-		<h1>{m.nav_today()}</h1>
-		<Button onclick={() => (showCreateTenant = true)}>
-			+ {m.dashboard_newOrganization()}
-		</Button>
-	</div>
+	<PageHeader title={m.nav_today()} />
 
 	{#if error}
 		<Alert.Root variant="destructive" role="alert">{error}</Alert.Root>
@@ -125,56 +141,45 @@
 	{#if isLoading}
 		<p>{m.common_loading()}</p>
 	{:else if tenants.length === 0}
-		<Card.Root class="empty-state text-center p-12 p-4">
-			<h2>{m.dashboard_welcome()}</h2>
-			<p>{m.dashboard_createFirst()}</p>
-			<Button onclick={() => (showCreateTenant = true)}>
-				{m.dashboard_createOrganization()}
-			</Button>
-		</Card.Root>
+		<EmptyState
+			icon={Building2}
+			title={m.dashboard_welcome()}
+			description={m.dashboard_createFirst()}
+			action={{ label: m.dashboard_createOrganization(), onclick: () => (showCreateTenant = true) }}
+		/>
 	{:else}
-		<!-- Tenant Selector -->
-		<div class="tenant-selector mb-6 max-w-[300px] max-[768px]:max-w-full">
-			<NativeSelect
-				aria-label={m.modal_organizationName()}
-				class="w-full"
-				onchange={(e) => {
-					const id = (e.target as HTMLSelectElement).value;
-					selectedTenant = tenants.find((t) => t.tenant.id === id)?.tenant || null;
-					setupNotice = '';
-					// Update URL with new tenant ID
-					if (selectedTenant) {
-						const url = new URL(page.url.href);
-						url.searchParams.set('tenant', selectedTenant.id);
-						goto(url.toString(), { replace: true, reset: false });
-					}
-				}}
-			>
-				{#each tenants as membership (membership.tenant.id)}
-					<option
-						value={membership.tenant.id}
-						selected={selectedTenant?.id === membership.tenant.id}
-					>
-						{membership.tenant.name}
-					</option>
-				{/each}
-			</NativeSelect>
-		</div>
-
 		{#if selectedTenant && !selectedTenant.onboarding_completed && canSetUp}
 			{#key selectedTenant.id}
 				<OnboardingWizard
 					tenant={selectedTenant}
-					oncomplete={(updated, notice) => {
+					oncomplete={(updated, notice, sampleMatterId) => {
 						tenants = tenants.map((t) => (t.tenant.id === updated.id ? { ...t, tenant: updated } : t));
-						// The user may have switched firms while this saved; never pull the shell back.
 						if (selectedTenant?.id !== updated.id) return;
 						selectedTenant = updated;
 						setupNotice = notice ?? '';
+						if (sampleMatterId) {
+							void goto(`/boards?matter=${sampleMatterId}&tenant=${updated.id}`);
+						}
 					}}
 				/>
 			{/key}
 		{:else if selectedTenant}
+			{#if showFirmWelcome}
+				<div class="mb-6 flex items-start gap-4 rounded-lg border p-4" role="region" aria-label="Firm welcome">
+					<Users2 aria-hidden="true" class="mt-1 size-5 shrink-0 text-primary" />
+					<div class="min-w-0 flex-1">
+						<h2 class="mb-1 text-base font-semibold">{m.today_firmWelcomeHeading({ name: selectedTenant.name })}</h2>
+						<p class="text-sm text-muted-foreground">{m.today_firmWelcomeBody({ role: selectedRole ?? '' })}</p>
+						<div class="mt-3 flex gap-2">
+							<Button size="sm" href="/matters?tenant={selectedTenant.id}">{m.today_firmWelcomeCta()}</Button>
+							<Button size="sm" variant="ghost" onclick={() => dismissFirmWelcome(selectedTenant!.id)}>{m.today_firmWelcomeDismiss()}</Button>
+						</div>
+					</div>
+				</div>
+			{/if}
+			{#if canSetUp && selectedTenant.onboarding_completed && !allTasksDone}
+				<SetupCenter tenant={selectedTenant} />
+			{/if}
 			{#key selectedTenant.id}
 				<TodayPanels tenantId={selectedTenant.id} timezone={selectedTenant.settings?.timezone}
 					role={tenants.find((membership) => membership.tenant.id === selectedTenant?.id)?.role}
@@ -187,15 +192,10 @@
 				/>
 			{/key}
 
-			<!-- Quick Links -->
-			<Card.Root class="quick-links p-4">
-				<h3>{m.dashboard_quickActions()}</h3>
-				<div class="links-row flex gap-2 flex-wrap">
-					<Button variant="outline" href="/contacts?tenant={selectedTenant.id}"
-						>{m.nav_contacts()}</Button
-					>
-				</div>
-			</Card.Root>
+			<!-- Quick links: chip group, only shown with ≥1 chip -->
+			<div class="mt-6 flex flex-wrap gap-2">
+				<Button variant="outline" size="sm" href="/contacts?tenant={selectedTenant.id}">{m.nav_contacts()}</Button>
+			</div>
 		{/if}
 	{/if}
 </div>
@@ -204,24 +204,30 @@
 	<Dialog.Root
 		open
 		onOpenChange={(open) => {
-			if (!open) showCreateTenant = false;
+			if (!open) { showCreateTenant = false; dialogError = ''; }
 		}}
 	>
-		<Dialog.Content
-			showCloseButton={false}
-			class="max-h-[90dvh] overflow-y-auto sm:max-w-3xl [&>form]:min-w-0"
-		>
+		<Dialog.Content class="max-h-[90dvh] overflow-y-auto sm:max-w-3xl [&>form]:min-w-0">
 			<Dialog.Title id="create-org-title">{m.modal_createOrganization()}</Dialog.Title>
+
+			{#if dialogError}
+				<Alert.Root variant="destructive" role="alert" class="mb-3">
+					<Alert.Description>{dialogError}</Alert.Description>
+				</Alert.Root>
+			{/if}
+
 			<form onsubmit={createTenant}>
 				<Field.Field class="mb-3">
 					<Label for="name">{m.modal_organizationName()}</Label>
 					<Input
 						type="text"
 						id="name"
+						autofocus
 						bind:value={newTenantName}
 						oninput={generateSlug}
 						required
-						placeholder="My Company"
+						maxlength={120}
+						placeholder="My Firm"
 					/>
 				</Field.Field>
 
@@ -233,32 +239,28 @@
 						bind:value={newTenantSlug}
 						required
 						pattern="[a-z0-9][a-z0-9-]*[a-z0-9]"
-						placeholder="my-company"
+						placeholder="my-firm"
 					/>
-					<small>{m.modal_urlIdentifierHint()}</small>
-				</Field.Field>
-
-				<Field.Field class="mb-3">
-					<Label for="vertical">Industry (optional)</Label>
-					<NativeSelect class="w-full" id="vertical" bind:value={newTenantVertical}>
-						<option value="">General</option>
-						<option value="professional-services">Professional Services</option>
-						<option value="product-business">Product Business</option>
-					</NativeSelect>
+					<small>{m.onb_identifierHelp()}</small>
 				</Field.Field>
 
 				<div class="mt-4 flex flex-wrap justify-end gap-2 max-md:flex-col-reverse">
 					<Button
 						variant="outline"
 						type="button"
-						onclick={() => {
-							showCreateTenant = false;
-							newTenantVertical = '';
-						}}
+						disabled={isCreating}
+						onclick={() => { showCreateTenant = false; dialogError = ''; newTenantVertical = ''; }}
 					>
 						{m.common_cancel()}
 					</Button>
-					<Button type="submit">{m.common_create()}</Button>
+					<Button type="submit" disabled={isCreating}>
+						{#if isCreating}
+							<Spinner class="mr-2 size-4" />
+							{m.onb_creating()}
+						{:else}
+							{m.modal_createOrganization()}
+						{/if}
+					</Button>
 				</div>
 			</form>
 		</Dialog.Content>

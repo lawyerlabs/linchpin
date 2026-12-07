@@ -1,5 +1,6 @@
 <script lang="ts">
-  import * as Card from "#lib/components/ui/card/index.js";
+	import * as Card from '#lib/components/ui/card/index.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import type { Tenant } from '#lib/api.ts';
 	import * as m from '#lib/paraglide/messages.js';
 
@@ -8,7 +9,7 @@
 	}
 
 	type SetupTask = {
-		id: 'company';
+		id: 'company' | 'invite';
 		title: string;
 		description: string;
 		actionLabel: string;
@@ -34,6 +35,18 @@
 				href: `/settings/company?tenant=${tenant.id}`,
 				completed: hasCompanyProfile(tenant),
 				status: 'recommended'
+			},
+			{
+				id: 'invite',
+				title: m.today_setupInviteTitle(),
+				description: m.today_setupInviteDesc(),
+				actionLabel: m.today_setupInviteAction(),
+				href: `/settings/users?tenant=${tenant.id}`,
+				// shortcut: use settings?.members_invited once API exposes it; skip task when indeterminate
+				completed: !!(tenant.settings as Record<string, unknown> | undefined)?.['members_invited']
+					? true
+					: false,
+				status: 'recommended'
 			}
 		];
 
@@ -53,6 +66,12 @@
 	let completedCount = $derived(tasks.filter((task) => task.completed).length);
 	let completionRatio = $derived(tasks.length === 0 ? 0 : (completedCount / tasks.length) * 100);
 	let nextTask = $derived(tasks.find((task) => !task.completed) ?? null);
+
+	function statusVariant(status: SetupTask['status']): 'success' | 'info' | 'pending' {
+		if (status === 'done') return 'success';
+		if (status === 'next') return 'info';
+		return 'pending';
+	}
 
 	function statusLabel(status: SetupTask['status']): string {
 		switch (status) {
@@ -108,10 +127,7 @@
 		>
 			<div class="setup-spotlight-copy">
 				<div class="setup-spotlight-meta flex items-center gap-[0.65rem] flex-wrap mb-[0.55rem]">
-					<span
-						class="task-status shrink-0 py-[0.15rem] px-2 text-xs font-semibold"
-						data-status={nextTask.status}>{statusLabel(nextTask.status)}</span
-					>
+					<Badge variant={statusVariant(nextTask.status)}>{statusLabel(nextTask.status)}</Badge>
 					<span class="setup-spotlight-link font-bold uppercase text-primary"
 						>{nextTask.actionLabel}</span
 					>
@@ -170,10 +186,7 @@
 				<div class="task-content">
 					<div class="task-header flex justify-between gap-2 items-start mb-[0.35rem]">
 						<h4>{task.title}</h4>
-						<span
-							class="task-status shrink-0 py-[0.15rem] px-2 text-xs font-semibold"
-							data-status={task.status}>{statusLabel(task.status)}</span
-						>
+						<Badge variant={statusVariant(task.status)}>{statusLabel(task.status)}</Badge>
 					</div>
 					<p>{task.description}</p>
 				</div>
