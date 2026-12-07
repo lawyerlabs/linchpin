@@ -49,7 +49,7 @@ async function expectDashboardShell(page: Page) {
 	const panels = page.getByTestId('today-panels');
 	await expect(panels.getByRole('heading', { name: 'Due & overdue' })).toBeVisible();
 	await expect(panels.getByRole('heading', { name: 'Waiting on me' })).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'Quick Actions' })).toBeVisible();
+	await expect(page.getByTestId('today-quick-links').getByRole('link', { name: 'Contacts', exact: true })).toBeVisible();
 }
 
 test.describe('Demo Dashboard - Seeded Data Verification', () => {

@@ -163,8 +163,7 @@
 				/>
 			{/key}
 
-			<!-- Quick links: chip group, only shown with ≥1 chip -->
-			<div class="mt-6 flex flex-wrap gap-2">
+			<div class="mt-6 flex flex-wrap gap-2" data-testid="today-quick-links">
 				<Button variant="outline" size="sm" href="/contacts?tenant={selectedTenant.id}">{m.nav_contacts()}</Button>
 			</div>
 		{/if}
