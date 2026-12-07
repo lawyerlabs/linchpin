@@ -101,6 +101,15 @@
 	 * button, so a shadcn overlay opened from a legacy modal shows on top. Drop to 50 in Phase 7.
 	 */
 	--z-overlay: 1100;
+	/* Bottom space the fixed mobile dock (shell/MobileTopBar) occupies; fixed and sticky bottom UI sits above it. */
+	--mobile-dock-offset: 0px;
+}
+
+/* Same breakpoint as the shell's mobile drawer (hooks/is-mobile). Dock: 8px gap + 60px height + 8px clearance. */
+@media (max-width: 1024px) {
+	:root {
+		--mobile-dock-offset: calc(76px + env(safe-area-inset-bottom));
+	}
 }
 
 /*

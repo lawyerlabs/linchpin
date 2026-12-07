@@ -5,6 +5,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { stageTone } from '#lib/components/statusTones.ts';
 	let { tenantId, matterId }: { tenantId: string; matterId?: string } =
 		$props();
 	let rows = $state<MatterActivity[]>([]);
@@ -230,7 +231,7 @@
 						<span
 							>{#if r.status}<Badge
 									title={r.completed ? m.matterActivity_completed() : r.status}
-									variant={r.completed ? 'default' : 'secondary'}
+									variant={stageTone(r.completed)}
 									>{r.status}</Badge
 								>{:else}—{/if}</span
 						>

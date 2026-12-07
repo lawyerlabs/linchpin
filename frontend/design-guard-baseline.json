@@ -47,14 +47,6 @@
     "rawControl": 0,
     "styleLiteral": 10
   },
-  "src/lib/components/OnboardingWizard.svelte": {
-    "hex": 0,
-    "rgb": 0,
-    "palette": 1,
-    "arbitrary": 0,
-    "rawControl": 0,
-    "styleLiteral": 0
-  },
   "src/lib/components/SetupCenter.svelte": {
     "hex": 0,
     "rgb": 0,
@@ -224,12 +216,12 @@
     "styleLiteral": 0
   },
   "src/lib/workflows/WorkflowBoard.svelte": {
-    "hex": 2,
+    "hex": 0,
     "rgb": 0,
     "palette": 0,
     "arbitrary": 1,
     "rawControl": 0,
-    "styleLiteral": 7
+    "styleLiteral": 5
   },
   "src/routes/+error.svelte": {
     "hex": 0,
@@ -346,7 +338,7 @@
   "src/routes/settings/email/+page.svelte": {
     "hex": 0,
     "rgb": 0,
-    "palette": 4,
+    "palette": 0,
     "arbitrary": 1,
     "rawControl": 2,
     "styleLiteral": 0

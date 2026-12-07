@@ -16,6 +16,7 @@
 	import { api, type ProviderKeyStatus } from '#lib/api.ts';
 	import { HttpError } from '#lib/errors.ts';
 	import * as m from '#lib/paraglide/messages.js';
+	import { confirmAction } from '#lib/stores/confirm.svelte.ts';
 	import { parseApiError } from '#lib/utils/tenant.ts';
 
 	let { tenantId }: { tenantId: string } = $props();
@@ -119,7 +120,7 @@
 			kind === 'remove'
 				? m.providerKeys_removeConfirm({ name: provider.label })
 				: m.providerKeys_withdrawConfirm({ name: provider.label });
-		if (!confirm(question)) return;
+		if (!(await confirmAction({ title: question, confirmLabel: kind === 'remove' ? m.providerKeys_remove() : m.providerKeys_withdraw(), destructive: true }))) return;
 		const current = generation;
 		busy = provider.id;
 		error = '';

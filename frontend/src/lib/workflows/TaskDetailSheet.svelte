@@ -4,6 +4,7 @@
 	import type { MatterTask, PatchTaskRequest, TaskColumn, TaskEvent } from '#lib/api.ts';
 	import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { stageTone } from '#lib/components/statusTones.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
@@ -191,7 +192,7 @@
 				<div class="flex flex-wrap items-center gap-2 pt-1">
 					{#if task.high_priority}<Badge variant="outline">{m.taskCard_high()}</Badge>{/if}
 					{#if currentColumn}
-						<Badge variant={currentColumn.completed ? 'success' : 'secondary'}>
+						<Badge variant={stageTone(currentColumn.completed)}>
 							{currentColumn.name}
 						</Badge>
 					{/if}

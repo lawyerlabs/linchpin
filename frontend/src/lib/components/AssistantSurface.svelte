@@ -18,6 +18,7 @@
 	import X from '@lucide/svelte/icons/x';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import * as m from '#lib/paraglide/messages.js';
+	import { confirmAction } from '#lib/stores/confirm.svelte.ts';
 	import { pageLabel, pageSuggestions } from '#lib/utils/aiPageContext.ts';
 	import { api, type AIChatAttachment, type AIChatRequest, type AssistantConversation, type ChatAgent } from '#lib/api.ts';
 	import RecordPicker from '#lib/components/assist/RecordPicker.svelte';
@@ -172,7 +173,7 @@
 	}
 
 	async function deleteChat(row: { id: string; title: string }) {
-		if (!window.confirm(m.assist_deleteConfirm())) return;
+		if (!(await confirmAction({ title: m.assist_deleteChat({ title: row.title }), body: m.assist_deleteConfirm(), confirmLabel: m.common_delete(), destructive: true }))) return;
 		historyError = '';
 		try {
 			await api.deleteAssistantConversation(tenantID, row.id);

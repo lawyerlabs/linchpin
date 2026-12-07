@@ -24,6 +24,7 @@
 	import UserSecurityPanel from '#lib/components/settings/users/UserSecurityPanel.svelte';
 	import { formatDateTime, formatRole, formatStatus } from '#lib/components/settings/users/format.ts';
 	import * as m from '#lib/paraglide/messages.js';
+	import { confirmAction } from '#lib/stores/confirm.svelte.ts';
 	import SettingsPageFrame from '#lib/components/settings/SettingsPageFrame.svelte';
 	import SettingsPageHeader from '#lib/components/settings/SettingsPageHeader.svelte';
 	import { parseApiError } from '#lib/utils/tenant.ts';
@@ -172,7 +173,7 @@
 			return;
 		}
 
-		if (!confirm(isActive ? m.users_confirmRestore({ user: user.user_id }) : m.users_confirmSuspend({ user: user.user_id }))) {
+		if (!(await confirmAction({ title: isActive ? m.users_restore() : m.users_suspend(), body: isActive ? m.users_confirmRestore({ user: user.name ?? user.user_id }) : m.users_confirmSuspend({ user: user.name ?? user.user_id }), confirmLabel: isActive ? m.users_restore() : m.users_suspend(), destructive: !isActive }))) {
 			return;
 		}
 
@@ -199,7 +200,7 @@
 			return;
 		}
 
-		if (!confirm(m.users_confirmRemove({ user: user.user_id }))) {
+		if (!(await confirmAction({ title: m.users_removeUser(), body: m.users_confirmRemove({ user: user.name ?? user.user_id }), confirmLabel: m.users_removeUser(), destructive: true }))) {
 			return;
 		}
 
@@ -277,7 +278,7 @@
 			return;
 		}
 
-		if (!confirm(`Revoke session ${session.id}?`)) {
+		if (!(await confirmAction({ title: m.users_revoke(), body: m.users_confirmRevokeSession({ id: session.id }), confirmLabel: m.users_revoke(), destructive: true }))) {
 			return;
 		}
 
@@ -301,7 +302,7 @@
 			return;
 		}
 
-		if (!confirm(`Revoke all active sessions for ${selectedUserId}?`)) {
+		if (!(await confirmAction({ title: m.users_revokeSessions(), body: m.users_confirmRevokeAllSessions({ user: selectedUser?.name ?? selectedUserId }), confirmLabel: m.users_revokeSessions(), destructive: true }))) {
 			return;
 		}
 
@@ -325,7 +326,7 @@
 			return;
 		}
 
-		if (!confirm(`Revoke API token ${token.name}?`)) {
+		if (!(await confirmAction({ title: m.users_revoke(), body: m.users_confirmRevokeApiToken({ name: token.name }), confirmLabel: m.users_revoke(), destructive: true }))) {
 			return;
 		}
 
@@ -381,7 +382,7 @@
 			return;
 		}
 
-		if (!confirm(`Revoke invitation for ${invitation.email}?`)) {
+		if (!(await confirmAction({ title: m.users_revoke(), body: m.users_confirmRevokeInvitation({ email: invitation.email }), confirmLabel: m.users_revoke(), destructive: true }))) {
 			return;
 		}
 
