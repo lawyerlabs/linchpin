@@ -48,7 +48,7 @@
 		<div role="group" aria-labelledby="settings-group-{group.id}{compact ? '-nav' : ''}">
 			<p
 				id="settings-group-{group.id}{compact ? '-nav' : ''}"
-				class="m-0 px-2.5 pb-1 text-xs font-semibold uppercase tracking-[0.065em] text-muted-foreground"
+				class="m-0 px-2.5 pb-1 text-xs font-semibold uppercase tracking-(--letter-spacing-caps) text-muted-foreground"
 			>
 				{group.label()}
 			</p>

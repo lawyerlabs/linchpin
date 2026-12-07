@@ -79,14 +79,6 @@
     "rawControl": 0,
     "styleLiteral": 0
   },
-  "src/lib/components/settings/SettingsDirectory.svelte": {
-    "hex": 0,
-    "rgb": 0,
-    "palette": 0,
-    "arbitrary": 1,
-    "rawControl": 0,
-    "styleLiteral": 0
-  },
   "src/lib/components/settings/SettingsPageFrame.svelte": {
     "hex": 0,
     "rgb": 0,
@@ -107,7 +99,7 @@
     "hex": 0,
     "rgb": 0,
     "palette": 0,
-    "arbitrary": 20,
+    "arbitrary": 7,
     "rawControl": 0,
     "styleLiteral": 0
   },
@@ -229,7 +221,7 @@
     "palette": 0,
     "arbitrary": 1,
     "rawControl": 0,
-    "styleLiteral": 5
+    "styleLiteral": 3
   },
   "src/routes/+error.svelte": {
     "hex": 0,
@@ -259,7 +251,7 @@
     "hex": 0,
     "rgb": 0,
     "palette": 0,
-    "arbitrary": 8,
+    "arbitrary": 5,
     "rawControl": 0,
     "styleLiteral": 0
   },
@@ -283,7 +275,7 @@
     "hex": 0,
     "rgb": 0,
     "palette": 0,
-    "arbitrary": 5,
+    "arbitrary": 1,
     "rawControl": 0,
     "styleLiteral": 0
   },
@@ -292,14 +284,6 @@
     "rgb": 0,
     "palette": 0,
     "arbitrary": 8,
-    "rawControl": 0,
-    "styleLiteral": 0
-  },
-  "src/routes/settings/email/+page.svelte": {
-    "hex": 0,
-    "rgb": 0,
-    "palette": 0,
-    "arbitrary": 1,
     "rawControl": 0,
     "styleLiteral": 0
   },
@@ -315,7 +299,7 @@
     "hex": 0,
     "rgb": 0,
     "palette": 0,
-    "arbitrary": 12,
+    "arbitrary": 5,
     "rawControl": 0,
     "styleLiteral": 0
   },

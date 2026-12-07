@@ -159,7 +159,7 @@
 	<SettingsPageHeader scope="workspace" title={m.settings_auditTitle()} description={m.settings_auditDesc()} />
 
 	<div
-		class="toolbar flex items-center gap-3 flex-wrap justify-end max-[720px]:justify-start"
+		class="toolbar flex items-center gap-3 flex-wrap justify-end max-md:justify-start"
 		aria-label={m.settings_auditControls()}
 	>
 		<Label class="limit-label text-muted-foreground text-sm font-semibold" for="event-limit"
@@ -167,7 +167,7 @@
 		>
 		<NativeSelect
 			id="event-limit"
-			class="limit-select w-[96px] w-full"
+			class="limit-select w-full"
 			value={eventLimit}
 			onchange={changeEventLimit}
 		>
@@ -224,14 +224,14 @@
 							<Table.Cell data-label={m.settings_auditColTime()}>{formatDateTime(event.created_at)}</Table.Cell>
 							<Table.Cell data-label={m.settings_auditColAction()}>
 								<span
-									class="action-badge inline-flex items-center min-h-7 py-1 px-[0.6rem] bg-primary/10 text-primary font-bold whitespace-nowrap"
+									class="action-badge inline-flex items-center min-h-7 py-1 px-2.5 bg-primary/10 text-primary font-bold whitespace-nowrap"
 									>{formatAction(event.action)}</span
 								>
 							</Table.Cell>
 							<Table.Cell data-label={m.settings_auditColActor()}>{userLabelById(event.actor_user_id, members)}</Table.Cell>
 							<Table.Cell data-label={m.settings_auditColTarget()}>{getTargetLabel(event)}</Table.Cell>
 							<Table.Cell data-label={m.settings_auditColEmail()}>{event.target_email || '-'}</Table.Cell>
-							<Table.Cell data-label={m.settings_auditColDetails()} class="details max-w-[360px] text-muted-foreground"
+							<Table.Cell data-label={m.settings_auditColDetails()} class="details max-w-sm text-muted-foreground"
 								>{formatMetadata(event.metadata)}</Table.Cell
 							>
 						</Table.Row>

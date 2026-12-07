@@ -1240,7 +1240,7 @@
 			left: calc(50% + min(12.8rem, 40vw - 6.4px));
 			bottom: var(--mobile-dock-offset);
 			transform: translateX(-50%);
-			z-index: 30;
+			z-index: var(--z-sticky);
 			width: 48px;
 			height: 48px;
 			padding: 0;
@@ -1260,7 +1260,7 @@
 	/* SVAR omits its count element when a lane has no cards. */
 	.workflow-lanes :global(.wx-column-header:not(:has(.wx-column-summaries)) .wx-title::after) {
 		content: '0';
-		margin-inline-start: 0.5rem;
+		margin-inline-start: var(--spacing-sm);
 		color: var(--muted-foreground);
 		font-weight: normal;
 	}
