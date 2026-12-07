@@ -38,10 +38,10 @@
 	let sortBy = $state<'name' | 'next_key_date' | 'stage'>('next_key_date');
 
 	// Reset filters and close sheet when the tenant actually changes (not on same-tenant data refresh)
-	let prevTenantId = $state('');
+	let prevTenantId = $state(data.tenantId);
 	$effect(() => {
 		const tid = data.tenantId;
-		if (tid === prevTenantId) { prevTenantId = tid; return; }
+		if (tid === prevTenantId) return;
 		prevTenantId = tid;
 		search = '';
 		filterStage = '';
@@ -69,11 +69,12 @@
 		).sort((a, b) => a[1].localeCompare(b[1])),
 	);
 
-	// Reset lawyer filter if the selected lawyer no longer exists in the list
+	// Reset lawyer filter when the select hides (no lawyers) or selected ID disappears
 	$effect(() => {
-		if (filterLawyer && filterLawyer !== UNASSIGNED && !lawyerOptions.some(([id]) => id === filterLawyer)) {
-			filterLawyer = '';
-		}
+		if (!filterLawyer) return;
+		const hidden = !lawyerOptions.length;
+		const gone = filterLawyer !== UNASSIGNED && !lawyerOptions.some(([id]) => id === filterLawyer);
+		if (hidden || gone) filterLawyer = '';
 	});
 
 	let filtered = $derived.by(() => {
@@ -84,8 +85,8 @@
 				return (
 					(!q ||
 						r.name.toLowerCase().includes(q) ||
-						(r.reference ?? '').toLowerCase().includes(q) ||
-						(r.client_name ?? '').toLowerCase().includes(q)) &&
+						r.reference.toLowerCase().includes(q) ||
+						r.client_name.toLowerCase().includes(q)) &&
 					(!filterStage || rStage === filterStage) &&
 					(!filterLawyer ||
 						(filterLawyer === UNASSIGNED ? !r.responsible_lawyer_id : r.responsible_lawyer_id === filterLawyer))
@@ -106,13 +107,8 @@
 					if (!sb) return -1;
 					return sa.localeCompare(sb);
 				}
-				// name — null-safe
-				const na = a.name ?? '';
-				const nb = b.name ?? '';
-				if (!na && !nb) return 0;
-				if (!na) return 1;
-				if (!nb) return -1;
-				return na.localeCompare(nb);
+				// name is non-nullable per the API type
+				return a.name.localeCompare(b.name);
 			});
 	});
 
@@ -260,7 +256,7 @@
 				</NativeSelect>
 			{/if}
 			<NativeSelect aria-label={m.matters_sortBy()} bind:value={sortBy}>
-				<option value="next_key_date">{m.matters_sortKeyDate()}</option>
+				<option value="next_key_date">{m.workspace_keyDate()}</option>
 				<option value="name">{m.matters_sortName()}</option>
 				<option value="stage">{m.matters_sortStage()}</option>
 			</NativeSelect>
