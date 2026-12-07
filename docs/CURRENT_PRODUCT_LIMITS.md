@@ -6,7 +6,7 @@ This is the short current-state gap document for Linchpin (see [Maintaining Linc
 
 ## Current Verified Cap
 
-Linchpin in this repository supports a self-hosted practice-management core: matters and tasks with task boards, contacts, file sharing and document metadata, email/SMTP settings, Registry V2 plugins, outbound webhooks, an internal AI chat agent with MCP server, auth and RBAC, a Go operator CLI (`oli`), and a Svelte dashboard. Finance (ledger, invoicing, payments, banking, tax, reporting) is a separate paid module and is not implemented here.
+Linchpin in this repository supports a self-hosted practice-management core: matters and tasks with task boards, contacts, file sharing and document metadata, email/SMTP settings, Registry V2 plugins, outbound webhooks, an internal AI chat agent with MCP server, auth and RBAC, a Go operator CLI (`oli`), and a Svelte dashboard. Finance (ledger, invoicing, payments, banking, tax, reporting) is a separate module and is not implemented here.
 
 Current gate evidence is maintained in
 [Development Status](./DEVELOPMENT_STATUS.md). That evidence is not a
@@ -17,7 +17,7 @@ for the current branch.
 
 | Area | Current cap | What is still missing |
 | --- | --- | --- |
-| Finance modules | Not implemented in this repository. Finance is a separate paid module. | Finance capabilities are outside this repository's scope and are not verified here. |
+| Finance modules | Not implemented in this repository. Finance is a separate module. | Finance capabilities are outside this repository's scope and are not verified here. |
 | Documents and retention | Document metadata, file upload/download, and per-scope sharing exist. | Retention, legal-hold, review-approval, and evidence-policy workflows are not implemented. |
 | Email | SMTP settings and an `email_log` of outbound messages exist. | Production deliverability, bounce handling, and retry policy are not verified. |
 | Plugins | Registry V2 persisted releases, verification/host-version/dependency gates, bounded archive downloader, webhooks, loopback HTTP runtime, supervised package runtime, and allowlisted environments exist. | Per-runtime bearer auth, SDK contract versioning/startup gates (`docs/plans/2026-10-18-plugin-sdk-runtime-contract.md`), OS-level sandboxing, and broader production isolation remain open. |

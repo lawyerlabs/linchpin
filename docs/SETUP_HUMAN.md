@@ -137,8 +137,16 @@ install command again. Running it again is safe and keeps your data.
 1. On the computer where you installed Tailscale, open the address from Step 3.
 2. You will see **Create owner account**. Enter your name, email, and a strong
    password.
-3. On the dashboard, click **Create Organization**. Enter your firm's name and
-   a short web-address identifier, and optionally pick an industry.
+3. On the dashboard, click **Create Organization** and enter your firm's name
+   and a short web-address identifier. You can leave the industry as
+   **General**.
+4. **Set up your firm** opens. It has four short steps: about you (name and
+   licence), your firm (type, province, size), your practice (practice areas
+   and a short description), and an optional sample matter and starter board.
+   If your install is set up to unlock the AI assistant, an optional
+   **Unlock AI** step appears too.
+   You can skip the sample and finish; every answer can be changed later in
+   Settings.
 
 The first account created becomes the **owner**. After that, sign-up switches
 off. Everyone else joins by invitation (Step 5).
