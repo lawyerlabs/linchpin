@@ -144,6 +144,13 @@
 	--text-3xl: calc(1.875rem * 16 / 14);
 }
 
+/* Below 30rem app.css sets the root to 13px, so the 16/14 rescale above would make spacing 40.86px at min-h-11, not 44px. */
+@media (width < 30rem) {
+	:where([data-slot]:not(.plugin-slot, [data-slot='sidebar-wrapper'], [data-slot='sidebar-inset']), .ui-root, .svar-root, body > .wx-willow-theme) {
+		--spacing: calc(0.25rem * 16 / 13);
+	}
+}
+
 /* Minimal stand-in for Tailwind preflight, scoped to shadcn components. Zero specificity, so legacy rules still win. */
 @layer base {
 	:where([data-slot]:not(.plugin-slot)),

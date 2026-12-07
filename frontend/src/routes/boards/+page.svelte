@@ -25,8 +25,11 @@
 		tenantId ? `/boards/deadlines?tenant=${encodeURIComponent(tenantId)}` : '/boards/deadlines'
 	);
 
+	// Set once history.back() is committed; later replaces would overwrite the dashboard entry.
+	let returningToOrigin = false;
+
 	function syncQuery(state: WorkflowFilterState) {
-		if (!browser) return;
+		if (!browser || returningToOrigin) return;
 		const url = new URL(page.url.href);
 		const pairs: [string, string][] = [
 			['board', state.boardId],
@@ -82,6 +85,7 @@
 			{initialReview}
 			{createRequested}
 			onConsumeCreate={() => {
+				if (returningToOrigin) return;
 				const url = new URL(page.url.href);
 				url.searchParams.delete('create');
 				void goto(url, { shallow: true, replace: true, state: page.state });
@@ -89,6 +93,7 @@
 			{deadlinesHref}
 			onReturnToOrigin={(taskId) => {
 				if (page.state.fromTodayTask !== taskId) return false;
+				returningToOrigin = true;
 				window.history.back();
 				return true;
 			}}

@@ -456,12 +456,14 @@ test.describe('Cross-matter workflow board and personal deadlines (#129)', () =>
 		await expect(page.getByTestId('workflow-card-task-cbca-1')).toBeVisible();
 
 		// Change template leaves existing cards alone and creates updated tasks when applied
+		await page.getByTestId('more-actions-btn').click();
 		await page.getByTestId('manage-templates-btn').click();
 		const tplDialog = page.getByTestId('manage-templates-dialog');
 		await tplDialog.getByLabel('Template item title').first().fill('Updated AML & Conflict Check');
 		await tplDialog.getByRole('button', { name: 'Save template' }).click();
 		await expect(page.getByText('Clear corporate name NUANS search')).toBeVisible();
 		await expect(page.getByText('Updated AML & Conflict Check')).toHaveCount(0);
+		await page.getByTestId('more-actions-btn').click();
 		await page.getByTestId('apply-template-btn').click();
 		const applyDialog = page.getByTestId('apply-template-dialog');
 		await applyDialog.locator('#apply-template-matter').selectOption(MATTER_OBCA);

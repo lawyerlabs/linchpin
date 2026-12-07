@@ -137,11 +137,16 @@
 	}
 </script>
 
+<a
+	href="#main-content"
+	class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-foreground focus:outline-2 focus:outline-offset-2 focus:outline-ring"
+>{m.layout_skipToMain()}</a>
+
 {#if isAuthenticated}
 	<Sidebar.Provider bind:open={sidebarOpen} onOpenChange={persistSidebar} class="app-authenticated">
 		<WorkspaceSearch bind:this={search} {nav} />
 		<AppSidebar {nav} onSearch={() => search?.openSearch()} onLogout={handleLogout} oncreate={() => (showCreate = true)} />
-		<Sidebar.Inset class="min-w-0 pb-8 max-lg:pb-[calc(var(--mobile-dock-offset)+4rem)]">
+		<Sidebar.Inset id="main-content" tabindex={-1} class="min-w-0 pb-8 max-lg:pb-[calc(var(--mobile-dock-offset)+4rem)]">
 			<MobileTopBar {nav} oncreate={() => (showCreate = true)} askOpen={chatOpen} onAsk={$aiEnabled ? () => (chatOpen = !chatOpen) : undefined} onLogout={handleLogout} onSearch={() => search?.openSearch()} />
 			<div class="pt-8 max-lg:pt-4">
 				{#if chatTenant && ($tenantRole === 'owner' || $tenantRole === 'admin')}
@@ -165,7 +170,8 @@
 	</Sidebar.Provider>
 {:else}
 	<div class="app">
-		<main class="main-content">
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex: tabindex=-1 lets the skip link move focus to this main -->
+		<main id="main-content" tabindex={-1} class="main-content">
 			{@render children()}
 		</main>
 	</div>

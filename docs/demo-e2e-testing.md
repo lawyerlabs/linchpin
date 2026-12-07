@@ -88,6 +88,8 @@ The loop uses these environment variables:
 | `PUBLIC_API_URL` | `http://localhost:8080` | Backend API URL |
 | `DEMO_RESET_SECRET` | `test-demo-secret` | Secret for the demo reset API |
 
+Specs that send API mutations (create, update, delete) must have `PUBLIC_API_URL` set explicitly to the API you intend to change. Do not rely on the `http://localhost:8080` default. The contacts cleanup guard fails closed when it is unset, and other mutating specs can otherwise write to whatever answers on that port.
+
 ## Demo Users
 
 The auth setup project authenticates all four demo users and stores state under `frontend/.auth/`.

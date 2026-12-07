@@ -945,6 +945,19 @@ button:disabled {
 		border-bottom: none;
 	}
 
+	/* Matter title is the card heading: full width, wraps, not pushed to the edge */
+	.table-mobile-cards th.matter-title-cell {
+		display: block;
+		text-align: left;
+		font-weight: 600;
+		overflow-wrap: anywhere;
+		padding-bottom: 0.5rem;
+	}
+
+	.table-mobile-cards th.matter-title-cell::before {
+		display: none;
+	}
+
 	.data-table-card {
 		overflow: visible;
 		padding: calc(var(--spacing-xs) * 3);

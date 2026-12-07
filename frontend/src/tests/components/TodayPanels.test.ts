@@ -92,6 +92,33 @@ describe('TodayPanels', () => {
 		expect(await screen.findByText(/Nothing due/)).toBeInTheDocument();
 	});
 
+	it('offers the review queue as the next step when nothing waits for me', async () => {
+		apiMock.listDeadlines.mockResolvedValue(pageOf([]));
+		apiMock.listTasks.mockResolvedValue(pageOf([]));
+		render(TodayPanels, { tenantId: 't-1' });
+
+		const waiting = await screen.findByRole('region', { name: 'Waiting on me' });
+		expect(await within(waiting).findByText(m.today_nothingWaitingDesc())).toBeInTheDocument();
+		expect(within(waiting).getByRole('link', { name: 'Review queue' })).toHaveAttribute(
+			'href',
+			'/boards?needs_my_review=true&tenant=t-1'
+		);
+	});
+
+	it('names the pin and flag controls with their tooltip copy', async () => {
+		const row = task('t-1', 'Review letter', 'm-1', '2026-12-03');
+		apiMock.listTasks.mockResolvedValue(pageOf([{ ...row }]));
+		apiMock.listDeadlines.mockResolvedValue(pageOf([]));
+		render(TodayPanels, { tenantId: 't-1', role: 'accountant' });
+		const pin = (await screen.findAllByRole('button', { name: 'Pin Review letter' }))[0];
+		expect(pin).toHaveAttribute('aria-pressed', 'false');
+		expect(pin).toHaveAccessibleName('Pin Review letter');
+		const flag = (await screen.findAllByRole('button', { name: 'High priority for Review letter' }))[0];
+		expect(flag).toHaveAttribute('aria-pressed', 'false');
+		expect(m.boards_pinLabel()).toBe('Pin to top');
+		expect(m.boards_flagLabel()).toBe('Flag as high priority');
+	});
+
 	it('shows recent matters in visit order and drops matters the viewer can no longer see', async () => {
 		apiMock.listDeadlines.mockResolvedValue(pageOf([]));
 		apiMock.listTasks.mockResolvedValue(pageOf([]));

@@ -13,7 +13,9 @@
 	import * as Sidebar from '#lib/components/ui/sidebar/index.ts';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { tenantSwitchUrl } from '#lib/utils/tenant.ts';
-	import { api, type TenantMembership } from '#lib/api.ts';
+	import { get } from 'svelte/store';
+	import { getMemberships, cachedMemberships } from '#lib/stores/role.ts';
+	import type { TenantMembership } from '#lib/api.ts';
 	import * as m from '#lib/paraglide/messages.js';
 
 	interface Props {
@@ -21,8 +23,9 @@
 	}
 
 	let { oncreate }: Props = $props();
-	let tenants = $state<TenantMembership[]>([]);
-	let isLoading = $state(true);
+	// A remounted switcher starts from the cached list, so it never shows "…" when the data is already known.
+	let tenants = $state<TenantMembership[]>(get(cachedMemberships) ?? []);
+	let isLoading = $state(get(cachedMemberships) === null);
 
 	const sidebar = Sidebar.useSidebar();
 
@@ -36,24 +39,24 @@
 	);
 
 	$effect(() => {
-		loadTenants();
+		if (isLoading) loadTenants();
 	});
 
-	// A firm created from the shell dialog is in the URL before it is in this list: reload once per unknown id.
+	// A firm created from the shell dialog is in the URL before it is in this list: refresh once per unknown id.
 	let reloadedFor: string | null = null;
 	$effect(() => {
 		const id = page.url.searchParams.get('tenant');
 		if (isLoading || !id || id === reloadedFor || tenants.some((t) => t.tenant.id === id)) return;
 		reloadedFor = id;
-		loadTenants();
+		loadTenants(true);
 	});
 
-	async function loadTenants() {
+	// Keeps the current list on screen until the refreshed one arrives; only a failure with no data clears it.
+	async function loadTenants(refresh = false) {
 		try {
-			isLoading = true;
-			tenants = await api.getMyTenants();
+			tenants = await getMemberships(refresh);
 		} catch {
-			tenants = [];
+			if (isLoading) tenants = [];
 		} finally {
 			isLoading = false;
 		}

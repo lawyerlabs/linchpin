@@ -143,6 +143,14 @@ describe('Personal passkeys', () => {
 		expect(screen.getByText('Laptop')).toBeVisible();
 	});
 
+	it('announces a loading status with a skeleton while passkeys load', async () => {
+		mockApi.listPasskeys.mockReturnValue(new Promise(() => {}));
+		render(PersonalPasskeys);
+		expect(await screen.findByRole('status')).toHaveAttribute('aria-busy', 'true');
+		expect(screen.getByText('Loading...', { selector: '.sr-only' })).toBeInTheDocument();
+		expect(screen.queryByText('You have no passkeys yet.')).toBeNull();
+	});
+
 	it('explains when the server has passkeys turned off', async () => {
 		mockApi.listPasskeys.mockRejectedValue(new HttpError('Passkeys are not configured', 503));
 		render(PersonalPasskeys);
