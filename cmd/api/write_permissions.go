@@ -50,6 +50,12 @@ func tenantWriteRule(method, subPath string) writeRule {
 	if method == http.MethodPost && subPath == "ai/chat" {
 		return writeRule{exempt: true}
 	}
+	// Assistant module chat is read-only for workspace data, and history deletes are
+	// scoped to the caller's own conversations by the host.
+	if (method == http.MethodPost && subPath == "modules/assistant/chat") ||
+		(method == http.MethodDelete && len(segments) == 4 && subPath == "modules/assistant/conversations/"+last) {
+		return writeRule{exempt: true}
+	}
 	if exemptSegments[first] {
 		return writeRule{exempt: true}
 	}
