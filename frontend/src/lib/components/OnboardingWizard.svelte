@@ -5,6 +5,8 @@
 	import { shouldShowAssistantUnlock } from '#lib/assistant-unlock.ts';
 	import AssistantUnlock from '#lib/components/AssistantUnlock.svelte';
 	import * as m from '#lib/paraglide/messages.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { starterTone } from '#lib/components/statusTones.ts';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -453,7 +455,7 @@
 							<span class="font-medium">{starter.name}</span>
 							<span class="text-muted-foreground">{starter.description}</span>
 							{#if !starter.reviewed}
-								<span class="text-xs text-amber-700">{m.practiceOnboarding_draftBadge()}</span>
+								<Badge variant={starterTone(false)} class="h-auto whitespace-normal">{m.practiceOnboarding_draftBadge()}</Badge>
 							{/if}
 						</span>
 					</label>
