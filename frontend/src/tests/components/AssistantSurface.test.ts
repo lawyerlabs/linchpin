@@ -135,6 +135,30 @@ describe('assistant module chat', () => {
 		]);
 	});
 
+	it('replays earlier attachments in the history of the next turn', async () => {
+		await openModule();
+		mockApi.search.mockResolvedValue({ matters: [{ id: 'm-1', name: 'Smith v. Jones', client_name: 'Smith' }], tasks: [] });
+		mockApi.streamAssistantChat.mockImplementation(async (_t: string, _b: unknown, o: StreamOptions) => {
+			o.onDelta('ok');
+			return { text: 'ok' };
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Attach a record' }));
+		await fireEvent.input(await screen.findByPlaceholderText('Search records…'), { target: { value: 'Smith' } });
+		await fireEvent.click(await screen.findByText('Smith v. Jones'));
+		await fireEvent.input(screen.getByRole('textbox'), { target: { value: 'summarize' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+		await waitFor(() => expect(mockApi.streamAssistantChat).toHaveBeenCalledTimes(1));
+		await screen.findByText('ok');
+		await fireEvent.input(screen.getByRole('textbox'), { target: { value: 'and the deadlines?' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+		await waitFor(() => expect(mockApi.streamAssistantChat).toHaveBeenCalledTimes(2));
+		expect(mockApi.streamAssistantChat.mock.calls[1][1].history[0]).toEqual({
+			role: 'user',
+			content: 'summarize',
+			attachments: [{ type: 'matter', id: 'm-1', label: 'Smith v. Jones' }]
+		});
+	});
+
 	it('shows the 503 feedback error inline and keeps the draft', async () => {
 		await openModule();
 		mockApi.streamAssistantChat.mockImplementation(async (_t: string, _b: unknown, o: StreamOptions) => {

@@ -19,11 +19,10 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import { pageLabel, pageSuggestions } from '#lib/utils/aiPageContext.ts';
-	import { goto } from '$app/navigation';
 	import { api, type AIChatAttachment, type AIChatRequest, type AssistantConversation, type ChatAgent } from '#lib/api.ts';
 	import RecordPicker from '#lib/components/assist/RecordPicker.svelte';
 	import { parseApiError } from '#lib/utils/tenant.ts';
-	import { chatErrorMessage, chatNavigationTarget } from '#lib/utils/aiChat.ts';
+	import { chatErrorMessage } from '#lib/utils/aiChat.ts';
 	import { renderMarkdown } from '#lib/utils/markdown.ts';
 	import { HttpError } from '#lib/errors.ts';
 
@@ -90,7 +89,6 @@
 	/** Current conversation. remoteID is set once the module saves it. */
 	let current = $state<{ id: number; agent: string; remoteID?: string; messages: Turn[] }>({ id: 0, agent: '', messages: [] });
 	let nextChatID = 0;
-	let conversations = $state<AssistantConversation[]>([]);
 	let remoteRows = $state<{ id: string; title: string; agent: string; updated_at: string }[]>([]);
 
 	const enabledAgents = $derived(agents.filter((agent) => agent.enabled && agent.available));
@@ -215,7 +213,7 @@
 		const historyToSend = (retry ? history.slice(0, -2) : history)
 			.filter((t) => t.state !== 'failed' && t.content)
 			.slice(-MAX_HISTORY)
-			.map((t) => ({ role: t.role, content: t.content }));
+			.map((t) => ({ role: t.role, content: t.content, ...(t.attachments?.length ? { attachments: t.attachments } : {}) }));
 
 		if (retry) {
 			history.pop();
@@ -441,7 +439,7 @@
 			{/if}
 			{#if msg.error && !msg.state}<p role="alert" class="chat-msg-error">{msg.error}</p>{/if}
 			{#if msg.state === 'stopped'}
-				<p class="chat-msg-note">Stopped.</p>
+				<p class="chat-msg-note">{m.assist_stopped()}</p>
 			{:else if msg.state === 'failed'}
 				<p class="chat-msg-error">{msg.error}</p>
 				{#if msg === history.at(-1)}

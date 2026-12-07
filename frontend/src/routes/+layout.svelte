@@ -145,7 +145,7 @@
 		{#if $aiEnabled}
 			{#key chatTenant}
 				{#key $authStore.refreshToken}
-					<ChatBubble bind:open={chatOpen} assistant={assistantModule ? { readOnly: !assistantModule.access.write } : null} />
+					<ChatBubble bind:open={chatOpen} assistant={assistantModule?.access.enabled ? { readOnly: !assistantModule.access.write } : null} />
 				{/key}
 			{/key}
 		{/if}

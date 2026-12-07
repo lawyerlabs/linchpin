@@ -224,6 +224,7 @@
 					{/if}
 				</div>
 			{/if}
+			<!-- 0 means no history store (core without the module); the server only accepts 1–3650. -->
 			{#if savedDays}
 				<div class="grid gap-2 border-b pb-4">
 					<label for="chat-retention-days" class="text-sm font-semibold">{m.assist_retentionLabel()}</label>
