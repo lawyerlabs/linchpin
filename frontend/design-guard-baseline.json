@@ -236,7 +236,7 @@
     "rgb": 0,
     "palette": 0,
     "arbitrary": 1,
-    "rawControl": 4,
+    "rawControl": 0,
     "styleLiteral": 0
   },
   "src/routes/+layout.svelte": {
@@ -252,7 +252,7 @@
     "rgb": 0,
     "palette": 0,
     "arbitrary": 0,
-    "rawControl": 6,
+    "rawControl": 0,
     "styleLiteral": 17
   },
   "src/routes/admin/plugins/+page.svelte": {
@@ -260,7 +260,7 @@
     "rgb": 0,
     "palette": 0,
     "arbitrary": 8,
-    "rawControl": 14,
+    "rawControl": 0,
     "styleLiteral": 0
   },
   "src/routes/contacts/+page.svelte": {
@@ -268,15 +268,7 @@
     "rgb": 0,
     "palette": 0,
     "arbitrary": 1,
-    "rawControl": 8,
-    "styleLiteral": 0
-  },
-  "src/routes/contacts/[contactID]/matters/+page.svelte": {
-    "hex": 0,
-    "rgb": 0,
-    "palette": 0,
-    "arbitrary": 0,
-    "rawControl": 2,
+    "rawControl": 0,
     "styleLiteral": 0
   },
   "src/routes/dashboard/+page.svelte": {
@@ -284,15 +276,7 @@
     "rgb": 0,
     "palette": 0,
     "arbitrary": 5,
-    "rawControl": 4,
-    "styleLiteral": 0
-  },
-  "src/routes/invite/+page.svelte": {
-    "hex": 0,
-    "rgb": 0,
-    "palette": 0,
-    "arbitrary": 0,
-    "rawControl": 2,
+    "rawControl": 0,
     "styleLiteral": 0
   },
   "src/routes/login/+page.svelte": {
@@ -300,23 +284,7 @@
     "rgb": 0,
     "palette": 0,
     "arbitrary": 1,
-    "rawControl": 3,
-    "styleLiteral": 0
-  },
-  "src/routes/matters/+page.svelte": {
-    "hex": 0,
-    "rgb": 0,
-    "palette": 0,
-    "arbitrary": 0,
-    "rawControl": 1,
-    "styleLiteral": 0
-  },
-  "src/routes/matters/[matterID]/+page.svelte": {
-    "hex": 0,
-    "rgb": 0,
-    "palette": 0,
-    "arbitrary": 0,
-    "rawControl": 2,
+    "rawControl": 0,
     "styleLiteral": 0
   },
   "src/routes/settings/audit/+page.svelte": {
@@ -332,7 +300,7 @@
     "rgb": 0,
     "palette": 0,
     "arbitrary": 8,
-    "rawControl": 6,
+    "rawControl": 0,
     "styleLiteral": 0
   },
   "src/routes/settings/email/+page.svelte": {
@@ -340,7 +308,7 @@
     "rgb": 0,
     "palette": 0,
     "arbitrary": 1,
-    "rawControl": 2,
+    "rawControl": 0,
     "styleLiteral": 0
   },
   "src/routes/settings/plugins/+page.svelte": {
@@ -348,15 +316,7 @@
     "rgb": 0,
     "palette": 0,
     "arbitrary": 1,
-    "rawControl": 3,
-    "styleLiteral": 0
-  },
-  "src/routes/settings/security/+page.svelte": {
-    "hex": 0,
-    "rgb": 0,
-    "palette": 0,
-    "arbitrary": 0,
-    "rawControl": 1,
+    "rawControl": 0,
     "styleLiteral": 0
   },
   "src/routes/settings/users/+page.svelte": {
@@ -364,7 +324,7 @@
     "rgb": 0,
     "palette": 0,
     "arbitrary": 12,
-    "rawControl": 3,
+    "rawControl": 0,
     "styleLiteral": 0
   },
   "src/tailwind.css": {

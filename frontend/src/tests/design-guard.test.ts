@@ -68,6 +68,12 @@ describe('countLine – rawControl (routes only)', () => {
   it('counts select and textarea', () => {
     expect(countLine('<select name="x"><textarea>', true).rawControl).toBe(2);
   });
+  it('ignores ui/ components, which are capitalised', () => {
+    expect(countLine('<Button type="submit"><Input id="x" /><NativeSelect><Textarea>', true).rawControl).toBe(0);
+  });
+  it('counts a raw tag whose attributes wrap to the next line', () => {
+    expect(countLine('\t<input', true).rawControl).toBe(1);
+  });
 });
 
 // helper: sum all counts from styleLiteralCounts
