@@ -1,5 +1,5 @@
 ---
-name: LegalX
+name: Linchpin
 mode: operate
 description: An intentionally structured legal-work platform where professional judgment remains visible and in control.
 base: shadcn-svelte (Tailwind v4) with @lawtrepreneur/ui token roles
@@ -46,11 +46,11 @@ typography:
 radius: "0.5rem"
 ---
 
-# LegalX authenticated application
+# Linchpin authenticated application
 
 ## Purpose
 
-LegalX is an intentionally structured legal-work platform where professional judgment remains visible and in control. The interface optimizes legal record clarity, review state, evidence, and predictable workflows. It is an Operate-mode professional instrument, not a marketing surface.
+Linchpin is an intentionally structured legal-work platform where professional judgment remains visible and in control. The interface optimises legal record clarity, review state, evidence, and predictable workflows. It is an Operate-mode professional instrument, not a marketing surface.
 
 ## North star
 
@@ -58,7 +58,7 @@ LegalX is an intentionally structured legal-work platform where professional jud
 
 ## System
 
-The app uses the **shadcn-svelte** look on **Tailwind CSS v4**. Token role names follow shadcn and the shared `@lawtrepreneur/ui` package (`~/sites/shared/packages/ui/src/tokens.css`). This app vendors that file and overrides its values with the LegalX brand below. The shared values are defaults, not policy (shared ADR-0002).
+The app uses the **shadcn-svelte** look on **Tailwind CSS v4**. Token role names follow shadcn and the shared `@lawtrepreneur/ui` package (`~/sites/shared/packages/ui/src/tokens.css`). This app vendors that file and overrides its values with the Linchpin brand below. The shared values are defaults, not policy (shared ADR-0002).
 
 Component ownership:
 
@@ -75,11 +75,13 @@ Values are in the front matter. These rules govern use.
 - **Surfaces.** `background` is the white working space. `card` and `popover` are also white and are separated by `border`, not by tint. `muted` and `secondary` are the raised neutral (#f1f3f5) for quiet regions, table headers, and secondary buttons. `sidebar` is a slightly cooler neutral.
 - **Primary.** Navy `#1a3a5c` carries primary actions and intentional emphasis only. Do not use it for decoration or large fills.
 - **Ring.** Focus blue `#0e5a96` is used only for keyboard focus.
-- **Status roles.** `success`, `warning`, `destructive`, `info`, and `pending` communicate state. `info` replaces the former "verification" role. `pending` (violet) means "pending review" and is a LegalX extension to the shared token set. Status colour is never the only signal; always pair it with a text label or icon with an accessible name.
+- **Status roles.** `success`, `warning`, `destructive`, `info`, and `pending` communicate state. `info` replaces the former "verification" role. `pending` (violet) means "pending review" and is a Linchpin extension to the shared token set. Status colour is never the only signal; always pair it with a text label or icon with an accessible name.
 - **Status badges.** Pill-shaped (the shadcn default). Use a tinted background with role-coloured text and border: `bg-<role>/10 text-<role> border-<role>/30`. Solid fills with `<role>-foreground` text are reserved for primary-weight actions, such as a destructive confirm button.
 - **No decoration.** No gradients and no glassmorphism.
 
-Why the brand overrides the shared defaults: the shared zinc `success`, `info`, and `warning` values measure 3.5:1, 3.3:1, and 2.9:1 against white, which fails WCAG AA for text. The LegalX values measure 6.5:1, 8.4:1, and 6.7:1. Navy primary measures 11.6:1, and `muted-foreground` measures 5.8:1.
+A parallel token PR will raise the `--border` and `--input` values to meet the WCAG 1.4.11 3:1 minimum via a dedicated control-border token; dividers and card rings stay at the current light value.
+
+Why the brand overrides the shared defaults: the shared zinc `success`, `info`, and `warning` values measure 3.5:1, 3.3:1, and 2.9:1 against white, which fails WCAG AA for text. The Linchpin values measure 6.5:1, 8.4:1, and 6.7:1. Navy primary measures 11.6:1, and `muted-foreground` measures 5.8:1.
 
 Dark mode is out of scope. The shared `.dark` block is incomplete, and this app does not ship a `.dark` class until every role above has a verified dark value.
 
@@ -94,7 +96,7 @@ Dark mode is out of scope. The shared `.dark` block is incomplete, and this app 
   - Labels use `text-sm` at 500 weight, shadcn `Label`.
   - Sidebar group labels use the eyebrow treatment: `text-xs`, 600 weight, 0.065em tracking, uppercase, `muted-foreground`.
 - **Numbers.** Amounts use `tabular-nums` and are right-aligned in tables.
-- **Newsreader (serif)** is used only for issued-document artifacts:
+- **Newsreader (serif)** is used only for issued-document artefacts:
   - document titles and firm names on issued PDFs;
   - printed report titles and section openers;
   - on-screen previews of those issued documents.
@@ -140,13 +142,24 @@ Data-heavy workflows (the board, grids) may use the full content width.
 
 - **Page header.** `WorkflowHero` is the canonical page header for authenticated workflows. It holds an optional eyebrow, a concise title, a one-sentence description, a status or key figures, and a small action group. It is a work header, not a marketing hero.
 - **Forms.** Use shadcn `Field`. Labels sit above controls. Helper text uses `muted-foreground`. Validation appears next to the affected field (`aria-invalid`, `aria-describedby`) and also in a summary on long forms.
-- **Destructive actions** use the `destructive` variant and sit apart from primary save actions. Irreversible accounting actions (void, reverse, close period) go through `AlertDialog` with an explicit consequence statement.
+- **Destructive actions** use the `destructive` variant and sit apart from primary save actions. Irreversible actions (void, reverse, close period) go through `AlertDialog` with an explicit consequence statement. Never use `window.confirm()`.
 - **Grids.** SVAR Grid is read-only. Values are never edited in a grid cell. All writes go through the existing forms and API validation.
+
+## Shared patterns
+
+These patterns are being standardised across all authenticated surfaces:
+
+- **PageHeader** — one `WorkflowHero` per page: title, optional description, action group. No bare `h1` pages.
+- **ConfirmDialog** — destructive confirmations use `AlertDialog` with a consequence statement. `window.confirm()` is banned.
+- **EmptyState** — icon, one-line reason, one primary CTA. No bare muted-text placeholders.
+- **Skeleton loading** — replace bare "Loading…" text with skeleton shapes matched to the content region.
+- **StatusBadge** — always use semantic role tokens (`success`, `warning`, `destructive`, `info`, `pending`). Raw palette classes (`bg-green-100`, `text-amber-700`) are banned.
+- **No hardcoded values** — no literal px/rem in `<style>` blocks, no hex/rgb outside tokens.css, no raw `<button>`/`<input>`/`<select>` where shadcn-svelte primitives exist. A design-guard ratchet in CI prevents new violations.
 
 ## Focus, motion, and accessibility
 
 - **Focus.** Focus is always visible. shadcn's default focus style is a translucent ring (`ring-ring/50`), which may not reach 3:1 contrast. Override it with a solid 2px `ring` outline with a 2px offset (matching the shared ux-reference `--focus-width` and `--focus-offset`).
-- **Motion.** Hover and focus transitions take 120ms; expansion and overlays take up to 180ms. Never animate layout or record counts. Honour `prefers-reduced-motion`.
+- **Motion.** Hover and focus transitions take 120ms; expansion and overlays take up to 180ms. Never animate layout or record counts. All transitions respect `prefers-reduced-motion`; use `@media (prefers-reduced-motion: reduce)` guards in app.css and component styles.
 - **Contrast.** Text and controls meet WCAG AA (4.5:1 for text, 3:1 for non-text UI). Any SVAR widget that cannot meet these rules after theming is wrapped or dropped.
 
 ## Responsive behaviour
