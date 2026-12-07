@@ -16,6 +16,11 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      # The self-hosted runner has no node; the edition link test needs it.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
       - name: No go.mod or replace inside ee/
         run: |
           if find ee/ -name 'go.mod' | grep -q .; then echo "ee/ must not contain go.mod files"; exit 1; fi
