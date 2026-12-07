@@ -602,7 +602,7 @@ The physical desktop, mobile, and hardware-key pilot is **pending**. Automated v
 
 ### Third-party licenses in images
 
-Release images ship license notices under `/app/licenses` (LICENSE, `THIRD_PARTY_NOTICES_GO.txt`, `THIRD_PARTY_NOTICES_JS.txt`). To inspect a built image:
+Release images ship license notices under `/app/licenses` (LICENSE, `THIRD_PARTY_NOTICES_GO.txt`). To inspect a built image:
 
 ```bash
 docker run --rm --entrypoint ls <image> -l /app/licenses

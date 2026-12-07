@@ -186,8 +186,7 @@ These are the main API settings. [Deployment](docs/DEPLOYMENT.md) and [Self-Host
 | `CREDENTIALS_MASTER_KEY` | Key that encrypts tenant credentials | unset |
 | `WEBAUTHN_RP_ID`, `WEBAUTHN_RP_ORIGINS` | Turn on passkeys for this host and its origins | unset (passkeys off) |
 | `PASSWORD_RESET_BASE_URL` | Frontend reset URL used in password reset emails | unset |
-| `PASSWORD_RESET_SMTP_*` | Installation SMTP settings for password reset and Product Feedback email | unset |
-| `AI_FEEDBACK_RECIPIENT` | Private Product Feedback mailbox. Requires installation SMTP settings. | unset |
+| `PASSWORD_RESET_SMTP_*` | Installation SMTP settings for password reset email | unset |
 | `PASSWORD_RESET_EXPOSE_TOKEN` | Return reset tokens in API responses for local/dev only | `false` |
 
 ---

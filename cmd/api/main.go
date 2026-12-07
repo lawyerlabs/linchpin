@@ -342,9 +342,7 @@ func buildInstalledAPIApplication(ctx context.Context, cfg *Config, pgxPool *pgx
 	webhookService.RegisterPluginHooks(pluginService.GetHookRegistry())
 
 	// AI agent: each chat turn runs on the client built from the tenant's assignment (see handlers_ai.go).
-	aiAgentInstance := ai.NewAgentWithLogger(nil, ai.Services{
-		Contacts: contactsService,
-	}, log.Logger)
+	aiAgentInstance := ai.NewAgentWithLogger(nil, log.Logger)
 
 	taskDB, err := database.NewGormDBFromPool(ctx, pgxPool)
 	if err != nil {
@@ -358,12 +356,15 @@ func buildInstalledAPIApplication(ctx context.Context, cfg *Config, pgxPool *pgx
 			return nil, err
 		}
 	}
+	// Chat history tables come from the assistant module's migrations (ADR-012).
+	var chatHistory *ai.History
+	if _, ok := modules.Installed[aiModuleID]; ok {
+		chatHistory = &ai.History{DB: taskDB}
+	}
 	// Create handlers
-	handlers := &Handlers{licensing: licensing, moduleDB: taskDB,
+	handlers := &Handlers{chatHistory: chatHistory, licensing: licensing, moduleDB: taskDB,
 		agentMembers:             tenant.NewGORMRepository(taskDB),
-		chatHistory:              &ai.History{DB: taskDB},
 		taskRepo:                 taskRepo,
-		feedbackDelivery:         configureProductFeedback(taskDB, cfg.PasswordReset.SMTPConfig, os.Getenv("AI_FEEDBACK_RECIPIENT")),
 		taskSearch:               taskRepo,
 		tokenService:             tokenService,
 		passkeyService:           passkeyService,
@@ -380,7 +381,7 @@ func buildInstalledAPIApplication(ctx context.Context, cfg *Config, pgxPool *pgx
 		credentialService:        credentialService,
 		tenantService:            tenantService,
 		contactsService:          contactsService,
-		agentDraftProvider:       workspaceDraftResolver(credentialService),
+		draftCompleter:           workspaceDraftResolver(credentialService),
 		chatLLM:                  chatLLMResolver(credentialService),
 		agentDocumentStore:       documentStore,
 		workspaceFiles:           documents.NewWorkspaceFiles(taskDB, documentStore),
@@ -668,9 +669,6 @@ func setupRouter(cfg *Config, h *Handlers, tokenService *auth.TokenService) *chi
 				r.Route("/ai", func(r chi.Router) {
 					r.Use(h.requireAIEnabled)
 					r.With(h.RequireTenantPermission(canViewReportsRule)).Post("/chat", h.AIChat)
-					r.Get("/conversations", h.ListChatHistory)
-					r.Get("/conversations/{conversationID}", h.GetChatHistory)
-					r.Delete("/conversations/{conversationID}", h.DeleteChatHistory)
 				})
 				r.Get("/search", h.Search)
 
@@ -747,11 +745,6 @@ func setupRouter(cfg *Config, h *Handlers, tokenService *auth.TokenService) *chi
 			r.Put("/tenants/{tenantID}", h.UpdateTenant)
 		})
 	})
-
-	// Offer task tools only in builds containing the Stage 2 routes.
-	if r.Match(chi.NewRouteContext(), http.MethodGet, "/api/v1/tenants/check/tasks") {
-		h.chatTaskPort = cfg.Port
-	}
 	return r
 }
 

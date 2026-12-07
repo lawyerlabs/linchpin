@@ -6,50 +6,26 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
-	"github.com/google/uuid"
 	"github.com/rs/zerolog"
-
-	"github.com/lawyerlabs/linchpin/internal/contacts"
 )
 
-// Services is the subset of domain services the agent can call.
-type Services struct {
-	Contacts *contacts.Service
-}
-
-// ChatRequest is a single user turn sent from the frontend.
+// ChatRequest is a single user turn sent from the frontend. Core serves only the
+// Workspace Guide; other agents come from the assistant module.
 type ChatRequest struct {
-	SaveConversation bool         `json:"save_conversation,omitempty"`
-	ConversationID   string       `json:"conversation_id,omitempty"`
-	Agent            string       `json:"agent,omitempty"`
-	SendFeedback     bool         `json:"send_feedback,omitempty"`
-	FeedbackID       string       `json:"feedback_id,omitempty"`
-	FeedbackPage     string       `json:"feedback_page,omitempty"`
-	FeedbackReply    bool         `json:"feedback_reply,omitempty"`
-	Legacy           bool         `json:"-"`
-	TaskSession      *TaskSession `json:"-"`
-	TasksOnly        bool         `json:"-"`
-	Message          string       `json:"message"`
-	History          []Message    `json:"history"`      // prior turns (user+assistant pairs)
-	PageContext      string       `json:"page_context"` // e.g. "matters" or "tasks"
-	Attachments      []Attachment `json:"attachments,omitempty"`
-	Model            string       `json:"-"` // set server-side from the agent's assignment
-	TenantID         string       `json:"-"` // set from URL param by handler
-	SchemaName       string       `json:"-"` // set from tenant lookup by handler
-	UserID           string       `json:"-"` // set from JWT claims by handler
+	Agent       string    `json:"agent,omitempty"`
+	Message     string    `json:"message"`
+	History     []Message `json:"history"`      // prior turns (user+assistant pairs)
+	PageContext string    `json:"page_context"` // e.g. "dashboard" or "settings"
+	Model       string    `json:"-"`            // set server-side from the agent's assignment
+	TenantID    string    `json:"-"`            // set from URL param by handler
+	UserID      string    `json:"-"`            // set from JWT claims by handler
 }
 
 // ChatReply is returned to the frontend.
 type ChatReply struct {
-	ConversationID       string     `json:"conversation_id,omitempty"`
-	HistorySaveFailed    bool       `json:"history_save_failed,omitempty"`
-	FeedbackReplyAddress string     `json:"feedback_reply_address,omitempty"`
-	FeedbackID           string     `json:"feedback_id,omitempty"`
-	FeedbackPreview      string     `json:"feedback_preview,omitempty"`
-	Text                 string     `json:"text"`
-	Navigate             *NavAction `json:"navigate,omitempty"`
+	Text     string     `json:"text"`
+	Navigate *NavAction `json:"navigate,omitempty"`
 }
 
 // NavAction tells the frontend to route to a path.
@@ -58,21 +34,20 @@ type NavAction struct {
 	Label string `json:"label"`
 }
 
-// Agent runs a bounded tool-calling loop for one chat turn.
+// Agent runs a bounded tool-calling loop for one Workspace Guide turn.
 type Agent struct {
-	llm      Chatter
-	services Services
-	log      zerolog.Logger
+	llm Chatter
+	log zerolog.Logger
 }
 
 // NewAgent creates an Agent.
-func NewAgent(llm Chatter, svc Services) *Agent {
-	return &Agent{llm: llm, services: svc, log: zerolog.Nop()}
+func NewAgent(llm Chatter) *Agent {
+	return &Agent{llm: llm, log: zerolog.Nop()}
 }
 
 // NewAgentWithLogger creates an Agent that emits structured audit logs.
-func NewAgentWithLogger(llm Chatter, svc Services, logger zerolog.Logger) *Agent {
-	return &Agent{llm: llm, services: svc, log: logger}
+func NewAgentWithLogger(llm Chatter, logger zerolog.Logger) *Agent {
+	return &Agent{llm: llm, log: logger}
 }
 
 // With returns a copy of the agent that calls llm, for one chat turn.
@@ -81,11 +56,6 @@ func (a *Agent) With(llm Chatter) *Agent {
 	c.llm = llm
 	return &c
 }
-
-const systemPrompt = `You are Linchpin's assistant. Linchpin is practice management software for small law, paralegal and consulting firms.
-Always work within the current tenant — never reference other tenants.
-Use the available tools to answer, then summarize clearly. Use the navigate tool when appropriate to take the user to a relevant page.
-Be concise. Dates are YYYY-MM-DD.`
 
 // maxToolRounds caps how many tool-calling rounds one chat turn may run.
 // Enough for lookup-then-act
@@ -130,33 +100,19 @@ func (a *Agent) run(ctx context.Context, req *ChatRequest, onDelta DeltaFunc) (*
 	if err := a.Validate(req); err != nil {
 		return nil, err
 	}
-	prompt, tools := req.profileTools()
-	messages := []Message{{Role: "system", Content: prompt}}
-	if req.Agent != ProductFeedback {
-		if req.PageContext != "" {
-			messages = append(messages, Message{
-				Role: "system", Content: fmt.Sprintf("The user is currently on the %q page.", req.PageContext),
-			})
-		}
-		for _, m := range req.History {
-			messages = append(messages, Message{Role: m.Role, Content: withAttachments(m.Content, m.Attachments)})
-		}
+	tools := []ToolDef{navigationTool}
+	messages := []Message{{Role: "system", Content: guidePrompt}}
+	if req.PageContext != "" {
+		messages = append(messages, Message{
+			Role: "system", Content: fmt.Sprintf("The user is currently on the %q page.", req.PageContext),
+		})
 	}
-	messages = append(messages, Message{Role: "user", Content: withAttachments(req.Message, req.Attachments)})
-	if req.Agent == ProductFeedback {
-		resp, err := a.complete(ctx, messages, nil, req.Model, nil)
-		if err != nil {
-			return nil, fmt.Errorf("llm: %w", err)
-		}
-		if draft, ok := strings.CutPrefix(strings.TrimSpace(resp.Content), "DRAFT\n"); ok {
-			return &ChatReply{Text: "Review and edit your feedback before sending.", FeedbackPreview: strings.TrimSpace(draft), FeedbackID: uuid.NewString()}, nil
-		}
-		return &ChatReply{Text: resp.Content}, nil
+	for _, m := range req.History {
+		messages = append(messages, Message{Role: m.Role, Content: m.Content})
 	}
+	messages = append(messages, Message{Role: "user", Content: req.Message})
 
 	var nav *NavAction
-	matterUnresolved := false
-	var matchedMatter string
 	for round := 0; round < maxToolRounds; round++ {
 		resp, err := a.complete(ctx, messages, tools, req.Model, onDelta)
 		if err != nil {
@@ -167,33 +123,9 @@ func (a *Agent) run(ctx context.Context, req *ChatRequest, onDelta DeltaFunc) (*
 		}
 
 		messages = append(messages, Message{Role: "assistant", Content: resp.Content, ToolCalls: resp.ToolCalls})
-		searchingThisRound := slices.ContainsFunc(resp.ToolCalls, func(call ToolCall) bool {
-			return call.Function.Name == "search_matters"
-		})
 		for _, tc := range resp.ToolCalls {
-			name := tc.Function.Name
-			var result string
-			var navResult *NavAction
-			var dispErr error
-			if !slices.ContainsFunc(tools, func(t ToolDef) bool { return t.Function.Name == name }) {
-				dispErr = fmt.Errorf("tool unavailable")
-			} else if req.Agent == MatterAssistant && (matterUnresolved || searchingThisRound) && slices.Contains(matterWriteTools, name) {
-				dispErr = fmt.Errorf("resolve the matter before writing")
-			} else if matchedMatter != "" && !targetsMatter(tc, matchedMatter) {
-				dispErr = fmt.Errorf("task must belong to the matched matter")
-			} else {
-				result, navResult, dispErr = a.dispatch(ctx, req, tc)
-				if name == "search_matters" {
-					var matches []contacts.MatterSearchResult
-					if dispErr != nil || json.Unmarshal([]byte(result), &matches) != nil || len(matches) != 1 ||
-						(matchedMatter != "" && matchedMatter != matches[0].ID) {
-						matterUnresolved = true
-					} else {
-						matchedMatter = matches[0].ID
-					}
-				}
-				a.auditLog(req, name, safeRecordCount(result), dispErr)
-			}
+			result, navResult, dispErr := a.dispatch(tc)
+			a.auditLog(req, tc.Function.Name, safeRecordCount(result), dispErr)
 			if dispErr != nil {
 				result = fmt.Sprintf("error: %v", dispErr)
 			}
@@ -227,16 +159,6 @@ func (a *Agent) run(ctx context.Context, req *ChatRequest, onDelta DeltaFunc) (*
 	return &ChatReply{Text: text + suffix, Navigate: nav}, nil
 }
 
-func targetsMatter(call ToolCall, matterID string) bool {
-	if call.Function.Name != "create_task" && call.Function.Name != "apply_task_template" {
-		return true
-	}
-	var args struct {
-		MatterID string `json:"matter_id"`
-	}
-	return json.Unmarshal([]byte(call.Function.Arguments), &args) == nil && args.MatterID == matterID
-}
-
 // complete makes one model call. With onDelta set it streams through a
 // StreamChatter, or forwards a plain Chatter's text reply as one delta.
 func (a *Agent) complete(ctx context.Context, messages []Message, tools []ToolDef, model string, onDelta DeltaFunc) (*Response, error) {
@@ -258,64 +180,19 @@ func (a *Agent) complete(ctx context.Context, messages []Message, tools []ToolDe
 	return resp, nil
 }
 
-// dispatch calls the correct service for a tool call and returns a JSON string result.
-func (a *Agent) dispatch(ctx context.Context, req *ChatRequest, tc ToolCall) (string, *NavAction, error) {
-	if req.TaskSession.hasTool(tc.Function.Name) {
-		result, err := req.TaskSession.call(ctx, tc)
-		return result, nil, err
-	}
-	if tc.Function.Name != "search_matters" && tc.Function.Name != "get_matter" && (req.Agent != WorkspaceGuide || tc.Function.Name != "navigate") {
+// dispatch runs the Guide's only tool, navigate, and returns a JSON string result.
+func (a *Agent) dispatch(tc ToolCall) (string, *NavAction, error) {
+	if tc.Function.Name != "navigate" {
 		return "", nil, fmt.Errorf("tool unavailable")
 	}
-	// UseNumber keeps numeric amounts exact instead of rounding through float64.
-	var args map[string]any
-	dec := json.NewDecoder(strings.NewReader(tc.Function.Arguments))
-	dec.UseNumber()
-	if err := dec.Decode(&args); err != nil {
+	var args struct{ Path, Label string }
+	if err := json.Unmarshal([]byte(tc.Function.Arguments), &args); err != nil {
 		return "", nil, fmt.Errorf("parse args: %w", err)
 	}
-
-	str := func(key string) string {
-		v, _ := args[key].(string)
-		return v
+	if !slices.Contains([]string{"/dashboard", "/settings", "/settings/company", "/settings/users"}, args.Path) {
+		return "", nil, fmt.Errorf("that destination is unavailable")
 	}
-	switch tc.Function.Name {
-	case "search_matters":
-		if req.UserID == "" || a.services.Contacts == nil {
-			return "", nil, fmt.Errorf("matter search unavailable")
-		}
-		query := strings.TrimSpace(str("query"))
-		if utf8.RuneCountInString(query) > 200 {
-			return "", nil, fmt.Errorf("matter search is too long")
-		}
-		matches, err := a.services.Contacts.SearchMatters(ctx, req.TenantID, req.SchemaName, req.UserID, query)
-		if err != nil {
-			return "", nil, fmt.Errorf("matter search failed")
-		}
-		out, err := marshalSafe(matches)
-		return out, nil, err
-
-	case "get_matter":
-		if req.UserID == "" || a.services.Contacts == nil {
-			return "", nil, fmt.Errorf("matter lookup unavailable")
-		}
-		matter, err := a.services.Contacts.GetVisibleMatter(ctx, req.TenantID, req.SchemaName, str("matter_id"), req.UserID)
-		if err != nil {
-			return "", nil, fmt.Errorf("matter not found")
-		}
-		out, err := marshalSafe(map[string]string{"id": matter.ID, "name": matter.Name, "contact_id": matter.ContactID})
-		return out, nil, err
-
-	case "navigate":
-		if !slices.Contains([]string{"/dashboard", "/settings", "/settings/company", "/settings/users"}, str("path")) {
-			return "", nil, fmt.Errorf("that destination is unavailable")
-		}
-		nav := &NavAction{Path: str("path"), Label: str("label")}
-		return fmt.Sprintf(`{"navigating_to":%q}`, nav.Path), nav, nil
-
-	default:
-		return fmt.Sprintf(`{"error":"unknown tool %q"}`, tc.Function.Name), nil, nil
-	}
+	return fmt.Sprintf(`{"navigating_to":%q}`, args.Path), &NavAction{Path: args.Path, Label: args.Label}, nil
 }
 
 // auditLog emits a structured log line for one tool call.
@@ -326,10 +203,7 @@ func (a *Agent) auditLog(req *ChatRequest, tool string, recordCount int, err err
 		ev = a.log.Error()
 	}
 	ev.Str("tenant_id", req.TenantID).Str("user_id", req.UserID).Str("model", req.Model).Str("tool", tool)
-	if req.TaskSession.hasTool(tool) {
-		// MCP validation errors can contain user input.
-		ev.Bool("success", err == nil)
-	} else if err != nil {
+	if err != nil {
 		ev.Err(err)
 	} else {
 		ev.Int("record_count", recordCount).Str("projection", "llm-safe-v1")

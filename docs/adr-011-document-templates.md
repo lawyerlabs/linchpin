@@ -22,7 +22,7 @@ chart-of-accounts templates. The data a precedent needs already exists:
 Workspace Files (`internal/documents/workspace_files.go`, migration 094) stores files for a matter, task or invoice
 through the `documents.Store` interface. It enforces matter access, including restricted matters.
 
-The API image already ships Bun, which runs `mcp-server/src/chat.ts` (`internal/ai/task_mcp.go`).
+The API image no longer ships Bun: the chat task server it ran moved out of core with the assistant (ADR-012). This engine would add Bun back.
 
 ## Decision
 
@@ -108,7 +108,7 @@ client phone, …".
 ### Engine: docxtemplater on Bun
 
 The Go API stays the owner of authorization, data assembly, storage and audit. Rendering is a small Bun entry point,
-built into the image the same way `chat.ts` is. Go runs it with `exec.CommandContext` and passes the template bytes and
+bundled into the image with `bun build`, as the retired chat task server was. Go runs it with `exec.CommandContext` and passes the template bytes and
 the field JSON on stdin. Bun returns the `.docx` or the tag report on stdout. Each run has a timeout and output-size
 cap.
 

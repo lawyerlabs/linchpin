@@ -239,15 +239,6 @@ CREATE TABLE public.plugins (
     CONSTRAINT valid_plugin_state CHECK (((state)::text = ANY ((ARRAY['installed'::character varying, 'enabled'::character varying, 'disabled'::character varying, 'failed'::character varying])::text[])))
 );
 
-CREATE TABLE public.product_feedback_receipts (
-    tenant_id uuid NOT NULL,
-    user_id uuid NOT NULL,
-    request_id uuid NOT NULL,
-    fingerprint bytea NOT NULL,
-    sent boolean DEFAULT false NOT NULL,
-    CONSTRAINT product_feedback_receipts_fingerprint_check CHECK ((octet_length(fingerprint) = 32))
-);
-
 CREATE TABLE public.provider_call_audit (
     id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
     tenant_id uuid NOT NULL,
@@ -525,9 +516,6 @@ ALTER TABLE ONLY public.plugins
 ALTER TABLE ONLY public.plugins
     ADD CONSTRAINT plugins_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY public.product_feedback_receipts
-    ADD CONSTRAINT product_feedback_receipts_pkey PRIMARY KEY (tenant_id, user_id, request_id);
-
 ALTER TABLE ONLY public.provider_call_audit
     ADD CONSTRAINT provider_call_audit_pkey PRIMARY KEY (id);
 
@@ -715,12 +703,6 @@ ALTER TABLE ONLY public.password_reset_tokens
 
 ALTER TABLE ONLY public.plugin_migrations
     ADD CONSTRAINT plugin_migrations_plugin_id_fkey FOREIGN KEY (plugin_id) REFERENCES public.plugins(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.product_feedback_receipts
-    ADD CONSTRAINT product_feedback_receipts_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.product_feedback_receipts
-    ADD CONSTRAINT product_feedback_receipts_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.provider_call_audit
     ADD CONSTRAINT provider_call_audit_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;

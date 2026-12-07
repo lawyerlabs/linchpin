@@ -661,23 +661,6 @@ class ApiClient {
     return this.request<Tenant>("PUT", `/api/v1/tenants/${tenantId}`, data);
   }
 
-  async listChatHistory(tenantId: string) {
-    return this.request<{ id: string; agent: string; title: string; updated_at: string }[]>(
-      'GET', `/api/v1/tenants/${tenantId}/ai/conversations`);
-  }
-
-  async getChatHistory(tenantId: string, id: string) {
-    return this.request<AIChatHistoryMessage[]>('GET', `/api/v1/tenants/${tenantId}/ai/conversations/${id}`);
-  }
-
-  async deleteChatHistory(tenantId: string, id: string) {
-    return this.request('DELETE', `/api/v1/tenants/${tenantId}/ai/conversations/${id}`);
-  }
-
-  async setChatRetention(tenantId: string, days: number) {
-    return this.request<Tenant>('PUT', `/api/v1/tenants/${tenantId}`, { chat_retention_days: days });
-  }
-
   async setAIEnabled(tenantId: string, enabled: boolean) {
     return this.request<Tenant>('PUT', `/api/v1/tenants/${tenantId}`, { ai_enabled: enabled });
   }
@@ -1656,7 +1639,6 @@ export interface Tenant {
   onboarding_completed: boolean;
   vertical?: string | null;
   chat_agents?: ChatAgent[];
-  chat_retention_days?: number;
   ai_enabled?: boolean;
   created_at: string;
   updated_at: string;
@@ -1896,28 +1878,13 @@ export interface AcceptInvitationRequest {
 export interface AIChatHistoryMessage {
   role: "user" | "assistant";
   content: string;
-  attachments?: AIChatAttachment[];
 }
 
 export interface AIChatRequest {
-  save_conversation?: boolean;
-  conversation_id?: string;
   message: string;
   history: AIChatHistoryMessage[];
   page_context?: string;
   agent?: string;
-  send_feedback?: boolean;
-  feedback_id?: string;
-  feedback_page?: string;
-  feedback_reply?: boolean;
-  attachments?: AIChatAttachment[];
-}
-
-/** A record the user attached to a chat turn; the assistant reads it with its tools. */
-export interface AIChatAttachment {
-  type: 'matter' | 'task';
-  id: string;
-  label: string;
 }
 
 export interface ChatAgent {
@@ -1939,13 +1906,8 @@ export interface AgentModelAssignment {
 }
 
 export interface AIChatReply {
-  conversation_id?: string;
-  history_save_failed?: boolean;
   text: string;
   navigate?: { path: string; label: string };
-  feedback_preview?: string;
-  feedback_reply_address?: string;
-  feedback_id?: string;
 }
 
 export interface TenantMembership {

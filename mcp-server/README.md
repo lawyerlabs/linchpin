@@ -52,7 +52,5 @@ The task adapter supports board and matter task lists, personal deadlines, task 
 
 Use `whole_matter: true` when creating or updating the task whose board column represents the matter’s stage. Each matter can have one such task on each board. The board and matter task lists accept `whole_matter`, `pending_review` and `needs_my_review` filters.
 
-The built-in chat panel is the MCP client. When the Stage 2 task routes and AI agent are available, each signed-in chat turn opens a private stdio server using the browser request’s verified personal access token and selected tenant. The model receives tool schemas and results. Each tool sends its REST request to the API on loopback for a fresh permission check. Changing tenant starts a fresh conversation. Viewers can ask about tasks and the task API enforces their read-only role.
-
-The API image bundles the chat server and Bun. For source development, run `bun install --frozen-lockfile` in `mcp-server`, then start the API from the repository root with Bun on its PATH. The external accounting stdio entry point continues to use its separate configuration.
+The core chat panel serves only the read-only Workspace Guide and does not run these tools. Task chat belongs to the private assistant module. The external accounting stdio entry point continues to use its separate configuration.
 

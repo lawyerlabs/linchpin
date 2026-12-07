@@ -56,6 +56,9 @@ func TestCoreSchemaBuildsPracticeTenant(t *testing.T) {
 		INSERT INTO tenant_firm.matters (tenant_id, contact_id, name) SELECT '11111111-1111-1111-1111-111111111111', id, 'First matter' FROM c RETURNING reference`).Scan(&reference))
 	assert.Equal(t, "MAT-00001", reference)
 
-	// 002_chat_history rolls back; 001_core then refuses.
-	require.ErrorContains(t, migrateDown(ctx, pool, "../../migrations", 2), "cannot be migrated down")
+	// Chat history and product feedback tables come from the assistant module (ADR-012).
+	for _, moved := range []string{"chat_conversations", "chat_turns", "product_feedback_receipts"} {
+		assert.NotContains(t, tables("public"), moved)
+	}
+	require.ErrorContains(t, migrateDown(ctx, pool, "../../migrations", 1), "cannot be migrated down")
 }

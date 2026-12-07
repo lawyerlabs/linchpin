@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -14,6 +15,7 @@ import (
 	"github.com/lawyerlabs/linchpin/internal/ai"
 	"github.com/lawyerlabs/linchpin/internal/auth"
 	"github.com/lawyerlabs/linchpin/internal/contacts"
+	"github.com/lawyerlabs/linchpin/internal/credentials"
 	"github.com/lawyerlabs/linchpin/internal/tasks"
 	"github.com/lawyerlabs/linchpin/pkg/moduleapi"
 )
@@ -77,6 +79,43 @@ func (a moduleHostAI) ChatHistory() moduleapi.ChatHistory { return moduleHostCha
 func (a moduleHostAI) ChatModel() moduleapi.ChatModel { return moduleHostChatModel(a) }
 
 func (a moduleHostAI) Tasks() moduleapi.Tasks { return moduleHostTasks(a) }
+
+func (a moduleHostAI) DraftModel() moduleapi.DraftModel { return moduleHostDraftModel(a) }
+
+// draftCompleter is the outbound call behind DraftModel. Tests replace it.
+type draftCompleter interface {
+	Complete(ctx context.Context, system string, parts []moduleapi.ContentPart) (string, error)
+}
+
+// workspaceDraftResolver resolves the workspace default AI provider entry. Credential
+// resolution enforces the key and acknowledgement and writes the call audit.
+func workspaceDraftResolver(store *credentials.Service) func(ctx context.Context, tenantID, userID string) (draftCompleter, error) {
+	return func(ctx context.Context, tenantID, userID string) (draftCompleter, error) {
+		values, err := store.Resolve(ctx, credentials.Call{TenantID: tenantID, UserID: userID, Provider: credentials.ProviderAI, Feature: "agent_draft"})
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", moduleapi.ErrProviderUnavailable, err)
+		}
+		return ai.NewWorkspaceCompleter(values[credentials.FieldBaseURL], values[credentials.FieldAPIKey], values[credentials.FieldModel], os.Getenv("AI_TRUSTED_PROVIDER_URL"))
+	}
+}
+
+// moduleHostDraftModel allows agent-run tokens: drafts run as the agent member.
+type moduleHostDraftModel struct{ h *Handlers }
+
+func (m moduleHostDraftModel) Generate(ctx context.Context, system string, parts []moduleapi.ContentPart) (string, error) {
+	claims, err := m.h.hostClaims(ctx, true, false, false)
+	if err != nil {
+		return "", err
+	}
+	if m.h.draftCompleter == nil {
+		return "", moduleapi.ErrProviderUnavailable
+	}
+	c, err := m.h.draftCompleter(ctx, claims.TenantID, claims.UserID)
+	if err != nil {
+		return "", err
+	}
+	return c.Complete(ctx, system, parts)
+}
 
 type moduleHostMatters struct{ h *Handlers }
 
@@ -170,8 +209,7 @@ func (c moduleHostChatHistory) Append(ctx context.Context, conversationID, agent
 	if agent == "" || strings.TrimSpace(question) == "" || utf8.RuneCountInString(question) > ai.MaxMessageRunes || len(attachments) > ai.MaxAttachments {
 		return "", moduleapi.ErrInvalid
 	}
-	req := &ai.ChatRequest{TenantID: claims.TenantID, UserID: claims.UserID, ConversationID: conversationID, Agent: agent, Message: question, Attachments: toAIAttachments(attachments)}
-	id, err := c.h.chatHistory.Append(ctx, req, &ai.ChatReply{Text: answer})
+	id, err := c.h.chatHistory.Append(ctx, claims.TenantID, claims.UserID, conversationID, agent, question, answer, toAIAttachments(attachments))
 	return id, hostErr(err)
 }
 

@@ -15,9 +15,6 @@
 	let { tenantId }: { tenantId: string } = $props();
 	let agents = $state<ChatAgent[]>([]);
 	let query = $state('');
- let savedDays = $state(0);
- let days = $state<number | undefined>();
- let savingDays = $state(false);
 	let aiOn = $state(true);
 	let savingAI = $state(false);
 	let loading = $state(true);
@@ -50,7 +47,6 @@
 		try {
 			const workspace = await api.getTenant(tenantId);
 			agents = workspace.chat_agents ?? [];
-			days = savedDays = workspace.chat_retention_days ?? 0;
 			aiOn = workspace.ai_enabled !== false;
 		} catch (err) {
 			loadFailed = true;
@@ -144,20 +140,6 @@
 		return aiProviders.find((provider) => provider.id === id)?.label ?? id;
 	}
 
-	async function saveRetention() {
-		if (!canManage || savingDays || days === undefined || !Number.isInteger(days) || days < 1 || days > 3650 || days === savedDays) return;
-		if (days < savedDays && !window.confirm(m.assist_retentionConfirm({ days }))) return;
-		savingDays = true;
-		error = '';
-		try {
-			const updated = await api.setChatRetention(tenantId, days);
-			days = savedDays = updated.chat_retention_days ?? days;
-			message = m.assist_retentionSaved();
-			window.dispatchEvent(new CustomEvent('chat-agents-updated', { detail: tenantId }));
-		} catch (err) { error = parseApiError(err); }
-		finally { savingDays = false; }
-	}
-
 	async function toggleAI() {
 		if (!canManage || savingAI) return;
 		const enabled = !aiOn;
@@ -221,16 +203,6 @@
 						</Button>
 					{:else}
 						<Badge variant="secondary">{aiOn ? m.teamAgents_aiOn() : m.teamAgents_aiOff()}</Badge>
-					{/if}
-				</div>
-			{/if}
-			{#if savedDays}
-				<div class="grid gap-2 border-b pb-4">
-					<label for="chat-retention-days" class="text-sm font-semibold">{m.assist_retentionLabel()}</label>
-					<p class="text-sm text-muted-foreground">{m.assist_historyDays({ days: savedDays })}</p>
-					{#if canManage}
-						<div class="flex gap-2"><input id="chat-retention-days" class="w-24 rounded-md border px-2" type="number" min="1" max="3650" bind:value={days} disabled={savingDays} />
-						<Button variant="outline" size="sm" onclick={saveRetention} disabled={savingDays || !days || !Number.isInteger(days) || days < 1 || days > 3650 || days === savedDays}>{m.common_save()}</Button></div>
 					{/if}
 				</div>
 			{/if}

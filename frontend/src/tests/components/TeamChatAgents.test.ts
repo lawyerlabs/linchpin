@@ -8,7 +8,6 @@ const mockApi = vi.hoisted(() => ({
 	getTenant: vi.fn(),
 	setChatAgent: vi.fn(),
 	setAIEnabled: vi.fn(),
-	setChatRetention: vi.fn(),
 	listProviderKeys: vi.fn(),
 	listAgentModels: vi.fn(),
 	setAgentModel: vi.fn(),
@@ -91,24 +90,6 @@ describe('Team chat agents', () => {
 		expect(screen.getByText('Workspace owners and admins can change which agents are enabled.')).toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Disable Agent 1' })).toBeNull();
 		expect(mockApi.setChatAgent).not.toHaveBeenCalled();
-	});
-
-	it('confirms a shorter retention period and saves it for this workspace', async () => {
-		mockApi.getTenant.mockResolvedValue({ chat_agents: roster, chat_retention_days: 30 });
-		mockApi.setChatRetention.mockResolvedValue({ chat_retention_days: 7 });
-		const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
-		try {
-			render(TeamChatAgents, { tenantId: 'tenant-1' });
-			const days = await screen.findByRole('spinbutton', { name: 'Chat retention in days' });
-			expect(days).toHaveValue(30);
-			await fireEvent.input(days, { target: { value: '7' } });
-			const save = screen.getByRole('button', { name: 'Save' });
-			await fireEvent.click(save);
-			expect(mockApi.setChatRetention).not.toHaveBeenCalled();
-			await fireEvent.click(save);
-			expect(await screen.findByText('Chat retention saved.')).toBeInTheDocument();
-			expect(mockApi.setChatRetention).toHaveBeenCalledWith('tenant-1', 7);
-		} finally { confirm.mockRestore(); }
 	});
 
 	it('lets an admin assign a provider and model, then shows the saved assignment', async () => {

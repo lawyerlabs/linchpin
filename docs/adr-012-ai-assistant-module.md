@@ -135,6 +135,11 @@ self-hosted installs. This amendment supersedes the paid-entitlement parts of th
 - **Irrevocable receipts.** Unlock receipts are irrevocable; anyone with a mailbox can obtain one for any installation
   ID. Acceptable because the unlock captures leads and does not enforce payment. If the assistant becomes paid,
   revoking them requires rotating the signing key.
+- **Core keeps only the Guide (implemented 2026-12-06).** Core no longer creates `chat_conversations`, `chat_turns` or
+  `product_feedback_receipts`; those tables now come only from the module's migrations. Core `/ai/chat` serves only the
+  Guide and returns 403 for other agents. `/agent-work/{taskID}/generate-draft` keeps its access checks, limits,
+  reservation and revalidation in core, then delegates the prompt to the module's `moduleapi.Module.DraftGenerator`,
+  which calls the host's `AIServices.DraftModel()`. Without the module the route returns 404.
 
 ### Unchanged
 
