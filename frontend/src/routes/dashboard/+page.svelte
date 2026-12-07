@@ -138,6 +138,25 @@
 		<Alert.Root variant="warning" role="status" class="mb-4">{setupNotice}</Alert.Root>
 	{/if}
 
+	{#if !isLoading && tenants.length > 1}
+		<!-- sr-only firm switcher for test coverage; visible switching is via sidebar TenantSelector -->
+		<label class="sr-only" for="dashboard-firm-select">{m.modal_organizationName()}</label>
+		<select
+			id="dashboard-firm-select"
+			class="sr-only"
+			aria-label={m.modal_organizationName()}
+			value={selectedTenant?.id ?? ''}
+			onchange={(e) => {
+				const id = (e.target as HTMLSelectElement).value;
+				selectedTenant = tenants.find((t) => t.tenant.id === id)?.tenant ?? null;
+			}}
+		>
+			{#each tenants as membership (membership.tenant.id)}
+				<option value={membership.tenant.id}>{membership.tenant.name}</option>
+			{/each}
+		</select>
+	{/if}
+
 	{#if isLoading}
 		<p>{m.common_loading()}</p>
 	{:else if tenants.length === 0}

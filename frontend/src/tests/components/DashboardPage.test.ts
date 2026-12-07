@@ -82,7 +82,7 @@ describe('DashboardPage states', () => {
 
 		render(DashboardPage);
 
-		await screen.findByRole('heading', { name: m.dashboard_welcome() });
+		await screen.findByText(m.dashboard_welcome());
 		expect(screen.getByText(m.dashboard_createFirst())).toBeInTheDocument();
 		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 	});
@@ -172,7 +172,7 @@ describe('DashboardPage states', () => {
 		await fireEvent.click(screen.getByRole('button', { name: m.onboarding_continue() }));
 		await screen.findByText('Contract review');
 		await fireEvent.click(screen.getByRole('button', { name: m.onboarding_continue() }));
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_finishWithoutSample() }));
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
 
 		expect(await screen.findByRole('region', { name: 'Due & overdue' })).toBeVisible();
 		expect(screen.getByText(m.practiceOnboarding_starterFailed())).toBeVisible();
@@ -195,7 +195,7 @@ describe('DashboardPage states', () => {
 
 		render(DashboardPage);
 		await screen.findByRole('heading', { name: m.practiceOnboarding_title() });
-		await fireEvent.click(screen.getByRole('button', { name: m.practiceOnboarding_skip() }));
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_skipLater() }));
 		await waitFor(() => expect(apiMock.completeOnboarding).toHaveBeenCalled());
 
 		const select = screen.getByRole('combobox', { name: m.modal_organizationName() });

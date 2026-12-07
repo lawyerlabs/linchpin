@@ -126,7 +126,7 @@
 	let installedTemplateId = $state<string | null>(null);
 	let sampleMatterId = $state<string | null>(null);
 	let sampleHasStarter = $state(false);
-	let sampleBtn = $state<HTMLElement>();
+	let sampleBtn = $state<HTMLElement | null>(null);
 	let starterFailed = $state(false);
 	let sampleFailed = $state(false);
 	let sampleTasksFailed = $state(false);
@@ -161,7 +161,9 @@
 			(current === 'practice' && startersState === 'loading')
 	);
 	const loadingLabel = $derived(
-		current === 'you_firm' && profile === 'loading' ? m.onb_loadingProfile() : m.onb_preparing()
+		current === 'you_firm' && (profile === 'loading' || profile === 'failed')
+			? m.onb_loadingProfile()
+			: m.onb_preparing()
 	);
 
 	async function loadProfile() {
@@ -461,11 +463,12 @@
 							</span>
 						</label>
 					{/each}
-					<label class="flex items-center gap-2 rounded-lg border p-3 text-sm">
-						<input type="radio" name="starter" value="" bind:group={starterKey} disabled={!!installedKey} onclick={() => (starterTouched = true)} />
-						{m.practiceOnboarding_startBlank()}
-					</label>
 				{/if}
+				<!-- Start blank is always available so users can choose before starters finish loading -->
+				<label class="flex items-center gap-2 rounded-lg border p-3 text-sm">
+					<input type="radio" name="starter" value="" bind:group={starterKey} disabled={!!installedKey} onclick={() => (starterTouched = true)} />
+					{m.practiceOnboarding_startBlank()}
+				</label>
 			</fieldset>
 		</div>
 	{:else if current === 'unlock'}
