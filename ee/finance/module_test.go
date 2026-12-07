@@ -2,6 +2,7 @@ package finance
 
 import (
 	"io/fs"
+	"slices"
 	"testing"
 
 	"github.com/lawyerlabs/linchpin/pkg/moduleapi"
@@ -21,8 +22,9 @@ func TestModuleDescriptorMigrations(t *testing.T) {
 		t.Fatalf("shared SQL = %v, %v; want none", shared, err)
 	}
 	tenant, err := fs.Glob(m.TenantMigrations, "*.sql")
-	if err != nil || len(tenant) != 3 || tenant[0] != "001_ledger.sql" || tenant[1] != "002_tax_codes.sql" || tenant[2] != "003_invoices.sql" {
-		t.Fatalf("tenant SQL = %v, %v; want [001_ledger.sql 002_tax_codes.sql 003_invoices.sql]", tenant, err)
+	want := []string{"001_ledger.sql", "002_tax_codes.sql", "003_invoices.sql", "004_payments.sql"}
+	if err != nil || !slices.Equal(tenant, want) {
+		t.Fatalf("tenant SQL = %v, %v; want %v", tenant, err, want)
 	}
 }
 

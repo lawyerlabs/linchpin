@@ -79,6 +79,12 @@ func (s *Service) lock(ctx context.Context, schema, tenantID, userID, id string)
 	return &inv, s.loadLines(ctx, schema, &inv)
 }
 
+// LockAll is lockAll for other finance services that must hold documents (and write access to
+// their matters) for the rest of the transaction.
+func (s *Service) LockAll(ctx context.Context, schema, tenantID, userID string, ids ...string) (map[string]*Invoice, error) {
+	return s.lockAll(ctx, schema, tenantID, userID, ids...)
+}
+
 // lockAll locks several documents in ID order, so concurrent multi-document changes cannot deadlock.
 func (s *Service) lockAll(ctx context.Context, schema, tenantID, userID string, ids ...string) (map[string]*Invoice, error) {
 	sorted := append([]string(nil), ids...)
