@@ -86,9 +86,11 @@ Core keeps one PostgreSQL schema per workspace (`create_tenant_schema`). A modul
 
 - `moduleapi.Module.TenantMigrations` holds SQL applied inside each workspace schema.
 - The host applies it when it creates a workspace schema, inside the same transaction, and to every existing workspace when the module's migrations run.
-- Each applied file is recorded per module, workspace and file, so a rerun is a no-op and later migrations reach every workspace.
+- Each workspace schema holds its own `module_migrations(module_id, migration, applied_at)` table. Each applied file is recorded there per module and file, so a rerun is a no-op and later migrations reach every workspace. No public tracking table is needed.
 - Every workspace gets a module's tables when the module is installed in the build, whether or not that workspace has enabled it. Entitlement still gates routes and writes. Workspace schemas therefore never differ by enablement history.
 - Disabling a module keeps its tables and data, as above.
+- Startup checks that every shipped tenant migration has an applied record; it does not inspect schema contents or detect edits to applied files. Shipped migration files are immutable: subsequent changes use a new migration file.
+- Tenant migrations resolve unqualified application tables only in the workspace schema. Shared references require explicit `public.` qualification. Migration SQL is trusted build code; the search path prevents accidental fallback, not explicitly qualified access.
 
 Finance ([ADR-013](adr-013-finance-module.md)) is the first user. Trust accounting ([ADR-006](adr-006-trust-module.md)) is a separate module and uses the same mechanism.
 

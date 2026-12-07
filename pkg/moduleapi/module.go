@@ -15,6 +15,8 @@ type Module struct {
 	Navigation   []NavigationEntry
 	Permissions  []string
 	Migrations   fs.FS
+	// TenantMigrations holds ordered *.sql files applied inside each firm schema, not public.
+	TenantMigrations fs.FS
 	// DraftGenerator, when set on the "assistant" module, writes ADR-010 agent drafts for
 	// POST /agent-work/{taskID}/generate-draft. The host checks run access, file limits,
 	// the attempt reservation and the AI switch first, and revalidates access after it

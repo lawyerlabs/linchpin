@@ -9,6 +9,7 @@ import (
 
 	"github.com/lawyerlabs/linchpin/internal/auth"
 	"github.com/lawyerlabs/linchpin/internal/database"
+	"github.com/lawyerlabs/linchpin/pkg/moduleapi"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -18,12 +19,19 @@ import (
 
 // GORMRepository implements Repository using GORM
 type GORMRepository struct {
-	db *gorm.DB
+	db      *gorm.DB
+	modules map[string]moduleapi.Module
 }
 
 // NewGORMRepository creates a new GORM tenant repository
 func NewGORMRepository(db *gorm.DB) *GORMRepository {
 	return &GORMRepository{db: db}
+}
+
+// WithModules sets the installed modules whose tenant SQL is applied to each new firm schema.
+func (r *GORMRepository) WithModules(installed map[string]moduleapi.Module) *GORMRepository {
+	r.modules = installed
+	return r
 }
 
 func (r *GORMRepository) dbWithContext(ctx context.Context) (*gorm.DB, error) {
@@ -54,12 +62,12 @@ func (r *GORMRepository) CreateTenant(ctx context.Context, tenant *Tenant, setti
 				return ErrFirmExists
 			}
 		}
-		return insertTenantTx(tx, tenant, settingsJSON, ownerID)
+		return r.insertTenantTx(ctx, tx, tenant, settingsJSON, ownerID)
 	})
 }
 
-// insertTenantTx writes the tenant row, its schema, and the owner membership inside tx.
-func insertTenantTx(tx *gorm.DB, tenant *Tenant, settingsJSON []byte, ownerID string) error {
+// insertTenantTx writes the tenant row, its schema, installed module tables, and the owner membership inside tx.
+func (r *GORMRepository) insertTenantTx(ctx context.Context, tx *gorm.DB, tenant *Tenant, settingsJSON []byte, ownerID string) error {
 	// Insert tenant record
 	tenantModel := &models.Tenant{
 		ID:                  tenant.ID,
@@ -80,6 +88,11 @@ func insertTenantTx(tx *gorm.DB, tenant *Tenant, settingsJSON []byte, ownerID st
 	// Create tenant schema with all tables (PostgreSQL function)
 	if err := tx.Exec("SELECT create_tenant_schema(?)", tenant.SchemaName).Error; err != nil {
 		return fmt.Errorf("create tenant schema: %w", err)
+	}
+
+	// Apply installed module tenant SQL in the same transaction, so a failure rolls back the firm.
+	if err := database.MigrateTenantSchemaSQL(ctx, tx.Statement.ConnPool, tenant.SchemaName, r.modules); err != nil {
+		return fmt.Errorf("migrate module tenant schema: %w", err)
 	}
 
 	// Add owner as tenant user
@@ -569,7 +582,7 @@ func (r *GORMRepository) CreateFirstOwner(ctx context.Context, user *User, tenan
 		if err := createUser(tx, user); err != nil {
 			return err
 		}
-		return insertTenantTx(tx, tenant, settingsJSON, user.ID)
+		return r.insertTenantTx(ctx, tx, tenant, settingsJSON, user.ID)
 	})
 }
 

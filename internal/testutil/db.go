@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -87,9 +88,14 @@ func SetupTestSchema(t *testing.T, pool *pgxpool.Pool) string {
 	return schemaName
 }
 
+// TenantSetupHook runs inside the tenant bootstrap transaction, after the tenant
+// row and core schema exist. Callers use it to apply module tenant migrations.
+type TenantSetupHook func(ctx context.Context, tx pgx.Tx, schemaName string) error
+
 // CreateTestTenant creates a tenant for integration tests.
 // Returns the tenant info. The tenant is automatically cleaned up after the test.
-func CreateTestTenant(t *testing.T, pool *pgxpool.Pool) *TestTenant {
+// Optional hooks run in the same transaction as the tenant row and core schema.
+func CreateTestTenant(t *testing.T, pool *pgxpool.Pool, hooks ...TenantSetupHook) *TestTenant {
 	t.Helper()
 
 	tenantID := uuid.New().String()
@@ -125,19 +131,37 @@ func CreateTestTenant(t *testing.T, pool *pgxpool.Pool) *TestTenant {
 		t.Fatalf("failed to reset search_path: %v", err)
 	}
 
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatalf("failed to begin tenant setup transaction: %v", err)
+	}
+
 	// Insert tenant record (explicitly use public schema)
-	_, err = conn.Exec(ctx, `
+	_, err = tx.Exec(ctx, `
 		INSERT INTO public.tenants (id, name, slug, schema_name, settings, is_active, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, true, $6, $7)
 	`, tenantID, name, slug, schemaName, settings, now, now)
 	if err != nil {
+		_ = tx.Rollback(ctx)
 		t.Fatalf("failed to create test tenant: %v", err)
 	}
 
 	// Create the tenant schema with the core tables
-	_, err = conn.Exec(ctx, "SELECT create_tenant_schema($1)", schemaName)
+	_, err = tx.Exec(ctx, "SELECT create_tenant_schema($1)", schemaName)
 	if err != nil {
+		_ = tx.Rollback(ctx)
 		t.Fatalf("failed to create tenant schema: %v", err)
+	}
+
+	for _, hook := range hooks {
+		if err := hook(ctx, tx, schemaName); err != nil {
+			_ = tx.Rollback(ctx)
+			t.Fatalf("tenant setup hook failed: %v", err)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatalf("failed to commit tenant setup: %v", err)
 	}
 
 	tenant := &TestTenant{
