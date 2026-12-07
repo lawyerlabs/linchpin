@@ -56,6 +56,37 @@ func TestCreateTenantValidatesPractice(t *testing.T) {
 	assert.Equal(t, "Corporate", got.Settings.PracticeAreas[0].Name)
 }
 
+func TestClearablePracticeFields(t *testing.T) {
+	repo := NewMockRepository()
+	practiceTenant(repo)
+	svc := NewServiceWithRepository(repo)
+
+	// set all three
+	got, err := svc.UpdatePracticeProfile(context.Background(), "t1", &UpdateTenantRequest{Settings: &TenantSettings{
+		MatterLabel: "File", MatterLabelPlural: "Files", PracticeDescription: "Corporate law firm",
+	}})
+	require.NoError(t, err)
+	assert.Equal(t, "File", got.Settings.MatterLabel)
+	assert.Equal(t, "Files", got.Settings.MatterLabelPlural)
+	assert.Equal(t, "Corporate law firm", got.Settings.PracticeDescription)
+
+	// omit all three: they must stay unchanged
+	got, err = svc.UpdatePracticeProfile(context.Background(), "t1", &UpdateTenantRequest{Settings: &TenantSettings{}})
+	require.NoError(t, err)
+	assert.Equal(t, "File", got.Settings.MatterLabel, "omit keeps value")
+	assert.Equal(t, "Files", got.Settings.MatterLabelPlural, "omit keeps value")
+	assert.Equal(t, "Corporate law firm", got.Settings.PracticeDescription, "omit keeps value")
+
+	// clear all three by marking them in ClearPractice
+	got, err = svc.UpdatePracticeProfile(context.Background(), "t1", &UpdateTenantRequest{Settings: &TenantSettings{
+		ClearPractice: []string{"matter_label", "matter_label_plural", "practice_description"},
+	}})
+	require.NoError(t, err)
+	assert.Empty(t, got.Settings.MatterLabel, "explicit clear empties the field")
+	assert.Empty(t, got.Settings.MatterLabelPlural, "explicit clear empties the field")
+	assert.Empty(t, got.Settings.PracticeDescription, "explicit clear empties the field")
+}
+
 func TestEmptyListsLeavePracticeUnchanged(t *testing.T) {
 	repo := NewMockRepository()
 	practiceTenant(repo)

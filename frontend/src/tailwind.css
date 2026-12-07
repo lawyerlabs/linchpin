@@ -101,12 +101,25 @@
 	 * button, so a shadcn overlay opened from a legacy modal shows on top. Drop to 50 in Phase 7.
 	 */
 	--z-overlay: 1100;
+	/* Stacking for legacy (non-shadcn) UI, lowest to highest. */
+	--z-raised: 10;
+	--z-sticky: 30;
+	--z-dock: 40;
+	--z-modal: 50;
+	--z-popover: 60;
+	--z-dialog: 100;
+	/* Focus outline: DESIGN.md asks for a solid 2px ring. Inset uses calc(-1 * offset). */
+	--focus-ring-width: 2px;
+	--focus-ring-offset: 2px;
 	/* Bottom space the fixed mobile dock (shell/MobileTopBar) occupies; fixed and sticky bottom UI sits above it. */
 	--mobile-dock-offset: 0px;
 }
 
-/* Same breakpoint as the shell's mobile drawer (hooks/is-mobile). Dock: 8px gap + 60px height + 8px clearance. */
-@media (max-width: 1024px) {
+/*
+ * One mobile breakpoint: below Tailwind's `lg` (64rem = 1024px). Utilities use `max-lg:`, <style> blocks
+ * use `@media (width < 64rem)`, JS uses hooks/is-mobile. Dock: 8px gap + 60px height + 8px clearance.
+ */
+@media (width < 64rem) {
 	:root {
 		--mobile-dock-offset: calc(76px + env(safe-area-inset-bottom));
 	}
@@ -171,8 +184,8 @@
 
 /* DESIGN.md: focus is a solid 2px ring-colour outline, not shadcn's translucent ring (contrast). */
 [data-slot]:not(.plugin-slot):focus-visible {
-	outline: 2px solid var(--ring);
-	outline-offset: 2px;
+	outline: var(--focus-ring-width) solid var(--ring);
+	outline-offset: var(--focus-ring-offset);
 	--tw-ring-color: transparent;
 }
 

@@ -142,14 +142,14 @@
 					<Upload size={18} aria-hidden="true"/>
 					<span class="text-sm font-medium">{m.files_drop()}</span>
 					<span class="text-xs text-muted-foreground">{m.files_dropLimit()}</span>
-					<input type="file" multiple aria-label={m.files_choose()} disabled={busy} class="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+					<Input type="file" multiple aria-label={m.files_choose()} disabled={busy} class="absolute inset-0 h-full w-full cursor-pointer opacity-0"
 						ondragover={event => event.preventDefault()}
 						ondrop={event => {
 							event.preventDefault();
 							if (target && event.dataTransfer) void upload(Array.from(event.dataTransfer.files), target);
 						}}
 						onchange={event => {
-							const input = event.currentTarget;
+							const input = event.currentTarget as HTMLInputElement;
 							if (input.files && target) void upload(Array.from(input.files), target);
 							input.value = '';
 						}}/>

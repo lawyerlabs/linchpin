@@ -278,7 +278,7 @@
 		<Button
 			variant="ghost"
 			aria-pressed={activeTab === 'installed'}
-			class="tab-btn py-3 px-6 border-0 font-medium text-muted-foreground mb-[-2px] aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+			class="tab-btn py-3 px-6 border-0 font-medium text-muted-foreground -mb-px aria-pressed:bg-primary aria-pressed:text-primary-foreground"
 			onclick={() => (activeTab = 'installed')}
 		>
 			{m.plugins_installedPlugins()} ({plugins.length})
@@ -286,7 +286,7 @@
 		<Button
 			variant="ghost"
 			aria-pressed={activeTab === 'registries'}
-			class="tab-btn py-3 px-6 border-0 font-medium text-muted-foreground mb-[-2px] aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+			class="tab-btn py-3 px-6 border-0 font-medium text-muted-foreground -mb-px aria-pressed:bg-primary aria-pressed:text-primary-foreground"
 			onclick={() => (activeTab = 'registries')}
 		>
 			{m.plugins_registries()} ({registries.length})
@@ -696,7 +696,7 @@
 			</div>
 
 			{#if searchResults.length > 0}
-				<div class="search-results max-h-[400px] overflow-y-auto">
+				<div class="search-results max-h-96 overflow-y-auto">
 					{#each searchResults as result}
 						<div
 							class="search-result-item flex justify-between items-start p-4 border rounded mb-2"

@@ -4,7 +4,7 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import SetupCenter from '#lib/components/SetupCenter.svelte';
-	import CreateOrganizationDialog from '#lib/components/CreateOrganizationDialog.svelte';
+	import { openCreateOrg } from '#lib/stores/createOrg.ts';
 	import { hasCompanyProfile, parseApiError } from '#lib/utils/tenant.ts';
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
@@ -30,7 +30,6 @@
 	let error = $state('');
 	// Set when onboarding finished but a starter board or sample matter failed; outlives the wizard.
 	let setupNotice = $state('');
-	let showCreateTenant = $state(false);
 	// Only roles that may edit tenant settings get the wizard, so read-only members are never trapped.
 	const selectedRole = $derived(
 		tenants.find((membership) => membership.tenant.id === selectedTenant?.id)?.role
@@ -57,8 +56,6 @@
 
 	// Last unknown ?tenant= id we already reloaded the list for, so a bad id falls back instead of looping.
 	let reloadedFor: string | null = null;
-	// Firm created here: the URL points at it a moment before `tenants` lists it.
-	let createdId: string | null = null;
 
 	async function loadTenants() {
 		reloadedFor = urlTenantId;
@@ -74,24 +71,17 @@
 	onMount(loadTenants);
 
 	$effect(() => {
-		if (isLoading || !selectedTenant || selectedTenant.id === urlTenantId || urlTenantId === createdId) return;
-		if (urlTenantId && urlTenantId !== reloadedFor) {
+		if (isLoading) return;
+		if (urlTenantId && urlTenantId !== selectedTenant?.id && urlTenantId !== reloadedFor) {
 			// e.g. a firm just created from the shell dialog: refresh before treating the id as unknown.
 			void loadTenants();
 			return;
 		}
+		if (!selectedTenant || selectedTenant.id === urlTenantId) return;
 		const url = new URL(page.url.href);
 		url.searchParams.set('tenant', selectedTenant.id);
 		goto(url.toString(), { replace: true, reset: false });
 	});
-
-	async function onTenantCreated(tenant: Tenant) {
-		createdId = tenant.id;
-		const url = new URL(page.url.href);
-		url.searchParams.set('tenant', tenant.id);
-		await goto(url.toString(), { replace: true, reset: false });
-		tenants = [...tenants, { tenant, role: 'owner', is_default: tenants.length === 0 }];
-	}
 </script>
 
 <svelte:head>
@@ -117,7 +107,7 @@
 			headingLevel={2}
 			title={m.dashboard_welcome()}
 			description={m.dashboard_createFirst()}
-			action={{ label: m.dashboard_createOrganization(), onclick: () => (showCreateTenant = true) }}
+			action={{ label: m.dashboard_createOrganization(), onclick: () => openCreateOrg.set(true) }}
 		/>
 	{:else}
 		{#if selectedTenant && !selectedTenant.onboarding_completed && canSetUp}
@@ -170,4 +160,3 @@
 	{/if}
 </div>
 
-<CreateOrganizationDialog bind:open={showCreateTenant} oncreated={onTenantCreated} />

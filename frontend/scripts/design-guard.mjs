@@ -19,7 +19,7 @@ function getRoot() { return fileURLToPath(new URL('../', import.meta.url)); }
 // Files / dirs excluded from scanning
 const EXCLUDE_FILES = new Set(['src/lib/styles/tokens.css']);
 // Hold tokens next to ordinary rules: only their :root / .dark / @theme blocks are excluded.
-const TOKEN_BLOCK_FILES = new Set(['src/app.css', 'src/tailwind.css']);
+const TOKEN_BLOCK_FILES = new Set(['src/app.css', 'src/tailwind.css', 'src/lib/styles/public-interface.css']);
 const EXCLUDE_DIRS = [
   'src/routes/dev',
   'src/lib/paraglide',
@@ -121,10 +121,12 @@ function stripComments(seg, st) {
   return clean;
 }
 
-const TOKEN_BLOCK_RE = /^\s*(?:(?::root|\.dark)(?:\s*,\s*(?::root|\.dark))*|@theme\b[^{]*)\s*\{/;
+// @font-face descriptors (font-weight ranges) describe the font file, not a design value.
+// `.public-interface` holds the --public-* vars; the `:where([data-slot]:not(.plugin-slot, …` block holds the 16px rescale vars.
+const TOKEN_BLOCK_RE = /^\s*(?:(?::root|\.dark|\.public-interface)(?:\s*,\s*(?::root|\.dark|\.public-interface))*|@theme\b[^{]*|@font-face|:where\(\[data-slot\]:not\(\.plugin-slot,[^{]*)\s*\{/;
 
 /**
- * Blank the lines of `:root {}`, `.dark {}` and `@theme {}` blocks (token definitions), keeping line numbers.
+ * Blank the lines of `:root {}`, `.dark {}`, `@theme {}` (token definitions) and `@font-face {}` blocks, keeping line numbers.
  * Used for app.css and tailwind.css, which hold tokens next to ordinary rules.
  */
 export function maskTokenBlocks(text) {

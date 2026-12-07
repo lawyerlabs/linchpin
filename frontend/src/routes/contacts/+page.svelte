@@ -351,8 +351,8 @@
         columns={[
           { id: 'name', header: m.common_name(), width: 190, filter: true },
           { id: 'contact_type', header: m.contacts_type(), width: 125, filter: true },
-          { id: 'email', header: m.common_email(), width: 210, filter: true },
-          { id: 'phone', header: m.common_phone(), width: 150, filter: true },
+          { id: 'email', header: m.common_email(), width: 210, filter: true, hideBelow: 'sm' as const },
+          { id: 'phone', header: m.common_phone(), width: 150, filter: true, hideBelow: 'sm' as const },
           { id: 'actions', header: m.common_actions(), width: 270 },
         ]}
       >

@@ -32,7 +32,7 @@
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 0.5rem;
+		gap: var(--spacing-sm);
 		flex-shrink: 0;
 		width: 2.75rem;
 		height: 100dvh;
@@ -42,27 +42,27 @@
 		background: var(--sidebar);
 		color: var(--primary);
 		cursor: pointer;
-		transition: background 0.15s;
+		transition: background var(--duration-fast);
 	}
 	.chat-strip:hover,
 	.chat-strip--open {
 		background: var(--accent);
 	}
 	.chat-strip:focus-visible {
-		outline: 2px solid var(--ring);
-		outline-offset: -2px;
+		outline: var(--focus-ring-width) solid var(--ring);
+		outline-offset: calc(-1 * var(--focus-ring-offset));
 	}
 	.chat-strip-label {
 		writing-mode: vertical-rl;
 		transform: rotate(180deg);
-		font-size: 0.75rem;
-		font-weight: 500;
-		letter-spacing: 0.02em;
+		font-size: var(--legacy-text-xs);
+		font-weight: var(--font-weight-medium);
+		letter-spacing: 0.02em; /* slight caps tracking; no token at this step */
 	}
 	.chat-strip kbd {
-		padding: 0 0.25rem;
+		padding: 0 var(--spacing-xs);
 		border: 1px solid var(--color-border);
-		border-radius: 0.2rem;
+		border-radius: var(--radius-control);
 		background: var(--background);
 		color: var(--muted-foreground);
 		font-family: inherit;
@@ -76,7 +76,7 @@
 		position: fixed;
 		top: 50%;
 		right: 0;
-		z-index: 40;
+		z-index: var(--z-dock);
 		display: grid;
 		place-items: center;
 		width: 1.75rem;
@@ -84,14 +84,14 @@
 		transform: translateY(-50%);
 		border: 1px solid var(--color-border);
 		border-right: 0;
-		border-radius: 0.6rem 0 0 0.6rem;
+		border-radius: var(--radius-panel) 0 0 var(--radius-panel);
 		background: var(--background);
 		color: var(--primary);
-		box-shadow: -2px 2px 8px rgb(15 23 42 / 10%);
+		box-shadow: var(--shadow-sm);
 		cursor: pointer;
 	}
 	.chat-tab:focus-visible {
-		outline: 2px solid var(--ring);
-		outline-offset: 2px;
+		outline: var(--focus-ring-width) solid var(--ring);
+		outline-offset: var(--focus-ring-offset);
 	}
 </style>

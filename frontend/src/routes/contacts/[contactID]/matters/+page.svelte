@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { api } from '#lib/api.ts';
-	import { canWrite } from '#lib/stores/role.ts';
+	import { canWrite, tenantMatterLabels } from '#lib/stores/role.ts';
 	import { parseApiError } from '#lib/utils/tenant.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
@@ -22,8 +22,10 @@
 		`/contacts/${data.contact.id}/matters?tenant=${data.tenantId}`,
 	);
 	// Lowercase for mid-sentence use, as QuickAddSheet does.
-	let singular = $derived(data.labels.singular.toLocaleLowerCase());
-	let plural = $derived(data.labels.plural.toLocaleLowerCase());
+	// The layout loads the firm's labels into this store for the ?tenant= in the URL.
+	let labels = $derived($tenantMatterLabels);
+	let singular = $derived(labels.singular.toLocaleLowerCase());
+	let plural = $derived(labels.plural.toLocaleLowerCase());
 	let canCreate = $derived(
 		$canWrite('contacts') && data.contact.is_active && data.contact.contact_type !== 'SUPPLIER',
 	);
@@ -52,7 +54,7 @@
 </script>
 
 <svelte:head
-	><title>{data.matter?.name || data.labels.plural} · {data.contact.name}</title
+	><title>{data.matter?.name || labels.plural} · {data.contact.name}</title
 	></svelte:head
 >
 
@@ -62,7 +64,7 @@
 			eyebrow={data.contact.name}
 			title={data.matter.name}
 			backHref={base}
-			backLabel={data.labels.plural}
+			backLabel={labels.plural}
 		/>
 		<p>
 			<a
@@ -73,8 +75,8 @@
 	{:else}
 		<PageHeader
 			eyebrow={data.contact.name}
-			title={data.labels.plural}
-			description={m.contacts_mattersPageDesc({ plural: data.labels.plural })}
+			title={labels.plural}
+			description={m.contacts_mattersPageDesc({ plural: labels.plural })}
 			backHref={`/contacts?tenant=${data.tenantId}`}
 			backLabel={m.contacts_title()}
 		/>
@@ -116,7 +118,7 @@
 				<Card.Content>
 					<form onsubmit={create} class="flex flex-col gap-3">
 						<Field.Field>
-							<Field.Label for="matter-name">{m.contacts_mattersName({ singular: data.labels.singular })}</Field.Label>
+							<Field.Label for="matter-name">{m.contacts_mattersName({ singular: labels.singular })}</Field.Label>
 							<Input id="matter-name" maxlength={255} required bind:value={name} />
 						</Field.Field>
 						<div>

@@ -2,6 +2,7 @@
   import { Grid, type IRow } from "@svar-ui/svelte-grid";
   import { FilterBuilder, createFilter } from "@svar-ui/svelte-filter";
   import type { ComponentProps, Snippet } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
   import SvarRoot from "#lib/components/svar/SvarRoot.svelte";
   import * as m from "#lib/paraglide/messages.js";
   import ListCell from "./ListCell.svelte";
@@ -12,6 +13,8 @@
     width: number;
     filter?: boolean;
     compare?: (a: T, b: T) => number;
+    /** Hide this column below the given Tailwind breakpoint (sm=640px, md=768px). */
+    hideBelow?: 'sm' | 'md';
   };
   let {
     label,
@@ -24,10 +27,21 @@
     columns: Column[];
     cell: Snippet<[T, string]>;
   } = $props();
+
+  const belowSm = new MediaQuery("max-width: 639px");
+  const belowMd = new MediaQuery("max-width: 767px");
+
+  function isVisible(col: Column): boolean {
+    if (col.hideBelow === 'sm' && belowSm.current) return false;
+    if (col.hideBelow === 'md' && belowMd.current) return false;
+    return true;
+  }
+
   type FilterProps = ComponentProps<typeof FilterBuilder>;
   let value = $state<FilterProps["value"]>({ glue: "and", rules: [] });
+  let visibleColumns = $derived(columns.filter(isVisible));
   let fields = $derived(
-    columns
+    visibleColumns
       .filter((c) => c.filter)
       .map((c) => ({ id: c.id, label: c.header, type: "text" as const })),
   );
@@ -42,10 +56,10 @@
     gridHost?.querySelector('[role="grid"]')?.setAttribute("aria-label", label);
   });
   let gridWidth = $derived(
-    columns.reduce((sum, column) => sum + column.width, 18),
+    visibleColumns.reduce((sum, column) => sum + column.width, 18),
   );
   let gridColumns = $derived(
-    columns.map((c) => ({
+    visibleColumns.map((c) => ({
       id: c.id,
       header: c.header,
       width: c.width,

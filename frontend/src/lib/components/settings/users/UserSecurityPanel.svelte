@@ -63,7 +63,7 @@
 
 <section class="admin-section mb-6 user-security-section border-t pt-6">
 	<div
-		class="section-heading flex items-center justify-between mb-3 security-heading items-start gap-4 max-[780px]:items-stretch max-[780px]:flex-col"
+		class="section-heading flex items-center justify-between mb-3 security-heading items-start gap-4 max-md:items-stretch max-md:flex-col"
 	>
 		<div>
 			<h2>{m.users_securityFor({ name: userLabel(user) })}</h2>
@@ -93,11 +93,11 @@
 		</div>
 	{:else}
 		<div
-			class="security-grid grid grid-cols-[repeat(2,_minmax(0,_1fr))] gap-4 mb-4 max-[780px]:grid-cols-1"
+			class="security-grid grid grid-cols-2 gap-4 mb-4 max-md:grid-cols-1"
 		>
 			<div class="security-panel border rounded-md p-4 bg-card min-w-0">
 				<div
-					class="panel-heading flex items-center justify-between gap-4 mb-3 max-[780px]:items-stretch max-[780px]:flex-col"
+					class="panel-heading flex items-center justify-between gap-4 mb-3 max-md:items-stretch max-md:flex-col"
 				>
 					<h3>{m.users_refreshSessions()}</h3>
 					<Label
@@ -136,7 +136,7 @@
 										<Table.Cell data-label={m.common_status()}>
 											<span
 												data-suspended={!isActiveSession(session)}
-												class="inline-flex items-center min-h-7 py-1 px-[0.6rem] bg-success/10 text-success font-bold whitespace-nowrap data-[suspended=true]:bg-muted data-[suspended=true]:text-muted-foreground"
+												class="inline-flex items-center min-h-7 py-1 px-2.5 bg-success/10 text-success font-bold whitespace-nowrap data-[suspended=true]:bg-muted data-[suspended=true]:text-muted-foreground"
 											>
 												{isActiveSession(session) ? m.common_active() : m.common_inactive()}
 											</span>
@@ -166,7 +166,7 @@
 
 			<div class="security-panel border rounded-md p-4 bg-card min-w-0">
 				<div
-					class="panel-heading flex items-center justify-between gap-4 mb-3 max-[780px]:items-stretch max-[780px]:flex-col"
+					class="panel-heading flex items-center justify-between gap-4 mb-3 max-md:items-stretch max-md:flex-col"
 				>
 					<h3>{m.users_apiTokens()}</h3>
 				</div>
@@ -193,7 +193,7 @@
 										<Table.Cell data-label={m.common_status()}>
 											<span
 												data-suspended={!isActiveToken(token)}
-												class="inline-flex items-center min-h-7 py-1 px-[0.6rem] bg-success/10 text-success font-bold whitespace-nowrap data-[suspended=true]:bg-muted data-[suspended=true]:text-muted-foreground"
+												class="inline-flex items-center min-h-7 py-1 px-2.5 bg-success/10 text-success font-bold whitespace-nowrap data-[suspended=true]:bg-muted data-[suspended=true]:text-muted-foreground"
 											>
 												{isActiveToken(token) ? m.common_active() : m.common_inactive()}
 											</span>
@@ -223,7 +223,7 @@
 
 		<div class="security-panel border rounded-md p-4 bg-card min-w-0 audit-panel">
 			<div
-				class="panel-heading flex items-center justify-between gap-4 mb-3 max-[780px]:items-stretch max-[780px]:flex-col"
+				class="panel-heading flex items-center justify-between gap-4 mb-3 max-md:items-stretch max-md:flex-col"
 			>
 				<h3>{m.users_securityEvents()}</h3>
 				<div
@@ -232,7 +232,7 @@
 					<Label class="compact-label m-0" for="security-event-limit">{m.users_rows()}</Label>
 					<NativeSelect
 						id="security-event-limit"
-						class="limit-select w-[88px]"
+						class="limit-select w-24"
 						value={securityEventLimit}
 						onchange={onChangeEventLimit}
 					>

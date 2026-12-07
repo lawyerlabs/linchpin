@@ -218,7 +218,7 @@
 			</div>
 		</Card.Root>
 
-		<div class="tabs flex gap-2 mb-6 border-b pb-2 max-[768px]:flex-wrap">
+		<div class="tabs flex gap-2 mb-6 border-b pb-2 max-md:flex-wrap">
 			<Button
 				variant="ghost"
 				aria-pressed={activeTab === 'smtp'}

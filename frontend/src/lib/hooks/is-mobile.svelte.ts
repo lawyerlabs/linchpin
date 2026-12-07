@@ -1,7 +1,7 @@
 import { MediaQuery } from "svelte/reactivity";
 
-// LegalX: the app shell switches to the mobile drawer at 1024px and below (legacy layout breakpoint).
-const DEFAULT_MOBILE_BREAKPOINT = 1025;
+// Mobile below Tailwind's `lg` (1024px); same breakpoint as `max-lg:` and the dock offset in tailwind.css.
+const DEFAULT_MOBILE_BREAKPOINT = 1024;
 
 export class IsMobile extends MediaQuery {
 	constructor(breakpoint: number = DEFAULT_MOBILE_BREAKPOINT) {

@@ -9,7 +9,7 @@
  * Scope: as svar-theme.css, `body > .wx-willow-theme` also matches popups SVAR portals to <body>.
  *
  * `wxi-empty` is an intentional blank. To add a name: find it with
- *   grep -rhoE "wxi-[a-z0-9-]+" node_modules/@svar-ui | sort -u
+ *   grep -rhoE "wxi-([a-z0-9-]+)" node_modules/@svar-ui | sort -u
  */
 :is(.svar-root, body > .wx-willow-theme) [class^='wxi-']::before,
 :is(.svar-root, body > .wx-willow-theme) [class*=' wxi-']::before {
@@ -29,7 +29,7 @@
 @media (prefers-reduced-motion: no-preference) {
 	:is(.svar-root, body > .wx-willow-theme) .wxi-loading::before,
 	:is(.svar-root, body > .wx-willow-theme) .wxi-spin::before {
-		animation: svar-icon-spin 1s linear infinite;
+		animation: svar-icon-spin var(--duration-spin) linear infinite;
 	}
 }
 

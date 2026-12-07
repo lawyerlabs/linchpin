@@ -4,6 +4,8 @@ import { load as loadMatter } from '../../routes/matters/[matterID]/+page';
 import MatterPage from '../../routes/matters/[matterID]/+page.svelte';
 import { load as loadContactMatter } from '../../routes/contacts/[contactID]/matters/+page';
 import ContactMatterPage from '../../routes/contacts/[contactID]/matters/+page.svelte';
+import { tenantMatterLabels } from '#lib/stores/role.ts';
+import { getMatterLabels } from '#lib/workflows/labels.ts';
 
 const api = vi.hoisted(() => ({
 	getTenant: vi.fn(), getMatter: vi.fn(), listMatterActivity: vi.fn(),
@@ -12,7 +14,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('#lib/api.ts', () => ({ api }));
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); tenantMatterLabels.set(getMatterLabels(null)); });
 
 it('serves both matter links without any Finance billing UI', async () => {
 	const matter = { id: 'm1', name: 'Practice matter', contact_id: 'c1' };
@@ -67,7 +69,7 @@ it('uses the tenant matter label (lowercased mid-sentence) and renders the name 
 	const contact = { id: 'c1', name: 'Client', is_active: true, contact_type: 'CUSTOMER' };
 	api.getContact.mockResolvedValue(contact);
 	api.listMatters.mockResolvedValue([{ id: 'm3', name: 'Merger', contact_id: 'c1' }]);
-	api.getMyTenants.mockResolvedValue([{ tenant: { id: 't1', settings: { matter_label: 'Engagement' } } }]);
+	tenantMatterLabels.set(getMatterLabels({ settings: { matter_label: 'Engagement' } } as Parameters<typeof getMatterLabels>[0]));
 
 	const data = await loadContactMatter({ params: { contactID: 'c1' }, url: new URL('https://example.test/contacts/c1/matters?tenant=t1') } as Parameters<typeof loadContactMatter>[0]);
 	render(ContactMatterPage, { data });
@@ -82,11 +84,9 @@ it('uses the tenant matter label (lowercased mid-sentence) and renders the name 
 	expect(screen.getByText('No engagements yet.')).toBeInTheDocument();
 });
 
-it('falls back to default labels when loading tenants fails', async () => {
+it('does not fetch memberships just for labels', async () => {
 	api.getContact.mockResolvedValue({ id: 'c1', name: 'Client', is_active: true, contact_type: 'CUSTOMER' });
 	api.listMatters.mockResolvedValue([]);
-	api.getMyTenants.mockRejectedValue(new Error('boom'));
-
-	const data = await loadContactMatter({ params: { contactID: 'c1' }, url: new URL('https://example.test/contacts/c1/matters?tenant=t1') } as Parameters<typeof loadContactMatter>[0]);
-	expect(data.labels).toEqual({ singular: 'Matter', plural: 'Matters' });
+	await loadContactMatter({ params: { contactID: 'c1' }, url: new URL('https://example.test/contacts/c1/matters?tenant=t1') } as Parameters<typeof loadContactMatter>[0]);
+	expect(api.getMyTenants).not.toHaveBeenCalled();
 });

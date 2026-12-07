@@ -378,27 +378,27 @@
 		.chat-header {
 			display: flex;
 			align-items: center;
-			gap: 0.5rem;
+			gap: var(--spacing-sm);
 			padding: 0.65rem;
 			border-bottom: 1px solid var(--color-border);
 		}
 
 		.chat-popover {
-			z-index: 60;
-			max-width: calc(100dvw - 1.5rem);
+			z-index: var(--z-popover);
+			max-width: calc(100dvw - var(--spacing-lg));
 			padding: 0.45rem;
 			border: 1px solid var(--color-border);
 			border-radius: 0.75rem;
 			background: var(--color-surface);
-			box-shadow: 0 8px 22px rgb(15 23 42 / 14%);
+			box-shadow: var(--shadow-lg);
 		}
 
 		.chat-empty {
 			display: grid;
 			justify-items: center;
-			gap: 0.5rem;
+			gap: var(--spacing-sm);
 			margin: auto 0;
-			padding: 1rem 0.25rem;
+			padding: var(--spacing-md) var(--spacing-xs);
 			text-align: center;
 		}
 
@@ -408,7 +408,7 @@
 			width: 100%;
 			max-width: 18rem;
 			margin-top: 0.75rem;
-			padding: 0.75rem 0 0 1rem;
+			padding: 0.75rem 0 0 var(--spacing-md);
 			border-top: 1px solid var(--color-border);
 			color: var(--color-text-muted);
 			font-size: var(--legacy-text-sm);
@@ -424,7 +424,7 @@
 			margin: 0 0 0.4rem;
 			padding: 0.15rem 0.3rem 0.15rem 0.55rem;
 			border: 1px solid var(--color-border);
-			border-radius: 999px;
+			border-radius: var(--radius-pill);
 			background: var(--color-surface);
 			color: var(--color-text);
 			font-size: var(--legacy-text-sm);
@@ -440,7 +440,7 @@
 			width: 1.25rem;
 			height: 1.25rem;
 			border: 0;
-			border-radius: 999px;
+			border-radius: var(--radius-pill);
 			background: transparent;
 			color: var(--color-text-muted);
 			cursor: pointer;
@@ -454,7 +454,7 @@
 		.chat-attached {
 			display: flex;
 			flex-wrap: wrap;
-			gap: 0.25rem;
+			gap: var(--spacing-xs);
 			margin: 0 0 0.4rem;
 			padding: 0;
 			list-style: none;
@@ -465,14 +465,15 @@
 			align-items: center;
 			gap: 0.2rem;
 			max-width: 14rem;
-			padding: 0.1rem 0.25rem 0.1rem 0.5rem;
+			padding: 0.1rem var(--spacing-xs) 0.1rem var(--spacing-sm);
 			border: 1px solid var(--color-border);
-			border-radius: 999px;
+			border-radius: var(--radius-pill);
 			background: var(--accent);
 			font-size: var(--legacy-text-sm);
 		}
 		.chat-attached li {
-			padding-right: 0.5rem;
+			padding-right: var(--spacing-sm);
+			/* translucent overlay on user-bubble bg; no exact token — keep literal */
 			background: rgb(255 255 255 / 15%);
 			border-color: rgb(255 255 255 / 35%);
 		}
@@ -487,7 +488,7 @@
 			width: 1.1rem;
 			height: 1.1rem;
 			border: 0;
-			border-radius: 999px;
+			border-radius: var(--radius-pill);
 			background: transparent;
 			color: var(--color-text-muted);
 			cursor: pointer;
@@ -498,20 +499,20 @@
 			right: 0;
 			bottom: calc(100% + 0.35rem);
 			left: 0;
-			z-index: 10;
+			z-index: var(--z-raised);
 			display: grid;
 			margin: 0;
-			padding: 0.25rem;
+			padding: var(--spacing-xs);
 			border: 1px solid var(--color-border);
 			border-radius: 0.6rem;
 			background: var(--color-surface, var(--background));
-			box-shadow: 0 6px 20px rgb(0 0 0 / 12%);
+			box-shadow: var(--shadow-lg);
 			list-style: none;
 		}
 		.chat-commands li {
 			display: flex;
 			gap: 0.6rem;
-			padding: 0.35rem 0.5rem;
+			padding: 0.35rem var(--spacing-sm);
 			border-radius: 0.4rem;
 			font-size: var(--legacy-text-sm);
 			cursor: pointer;
@@ -523,7 +524,7 @@
 		.chat-footer {
 			margin: 0.4rem 0 0;
 			color: var(--color-text-muted);
-			font-size: 0.7rem;
+			font-size: var(--legacy-text-xs);
 			text-align: center;
 		}
 
@@ -532,7 +533,7 @@
 			place-items: center;
 			width: 4rem;
 			height: 4rem;
-			border-radius: 1.125rem;
+			border-radius: var(--radius-panel);
 			background: var(--color-primary);
 			color: var(--color-surface);
 			margin-bottom: 0.35rem;
@@ -545,7 +546,7 @@
 			padding: 0.75rem;
 			display: flex;
 			flex-direction: column;
-			gap: 0.5rem;
+			gap: var(--spacing-sm);
 			background: var(--color-surface);
 		}
 
@@ -567,7 +568,7 @@
 			overflow-wrap: anywhere;
 		}
 		.chat-md :where(p, ul, ol, pre, blockquote, table, h1, h2, h3, h4, hr) {
-			margin: 0 0 0.5rem;
+			margin: 0 0 var(--spacing-sm);
 		}
 		.chat-md :last-child {
 			margin-bottom: 0;
@@ -585,24 +586,24 @@
 			list-style: decimal;
 		}
 		.chat-md :where(h1, h2, h3, h4) {
-			font-size: 1em;
-			font-weight: 600;
+			font-size: 1em; /* keep headings at body size; no token for relative em */
+			font-weight: var(--font-weight-semibold);
 		}
 		.chat-md a {
 			color: var(--ring);
 			text-decoration: underline;
 		}
 		.chat-md code {
-			padding: 0 0.2rem;
-			border-radius: 0.2rem;
+			padding: 0 var(--spacing-2xs);
+			border-radius: var(--radius-control);
 			background: var(--color-border);
 			font-family: var(--font-mono, monospace);
-			font-size: 0.9em;
+			font-size: 0.9em; /* shrinks relative to parent; no token for relative em */
 		}
 		.chat-md pre {
 			overflow-x: auto;
-			padding: 0.5rem;
-			border-radius: 0.35rem;
+			padding: var(--spacing-sm);
+			border-radius: var(--radius-control);
 			background: var(--color-border);
 		}
 		.chat-md pre code {
@@ -611,7 +612,7 @@
 		}
 		.chat-md blockquote {
 			padding-left: 0.6rem;
-			border-left: 3px solid var(--color-border);
+			border-left: 3px solid var(--color-border); /* 3px accent stripe; structural */
 			color: var(--color-text-muted);
 		}
 		.chat-md table {
@@ -621,7 +622,7 @@
 			font-variant-numeric: tabular-nums;
 		}
 		.chat-md :where(th, td) {
-			padding: 0.2rem 0.4rem;
+			padding: var(--spacing-2xs) var(--spacing-xs);
 			border: 1px solid var(--color-border);
 			text-align: left;
 		}
@@ -650,7 +651,7 @@
 		}
 
 		.chat-msg p.chat-msg-error {
-			padding: 0.35rem 0.5rem;
+			padding: 0.35rem var(--spacing-sm);
 			border-radius: var(--legacy-radius-xs);
 			background: var(--color-error-soft);
 			color: var(--color-error);
@@ -666,8 +667,8 @@
 			color: var(--color-text);
 		}
 		.chat-proposal-error {
-			margin: 0.5rem 0 0;
-			padding: 0.35rem 0.5rem;
+			margin: var(--spacing-sm) 0 0;
+			padding: 0.35rem var(--spacing-sm);
 			border-radius: var(--legacy-radius-xs);
 			background: var(--color-error-soft);
 			color: var(--color-error);

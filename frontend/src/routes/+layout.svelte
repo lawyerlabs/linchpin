@@ -19,10 +19,13 @@
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
 	import { goto } from '$app/navigation';
 	import CreateOrganizationDialog from '#lib/components/CreateOrganizationDialog.svelte';
+	import { openCreateOrg } from '#lib/stores/createOrg.ts';
 
 	let { children } = $props();
 
 	let showCreate = $state(false);
+	// Any screen can open the layout-level dialog by setting this store to true.
+	$effect(() => { if ($openCreateOrg) { showCreate = true; openCreateOrg.set(false); } });
 
 	async function onTenantCreated(tenant: Tenant) {
 		await goto(`/dashboard?tenant=${tenant.id}`, { replace: true, reset: false });
@@ -138,9 +141,9 @@
 	<Sidebar.Provider bind:open={sidebarOpen} onOpenChange={persistSidebar} class="app-authenticated">
 		<WorkspaceSearch bind:this={search} {nav} />
 		<AppSidebar {nav} onSearch={() => search?.openSearch()} onLogout={handleLogout} oncreate={() => (showCreate = true)} />
-		<Sidebar.Inset class="min-w-0 pb-8 max-[1024px]:pb-[calc(var(--mobile-dock-offset)+4rem)]">
+		<Sidebar.Inset class="min-w-0 pb-8 max-lg:pb-[calc(var(--mobile-dock-offset)+4rem)]">
 			<MobileTopBar {nav} oncreate={() => (showCreate = true)} askOpen={chatOpen} onAsk={$aiEnabled ? () => (chatOpen = !chatOpen) : undefined} onLogout={handleLogout} onSearch={() => search?.openSearch()} />
-			<div class="pt-8 max-[1024px]:pt-4">
+			<div class="pt-8 max-lg:pt-4">
 				{#if chatTenant && ($tenantRole === 'owner' || $tenantRole === 'admin')}
 					{#key chatTenant}<BackupHealthBanner tenantId={chatTenant} />{/key}
 				{/if}
@@ -185,7 +188,7 @@
 		padding: 2rem 0;
 	}
 
-	@media (max-width: 1024px) {
+	@media (width < 64rem) {
 		.main-content {
 			padding: 1rem 0;
 		}

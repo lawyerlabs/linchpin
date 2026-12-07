@@ -55,7 +55,7 @@
 		aria-label={m.dashboard_scrollCards({ label })}
 		tabindex={before || after ? 0 : undefined}
 		onscroll={updateControls}
-		class="focus-visible:ring-ring flex min-w-0 snap-x snap-proximity gap-3 overflow-x-auto overscroll-x-contain scroll-smooth px-1 py-1 focus-visible:ring-2 motion-reduce:scroll-auto [&>*]:min-w-0 [&>*]:shrink-0 [&>*]:snap-start md:grid md:overflow-visible {desktopColumns} {itemCount === 1 ? '[&>*]:basis-full' : '[&>*]:basis-[76%]'}"
+		class="focus-visible:ring-ring flex min-w-0 snap-x snap-proximity gap-3 overflow-x-auto overscroll-x-contain scroll-smooth px-1 py-1 focus-visible:ring-2 motion-reduce:scroll-auto [&>*]:min-w-0 [&>*]:shrink-0 [&>*]:snap-start md:grid md:overflow-visible {desktopColumns} {itemCount === 1 ? '[&>*]:basis-full' : '[&>*]:basis-3/4'}"
 	>
 		{@render children()}
 	</div>
