@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { goto } from '$app/navigation';
 import { baseLocale, setLocale } from '#lib/paraglide/runtime.js';
 import { HttpError } from '#lib/errors.ts';
@@ -147,7 +147,8 @@ describe('DashboardPage states', () => {
 		render(DashboardPage);
 		await fireEvent.click(await screen.findByRole('button', { name: m.dashboard_createOrganization() }));
 		await fireEvent.input(screen.getByLabelText(m.modal_organizationName()), { target: { value: 'New Firm' } });
-		await fireEvent.click(screen.getByRole('button', { name: m.common_create() }));
+		const dialog = screen.getByRole('dialog');
+		await fireEvent.click(within(dialog).getByRole('button', { name: m.modal_createOrganization() }));
 
 		expect(await screen.findByRole('heading', { name: m.practiceOnboarding_title() })).toBeVisible();
 		await waitFor(() => expect(goto).toHaveBeenCalledWith(expect.stringContaining('tenant=tenant-new'), expect.anything()));

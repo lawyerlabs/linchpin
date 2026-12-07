@@ -43,9 +43,9 @@
 				actionLabel: m.today_setupInviteAction(),
 				href: `/settings/users?tenant=${tenant.id}`,
 				// shortcut: use settings?.members_invited once API exposes it; skip task when indeterminate
-				completed: !!(tenant.settings as Record<string, unknown> | undefined)?.['members_invited']
-					? true
-					: false,
+				completed: !!((tenant.settings as unknown) as Record<string, unknown> | undefined)?.[
+					'members_invited'
+				],
 				status: 'recommended'
 			}
 		];

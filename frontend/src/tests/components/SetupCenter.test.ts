@@ -36,7 +36,7 @@ describe('SetupCenter', () => {
 		render(SetupCenter, { tenant: createTenant() });
 
 		expect(screen.getByText('Setup center')).toBeInTheDocument();
-		expect(screen.getByText('0/1')).toBeInTheDocument();
+		expect(screen.getByText('0/2')).toBeInTheDocument();
 		expect(screen.getAllByText('Company profile')).not.toHaveLength(0);
 		expect(screen.getAllByText('Next')).not.toHaveLength(0);
 	});
@@ -53,7 +53,7 @@ describe('SetupCenter', () => {
 			})
 		});
 
-		expect(screen.getByText('1/1')).toBeInTheDocument();
+		expect(screen.getByText('1/2')).toBeInTheDocument();
 		expect(screen.getAllByText('Done')).toHaveLength(1);
 		expect(screen.queryByRole('button', { name: 'Continue guided setup' })).not.toBeInTheDocument();
 	});

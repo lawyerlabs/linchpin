@@ -305,7 +305,8 @@ describe('OnboardingWizard', () => {
 		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
 		await fireEvent.click(await screen.findByRole('button', { name: m.practiceOnboarding_profileSkip() }));
 		expect(screen.getByText(`1. ${m.onb_youAndFirm()}`)).toHaveAttribute('aria-current', 'step');
-		await next();
+		await next(); // you_firm → practice
+		await next(); // practice → sample
 		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
 
 		await waitFor(() => expect(oncomplete).toHaveBeenCalled());
@@ -366,9 +367,10 @@ describe('OnboardingWizard', () => {
 		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn() } });
 
 		await screen.findByDisplayValue('Synthetic User');
-		await next();
-		expect(screen.getByRole('button', { name: m.onb_preparing() })).toBeDisabled();
-		await next();
+		await next(); // you_firm → practice (not blocked by starters on you_firm)
+		const loadingBtn = screen.getByRole('button', { name: m.onb_preparing() });
+		expect(loadingBtn).toBeDisabled();
+		await fireEvent.click(loadingBtn); // click is a no-op while disabled
 		expect(screen.getByText(`2. ${m.practiceOnboarding_practice()}`)).toHaveAttribute('aria-current', 'step');
 
 		resolveStarters([

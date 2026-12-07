@@ -48,7 +48,7 @@
 		try { return !!localStorage.getItem(`firmwelcome-seen-${tenantId}`); } catch { return false; }
 	}
 	function dismissFirmWelcome(tenantId: string) {
-		try { localStorage.setItem(`firmwelcome-seen-${tenantId}`, '1'); } catch {}
+		try { localStorage.setItem(`firmwelcome-seen-${tenantId}`, '1'); } catch { /* private/incognito */ }
 		firmWelcomeHidden = true;
 	}
 	let firmWelcomeHidden = $state(false);

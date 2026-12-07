@@ -325,7 +325,8 @@
 			<fieldset class="grid gap-4">
 				<legend class="mb-1 text-sm font-semibold">{m.onb_youFieldset()}</legend>
 				{#if profile === 'loading'}
-					<div class="grid gap-2">
+					<div class="grid gap-2" role="status">
+						<span class="sr-only">{m.practiceOnboarding_profileLoading()}</span>
 						<div class="bg-muted h-9 animate-pulse rounded-md"></div>
 						<div class="bg-muted h-9 animate-pulse rounded-md"></div>
 						<div class="bg-muted h-9 animate-pulse rounded-md"></div>
