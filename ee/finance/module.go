@@ -42,6 +42,7 @@ func Module() moduleapi.Module {
 			{Label: "Quotes", Path: "/finance/quotes"},
 			{Label: "Invoices", Path: "/finance/invoices"},
 			{Label: "Payments", Path: "/finance/payments"},
+			{Label: "Expenses", Path: "/finance/expenses"},
 			{Label: "Chart of accounts", Path: "/finance/accounts"},
 			{Label: "Journal", Path: "/finance/journal"},
 			{Label: "Trial balance", Path: "/finance/trial-balance"},
@@ -109,6 +110,14 @@ func Module() moduleapi.Module {
 			{Method: http.MethodPost, Path: "/periods/reopen", Handler: ledger(reopenPeriod), Permission: moduleapi.PermManageSettings},
 			{Method: http.MethodGet, Path: "/reports/trial-balance", Handler: ledger(trialBalance), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/reports/account-balance/{accountID}", Handler: ledger(accountBalance), Permission: moduleapi.PermViewReports},
+			// --- expenses ---
+			{Method: http.MethodGet, Path: "/expenses", Handler: ledger(listExpenses), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/expenses", Handler: ledger(createExpense), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodGet, Path: "/expenses/{expenseID}", Handler: ledger(getExpense), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/expenses/{expenseID}/submit", Handler: ledger(submitExpense), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodPost, Path: "/expenses/{expenseID}/approve", Handler: ledger(approveExpense), Permission: moduleapi.PermManageSettings},
+			{Method: http.MethodPost, Path: "/expenses/{expenseID}/reject", Handler: ledger(rejectExpense), Permission: moduleapi.PermManageSettings},
+			{Method: http.MethodPost, Path: "/expenses/{expenseID}/post", Handler: ledger(postExpense), Permission: moduleapi.PermCreateEntries},
 			// --- banking ---
 			{Method: http.MethodGet, Path: "/bank-accounts", Handler: ledger(listBankAccounts), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodPost, Path: "/bank-accounts", Handler: ledger(createBankAccount), Permission: moduleapi.PermCreateEntries},

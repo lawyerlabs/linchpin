@@ -1,0 +1,40 @@
+-- 008_expenses.sql: expense claims table
+CREATE TABLE IF NOT EXISTS expenses (
+    id                uuid DEFAULT gen_random_uuid() NOT NULL PRIMARY KEY,
+    tenant_id         uuid NOT NULL,
+    expense_number    varchar(30) NOT NULL,
+    expense_date      date NOT NULL,
+    merchant          varchar(200) NOT NULL,
+    description       text NOT NULL DEFAULT '',
+    employee_id       uuid,
+    contact_id        uuid,
+    expense_account_id uuid NOT NULL,
+    payment_account_id uuid NOT NULL,
+    amount            numeric(28,8) NOT NULL,
+    currency          char(3) NOT NULL DEFAULT 'EUR',
+    exchange_rate     numeric(18,10) NOT NULL DEFAULT 1,
+    base_amount       numeric(28,8) NOT NULL,
+    requires_receipt  boolean NOT NULL DEFAULT true,
+    status            varchar(20) NOT NULL DEFAULT 'DRAFT',
+    journal_entry_id  uuid,
+    submitted_at      timestamptz,
+    submitted_by      uuid,
+    approved_at       timestamptz,
+    approved_by       uuid,
+    rejected_at       timestamptz,
+    rejected_by       uuid,
+    rejection_reason  text,
+    posted_at         timestamptz,
+    posted_by         uuid,
+    created_at        timestamptz NOT NULL DEFAULT now(),
+    created_by        uuid NOT NULL,
+    updated_at        timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT expenses_amount_check      CHECK (amount > 0),
+    CONSTRAINT expenses_base_amount_check CHECK (base_amount > 0),
+    CONSTRAINT expenses_exchange_rate_check CHECK (exchange_rate > 0),
+    CONSTRAINT expenses_status_check CHECK (status IN ('DRAFT','SUBMITTED','APPROVED','REJECTED','POSTED')),
+    CONSTRAINT expenses_tenant_expense_number_unique UNIQUE (tenant_id, expense_number)
+);
+
+CREATE INDEX IF NOT EXISTS idx_expenses_tenant_status ON expenses (tenant_id, status, expense_date DESC);
+CREATE INDEX IF NOT EXISTS idx_expenses_journal_entry ON expenses (journal_entry_id);

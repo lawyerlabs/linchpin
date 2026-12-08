@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/accounting"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/banking"
+	"github.com/lawyerlabs/linchpin/ee/finance/internal/expenses"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/invoicing"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/payments"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/quotes"
@@ -157,6 +158,13 @@ func mapError(err error) (int, string) {
 		return http.StatusBadRequest, err.Error()
 	case errors.Is(err, quotes.ErrStateConflict), errors.Is(err, quotes.ErrAlreadyConverted), errors.Is(err, quotes.ErrNotAccepted):
 		return http.StatusConflict, err.Error()
+	// --- expenses ---
+	case errors.Is(err, expenses.ErrNotFound):
+		return http.StatusNotFound, "Expense not found"
+	case errors.Is(err, expenses.ErrInvalidStatusTransition):
+		return http.StatusConflict, err.Error()
+	case errors.Is(err, expenses.ErrAccountingInvalid):
+		return http.StatusBadRequest, err.Error()
 	case errors.Is(err, tenant.ErrUserNotInTenant), errors.Is(err, tenant.ErrTenantNotFound):
 		return http.StatusForbidden, "Finance access denied"
 	}

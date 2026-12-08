@@ -50,6 +50,9 @@ const (
 	// SourceTypeBankTransaction marks journal entries created by bank transaction categorization.
 	// Only the banking service may set it.
 	SourceTypeBankTransaction = "BANK_TRANSACTION"
+	// SourceTypeExpense marks journal entries posted by the expense claims service. Only expenses
+	// may set it; the document owns the entry's lifecycle.
+	SourceTypeExpense = "EXPENSE"
 	// sourceTypeVoid marks the reversal that voiding creates. Clients may not set it.
 	sourceTypeVoid = "VOID"
 )
