@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/assets"
 )
 
@@ -177,7 +176,10 @@ func recordDepreciation(c *call, w http.ResponseWriter, r *http.Request) (int, a
 }
 
 func getDepreciationHistory(c *call, w http.ResponseWriter, r *http.Request) (int, any, error) {
-	id := chi.URLParam(r, "assetID")
+	id, err := pathUUID(r, "assetID")
+	if err != nil {
+		return 0, nil, err
+	}
 	list, err := c.assets().GetDepreciationHistory(r.Context(), c.schema, c.tenantID, id)
 	return http.StatusOK, list, err
 }

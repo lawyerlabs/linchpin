@@ -481,7 +481,7 @@ export const financeApi = {
 	disposeAsset: (tenantId: string, id: string, input: DisposeAssetInput) =>
 		api.requestModule<FixedAsset>('POST', `${base(tenantId)}/assets/${encodeURIComponent(id)}/dispose`, input),
 	recordDepreciation: (tenantId: string, id: string, input: RecordDepreciationInput) =>
-		api.requestModule<DepreciationEntry>('POST', `${base(tenantId)}/assets/${encodeURIComponent(id)}/depreciate`, input),
+		api.requestModule<DepreciationEntry>('POST', `${base(tenantId)}/assets/${encodeURIComponent(id)}/depreciation`, input),
 	listDepreciationHistory: (tenantId: string, id: string) =>
 		api.requestModule<DepreciationEntry[]>('GET', `${base(tenantId)}/assets/${encodeURIComponent(id)}/depreciation`),
 	listAssetCategories: (tenantId: string) =>

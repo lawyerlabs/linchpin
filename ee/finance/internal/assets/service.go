@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/accounting"
+	"github.com/lawyerlabs/linchpin/internal/database"
 )
 
 // Service runs fixed-asset operations inside one host ledger transaction.
@@ -28,22 +29,27 @@ func NewService(tx *gorm.DB, ledger *accounting.Service) *Service {
 
 // --- category helpers ---
 
-func (s *Service) set(schema string) *gorm.DB {
-	return s.db.Table(schema + ".asset_categories")
+func (s *Service) set(schema string) (*gorm.DB, error) {
+	return database.TenantTable(s.db, schema, "asset_categories")
 }
 
-func (s *Service) assets(schema string) *gorm.DB {
-	return s.db.Table(schema + ".fixed_assets")
+func (s *Service) assets(schema string) (*gorm.DB, error) {
+	return database.TenantTable(s.db, schema, "fixed_assets")
 }
 
-func (s *Service) depEntries(schema string) *gorm.DB {
-	return s.db.Table(schema + ".depreciation_entries")
+func (s *Service) depEntries(schema string) (*gorm.DB, error) {
+	return database.TenantTable(s.db, schema, "depreciation_entries")
 }
 
 // ListCategories returns all categories for a tenant.
 func (s *Service) ListCategories(ctx context.Context, schema, tenantID string) ([]AssetCategory, error) {
+	categoriesTable, err := s.set(schema)
+	if err != nil {
+		return nil, err
+	}
+
 	var cats []AssetCategory
-	if err := s.set(schema).WithContext(ctx).Where("tenant_id = ?", tenantID).Order("name").Find(&cats).Error; err != nil {
+	if err := categoriesTable.WithContext(ctx).Where("tenant_id = ?", tenantID).Order("name").Find(&cats).Error; err != nil {
 		return nil, fmt.Errorf("list categories: %w", err)
 	}
 	return cats, nil
@@ -51,6 +57,11 @@ func (s *Service) ListCategories(ctx context.Context, schema, tenantID string) (
 
 // CreateCategory creates a new asset category.
 func (s *Service) CreateCategory(ctx context.Context, schema, tenantID string, req *CreateCategoryRequest) (*AssetCategory, error) {
+	categoriesTable, err := s.set(schema)
+	if err != nil {
+		return nil, err
+	}
+
 	if strings.TrimSpace(req.Name) == "" {
 		return nil, fmt.Errorf("%w: name is required", ErrInvalid)
 	}
@@ -74,7 +85,7 @@ func (s *Service) CreateCategory(ctx context.Context, schema, tenantID string, r
 	if cat.DefaultUsefulLifeMonths <= 0 {
 		cat.DefaultUsefulLifeMonths = 60
 	}
-	if err := s.set(schema).WithContext(ctx).Create(cat).Error; err != nil {
+	if err := categoriesTable.WithContext(ctx).Create(cat).Error; err != nil {
 		return nil, fmt.Errorf("create category: %w", err)
 	}
 	return cat, nil
@@ -82,8 +93,13 @@ func (s *Service) CreateCategory(ctx context.Context, schema, tenantID string, r
 
 // GetCategory returns a category by ID, scoped to the tenant.
 func (s *Service) GetCategory(ctx context.Context, schema, tenantID, id string) (*AssetCategory, error) {
+	categoriesTable, err := s.set(schema)
+	if err != nil {
+		return nil, err
+	}
+
 	var cat AssetCategory
-	err := s.set(schema).WithContext(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).First(&cat).Error
+	err = categoriesTable.WithContext(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).First(&cat).Error
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrNotFound, err)
 	}
@@ -92,7 +108,23 @@ func (s *Service) GetCategory(ctx context.Context, schema, tenantID, id string) 
 
 // DeleteCategory deletes a category.
 func (s *Service) DeleteCategory(ctx context.Context, schema, tenantID, id string) error {
-	res := s.set(schema).WithContext(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).Delete(&AssetCategory{})
+	categoriesTable, err := s.set(schema)
+	if err != nil {
+		return err
+	}
+
+	assetsTable, err := s.assets(schema)
+	if err != nil {
+		return err
+	}
+	var existing int64
+	if err := assetsTable.WithContext(ctx).Where("category_id = ? AND tenant_id = ?", id, tenantID).Count(&existing).Error; err != nil {
+		return fmt.Errorf("check category assets: %w", err)
+	}
+	if existing > 0 {
+		return fmt.Errorf("%w: category is used by assets", ErrStateConflict)
+	}
+	res := categoriesTable.WithContext(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).Delete(&AssetCategory{})
 	if res.Error != nil {
 		return fmt.Errorf("delete category: %w", res.Error)
 	}
@@ -106,7 +138,12 @@ func (s *Service) DeleteCategory(ctx context.Context, schema, tenantID, id strin
 
 // ListAssets returns assets with optional filtering.
 func (s *Service) ListAssets(ctx context.Context, schema, tenantID string, f AssetFilter) ([]FixedAsset, error) {
-	q := s.assets(schema).WithContext(ctx).Where("tenant_id = ?", tenantID)
+	assetsTable, err := s.assets(schema)
+	if err != nil {
+		return nil, err
+	}
+
+	q := assetsTable.WithContext(ctx).Where("tenant_id = ?", tenantID)
 	if f.Status != "" {
 		q = q.Where("status = ?", f.Status)
 	}
@@ -126,6 +163,11 @@ func (s *Service) ListAssets(ctx context.Context, schema, tenantID string, f Ass
 
 // CreateAsset creates a new fixed asset in DRAFT status.
 func (s *Service) CreateAsset(ctx context.Context, schema, tenantID string, req *CreateAssetRequest) (*FixedAsset, error) {
+	assetsTable, err := s.assets(schema)
+	if err != nil {
+		return nil, err
+	}
+
 	var category *AssetCategory
 	if req.CategoryID != nil && strings.TrimSpace(*req.CategoryID) != "" {
 		cat, err := s.GetCategory(ctx, schema, tenantID, *req.CategoryID)
@@ -167,12 +209,17 @@ func (s *Service) CreateAsset(ctx context.Context, schema, tenantID string, req 
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
 
-	// Generate asset number: FA-{count+1:05d}
-	var cnt int64
-	s.assets(schema).WithContext(ctx).Where("tenant_id = ?", tenantID).Count(&cnt)
-	asset.AssetNumber = fmt.Sprintf("FA-%05d", cnt+1)
+	// Use the largest existing suffix so deleting a draft cannot cause a collision.
+	var lastNumber int64
+	if err := assetsTable.WithContext(ctx).
+		Where("tenant_id = ? AND asset_number ~ '^FA-[0-9]+$'", tenantID).
+		Select("COALESCE(MAX(CAST(substring(asset_number from 4) AS bigint)), 0)").
+		Scan(&lastNumber).Error; err != nil {
+		return nil, fmt.Errorf("generate asset number: %w", err)
+	}
+	asset.AssetNumber = fmt.Sprintf("FA-%05d", lastNumber+1)
 
-	if err := s.assets(schema).WithContext(ctx).Create(asset).Error; err != nil {
+	if err := assetsTable.WithContext(ctx).Create(asset).Error; err != nil {
 		return nil, fmt.Errorf("create asset: %w", err)
 	}
 	return asset, nil
@@ -180,8 +227,13 @@ func (s *Service) CreateAsset(ctx context.Context, schema, tenantID string, req 
 
 // GetAsset returns an asset by ID, scoped to tenant.
 func (s *Service) GetAsset(ctx context.Context, schema, tenantID, id string) (*FixedAsset, error) {
+	assetsTable, err := s.assets(schema)
+	if err != nil {
+		return nil, err
+	}
+
 	var asset FixedAsset
-	err := s.assets(schema).WithContext(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).First(&asset).Error
+	err = assetsTable.WithContext(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).First(&asset).Error
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrNotFound, err)
 	}
@@ -190,6 +242,11 @@ func (s *Service) GetAsset(ctx context.Context, schema, tenantID, id string) (*F
 
 // UpdateAsset updates a DRAFT or ACTIVE asset.
 func (s *Service) UpdateAsset(ctx context.Context, schema, tenantID, id string, req *UpdateAssetRequest) (*FixedAsset, error) {
+	assetsTable, err := s.assets(schema)
+	if err != nil {
+		return nil, err
+	}
+
 	asset, err := s.GetAsset(ctx, schema, tenantID, id)
 	if err != nil {
 		return nil, err
@@ -258,7 +315,7 @@ func (s *Service) UpdateAsset(ctx context.Context, schema, tenantID, id string, 
 	if err := asset.Validate(); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
-	if err := s.assets(schema).WithContext(ctx).Save(asset).Error; err != nil {
+	if err := assetsTable.WithContext(ctx).Save(asset).Error; err != nil {
 		return nil, fmt.Errorf("update asset: %w", err)
 	}
 	return asset, nil
@@ -266,6 +323,11 @@ func (s *Service) UpdateAsset(ctx context.Context, schema, tenantID, id string, 
 
 // DeleteAsset deletes a DRAFT asset.
 func (s *Service) DeleteAsset(ctx context.Context, schema, tenantID, id string) error {
+	assetsTable, err := s.assets(schema)
+	if err != nil {
+		return err
+	}
+
 	asset, err := s.GetAsset(ctx, schema, tenantID, id)
 	if err != nil {
 		return err
@@ -273,7 +335,7 @@ func (s *Service) DeleteAsset(ctx context.Context, schema, tenantID, id string) 
 	if asset.Status != AssetStatusDraft {
 		return fmt.Errorf("%w: only draft assets can be deleted", ErrStateConflict)
 	}
-	res := s.assets(schema).WithContext(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).Delete(&FixedAsset{})
+	res := assetsTable.WithContext(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).Delete(&FixedAsset{})
 	if res.Error != nil {
 		return fmt.Errorf("delete asset: %w", res.Error)
 	}
@@ -282,6 +344,11 @@ func (s *Service) DeleteAsset(ctx context.Context, schema, tenantID, id string) 
 
 // ActivateAsset transitions a DRAFT asset to ACTIVE.
 func (s *Service) ActivateAsset(ctx context.Context, schema, tenantID, id string) error {
+	assetsTable, err := s.assets(schema)
+	if err != nil {
+		return err
+	}
+
 	asset, err := s.GetAsset(ctx, schema, tenantID, id)
 	if err != nil {
 		return err
@@ -289,13 +356,18 @@ func (s *Service) ActivateAsset(ctx context.Context, schema, tenantID, id string
 	if asset.Status != AssetStatusDraft {
 		return fmt.Errorf("%w: only draft assets can be activated", ErrStateConflict)
 	}
-	return s.assets(schema).WithContext(ctx).
+	return assetsTable.WithContext(ctx).
 		Where("id = ? AND tenant_id = ?", id, tenantID).
 		Updates(map[string]any{"status": AssetStatusActive, "updated_at": time.Now()}).Error
 }
 
 // DisposeAsset posts a disposal journal entry and marks the asset disposed/sold.
 func (s *Service) DisposeAsset(ctx context.Context, schema, tenantID, id string, req *DisposeAssetRequest) error {
+	assetsTable, err := s.assets(schema)
+	if err != nil {
+		return err
+	}
+
 	asset, err := s.GetAsset(ctx, schema, tenantID, id)
 	if err != nil {
 		return err
@@ -332,7 +404,7 @@ func (s *Service) DisposeAsset(ctx context.Context, schema, tenantID, id string,
 		"disposal_journal_entry_id": jeID,
 		"updated_at":                time.Now(),
 	}
-	return s.assets(schema).WithContext(ctx).
+	return assetsTable.WithContext(ctx).
 		Where("id = ? AND tenant_id = ?", id, tenantID).
 		Updates(updates).Error
 }
@@ -343,9 +415,19 @@ func (s *Service) DisposeAsset(ctx context.Context, schema, tenantID, id string,
 //   - asset is fully depreciated
 //   - this period was already recorded (unique constraint on asset_id+period_start+period_end)
 func (s *Service) RecordDepreciation(ctx context.Context, schema, tenantID, assetID string, req *RecordDepreciationRequest) (*DepreciationEntry, error) {
+	assetsTable, err := s.assets(schema)
+	if err != nil {
+		return nil, err
+	}
+
+	entriesTable, err := s.depEntries(schema)
+	if err != nil {
+		return nil, err
+	}
+
 	// Lock the asset row to prevent duplicate same-period recordings.
 	var asset FixedAsset
-	err := s.assets(schema).WithContext(ctx).
+	err = assetsTable.WithContext(ctx).
 		Clauses(clause.Locking{Strength: "UPDATE"}).
 		Where("id = ? AND tenant_id = ?", assetID, tenantID).
 		First(&asset).Error
@@ -359,9 +441,11 @@ func (s *Service) RecordDepreciation(ctx context.Context, schema, tenantID, asse
 
 	// Check for duplicate period before computing anything.
 	var existing int64
-	s.depEntries(schema).WithContext(ctx).
+	if err := entriesTable.WithContext(ctx).
 		Where("asset_id = ? AND period_start = ? AND period_end = ?", assetID, req.PeriodStart, req.PeriodEnd).
-		Count(&existing)
+		Count(&existing).Error; err != nil {
+		return nil, fmt.Errorf("check depreciation period: %w", err)
+	}
 	if existing > 0 {
 		return nil, fmt.Errorf("%w: depreciation for this period is already recorded", ErrStateConflict)
 	}
@@ -402,12 +486,12 @@ func (s *Service) RecordDepreciation(ctx context.Context, schema, tenantID, asse
 	}
 	entry.JournalEntryID = jeID
 
-	if err := s.depEntries(schema).WithContext(ctx).Create(entry).Error; err != nil {
+	if err := entriesTable.WithContext(ctx).Create(entry).Error; err != nil {
 		return nil, fmt.Errorf("create depreciation entry: %w", err)
 	}
 
 	now := time.Now()
-	if err := s.assets(schema).WithContext(ctx).
+	if err := assetsTable.WithContext(ctx).
 		Where("id = ? AND tenant_id = ?", assetID, tenantID).
 		Updates(map[string]any{
 			"accumulated_depreciation": newAccum,
@@ -423,12 +507,17 @@ func (s *Service) RecordDepreciation(ctx context.Context, schema, tenantID, asse
 
 // GetDepreciationHistory returns all depreciation entries for an asset.
 func (s *Service) GetDepreciationHistory(ctx context.Context, schema, tenantID, assetID string) ([]DepreciationEntry, error) {
+	entriesTable, err := s.depEntries(schema)
+	if err != nil {
+		return nil, err
+	}
+
 	// Confirm asset belongs to tenant.
 	if _, err := s.GetAsset(ctx, schema, tenantID, assetID); err != nil {
 		return nil, err
 	}
 	var entries []DepreciationEntry
-	if err := s.depEntries(schema).WithContext(ctx).
+	if err := entriesTable.WithContext(ctx).
 		Where("asset_id = ? AND tenant_id = ?", assetID, tenantID).
 		Order("period_start").Find(&entries).Error; err != nil {
 		return nil, fmt.Errorf("list depreciation entries: %w", err)

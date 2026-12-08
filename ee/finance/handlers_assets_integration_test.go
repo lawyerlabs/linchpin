@@ -73,70 +73,6 @@ func (e *ledgerEnv) createAsset(t *testing.T, body string, want int) assetDoc {
 	return a
 }
 
-// --- unit tests for depreciation math (ported from legacy) ---
-
-func TestCalculateMonthlyDepreciation_StraightLine(t *testing.T) {
-	a := assetWithCost("1200.00", "0.00", 60, "STRAIGHT_LINE", "1200.00")
-	got := a.monthlyDep()
-	require.True(t, decimal.RequireFromString("20").Equal(got), "want 20, got %s", got)
-}
-
-func TestCalculateMonthlyDepreciation_WithResidual(t *testing.T) {
-	a := assetWithCost("1200.00", "200.00", 60, "STRAIGHT_LINE", "1200.00")
-	got := a.monthlyDep()
-	require.Equal(t, "16.67", got.String())
-}
-
-func TestCalculateMonthlyDepreciation_FullyDepreciated(t *testing.T) {
-	a := assetWithCost("1200.00", "0.00", 60, "STRAIGHT_LINE", "0.00") // book=0
-	got := a.monthlyDep()
-	// straight-line uses cost not book, so still 20.00 (capped by service)
-	require.True(t, got.GreaterThan(decimal.Zero))
-}
-
-func TestCalculateMonthlyDepreciation_ZeroUsefulLife(t *testing.T) {
-	a := assetWithCost("1200.00", "0.00", 0, "STRAIGHT_LINE", "1200.00")
-	got := a.monthlyDep()
-	require.True(t, got.IsZero())
-}
-
-// stub helpers for unit tests
-type miniAsset struct {
-	purchaseCost   decimal.Decimal
-	residualValue  decimal.Decimal
-	usefulLifeMths int
-	method         string
-	bookValue      decimal.Decimal
-}
-
-func assetWithCost(cost, residual string, months int, method, book string) miniAsset {
-	return miniAsset{
-		purchaseCost:   decimal.RequireFromString(cost),
-		residualValue:  decimal.RequireFromString(residual),
-		usefulLifeMths: months,
-		method:         method,
-		bookValue:      decimal.RequireFromString(book),
-	}
-}
-
-func (a miniAsset) monthlyDep() decimal.Decimal {
-	if a.usefulLifeMths <= 0 {
-		return decimal.Zero
-	}
-	dep := a.purchaseCost.Sub(a.residualValue)
-	if dep.LessThanOrEqual(decimal.Zero) {
-		return decimal.Zero
-	}
-	switch a.method {
-	case "DECLINING_BALANCE":
-		yearlyRate := decimal.NewFromFloat(2.0).Div(decimal.NewFromInt(int64(a.usefulLifeMths / 12)))
-		monthlyRate := yearlyRate.Div(decimal.NewFromInt(12))
-		return a.bookValue.Mul(monthlyRate).Round(2)
-	default:
-		return dep.Div(decimal.NewFromInt(int64(a.usefulLifeMths))).Round(2)
-	}
-}
-
 // --- integration tests ---
 
 // TestAssets_HappyPath: create→activate→depreciate→balanced entry→dispose with gain/loss entry.
@@ -324,6 +260,32 @@ func TestAssets_CategoryLifecycle(t *testing.T) {
 	// Delete
 	status, _ = e.do(http.MethodDelete, "/asset-categories/"+cat.ID, "")
 	require.Equal(t, http.StatusNoContent, status)
+}
+
+func TestAssets_CategoryInUse(t *testing.T) {
+	e := newLedgerEnv(t)
+	cat := e.createCategory(t, "In use")
+	status, out := e.do(http.MethodPost, "/assets", fmt.Sprintf(`{"name":"Laptop","category_id":%q,"purchase_date":"2026-01-01","purchase_cost":"1200"}`, cat.ID))
+	require.Equal(t, http.StatusCreated, status, string(out))
+	status, out = e.do(http.MethodDelete, "/asset-categories/"+cat.ID, "")
+	require.Equal(t, http.StatusConflict, status, string(out))
+}
+
+func TestAssets_NumberAfterDraftDeletion(t *testing.T) {
+	e := newLedgerEnv(t)
+	create := func() assetDoc {
+		status, out := e.do(http.MethodPost, "/assets", `{"name":"Laptop","purchase_date":"2026-01-01","purchase_cost":"1200"}`)
+		require.Equal(t, http.StatusCreated, status, string(out))
+		var a assetDoc
+		require.NoError(t, json.Unmarshal(out, &a))
+		return a
+	}
+	first, second := create(), create()
+	status, out := e.do(http.MethodDelete, "/assets/"+first.ID, "")
+	require.Equal(t, http.StatusNoContent, status, string(out))
+	third := create()
+	require.Equal(t, "FA-00003", third.AssetNumber)
+	require.Equal(t, "FA-00002", second.AssetNumber)
 }
 
 // TestAssets_DisposeLossEntry: dispose at a loss and confirm loss entry.

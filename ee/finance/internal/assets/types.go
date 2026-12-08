@@ -140,9 +140,7 @@ func (a *FixedAsset) CalculateMonthlyDepreciation() decimal.Decimal {
 	switch a.DepreciationMethod {
 	case DepreciationDecliningBalance:
 		// Double declining balance
-		yearlyRate := decimal.NewFromFloat(2.0).Div(decimal.NewFromInt(int64(a.UsefulLifeMonths / 12)))
-		monthlyRate := yearlyRate.Div(decimal.NewFromInt(12))
-		return a.BookValue.Mul(monthlyRate).Round(2)
+		return a.BookValue.Mul(decimal.NewFromInt(2)).Div(decimal.NewFromInt(int64(a.UsefulLifeMonths))).Round(2)
 	default: // STRAIGHT_LINE and UNITS_OF_PRODUCTION fall back to straight-line
 		return depreciable.Div(decimal.NewFromInt(int64(a.UsefulLifeMonths))).Round(2)
 	}
