@@ -86,7 +86,7 @@ func (a *authority) authApp(w http.ResponseWriter, r *http.Request) (codeApp, bo
 	var from string
 	var stored []byte
 	hash := appKeyHash(key)
-	err := a.db.QueryRow(r.Context(), "SELECT id,display_name,from_address,subject,consent,key_hash FROM code_apps WHERE key_hash=$1 AND NOT disabled", hash).Scan(&app.ID, &name, &from, &app.Subject, &app.Consent, &stored)
+	err := a.loadCodeApp(r.Context(), hash, &app, &name, &from, &stored)
 	// The index lookup already matched; the constant-time check keeps the final decision off a variable-time compare.
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && !appKeyMatches(key, stored) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -156,9 +156,7 @@ func (a *authority) codesVerify(w http.ResponseWriter, r *http.Request) {
 		if app.Consent == nil {
 			return nil
 		}
-		_, err := tx.Exec(r.Context(), `INSERT INTO code_leads(app,email,ref,confirmed_at,consent) VALUES($1,$2,$3,now(),$4)
- ON CONFLICT(app,email,ref) DO UPDATE SET confirmed_at=excluded.confirmed_at,consent=excluded.consent`, app.ID, c.Email, c.Ref, *app.Consent)
-		return err
+		return recordCodeLead(r.Context(), tx, app.ID, c.Email, c.Ref, *app.Consent)
 	})
 	w.Header().Set("Cache-Control", "no-store")
 	if errors.Is(err, errBadCode) {
@@ -218,7 +216,7 @@ func appCommand(ctx context.Context, db *pgxpool.Pool, args []string, out io.Wri
 		if err != nil {
 			return err
 		}
-		if _, err = db.Exec(ctx, "INSERT INTO code_apps(id,key_hash,display_name,from_address,subject,consent) VALUES($1,$2,NULLIF($3,''),$4,$5,$6)", id, appKeyHash(key), strings.TrimSpace(*name), addr.String(), strings.TrimSpace(*subject), consentLabel); err != nil {
+		if err = insertCodeApp(ctx, db, id, appKeyHash(key), strings.TrimSpace(*name), addr.String(), strings.TrimSpace(*subject), consentLabel); err != nil {
 			return fmt.Errorf("add app %s: %w", id, err)
 		}
 		_, err = fmt.Fprintf(out, "CODE_APP_KEY=%s\n", key)
@@ -228,44 +226,26 @@ func appCommand(ctx context.Context, db *pgxpool.Pool, args []string, out io.Wri
 		if err != nil {
 			return err
 		}
-		if err = updateApp(ctx, db, "UPDATE code_apps SET key_hash=$2 WHERE id=$1", id, appKeyHash(key)); err != nil {
+		if err = setCodeAppKey(ctx, db, id, appKeyHash(key)); err != nil {
 			return err
 		}
 		_, err = fmt.Fprintf(out, "CODE_APP_KEY=%s\n", key)
 		return err
 	case "disable":
-		return updateApp(ctx, db, "UPDATE code_apps SET disabled=true WHERE id=$1", id)
+		return disableCodeApp(ctx, db, id)
 	}
 	return usage
 }
 
-func updateApp(ctx context.Context, db *pgxpool.Pool, sql string, args ...any) error {
-	tag, err := db.Exec(ctx, sql, args...)
-	if err == nil && tag.RowsAffected() == 0 {
-		err = errors.New("no such app")
-	}
-	return err
-}
-
 func listApps(ctx context.Context, db *pgxpool.Pool, out io.Writer) error {
-	rows, err := db.Query(ctx, "SELECT id,coalesce(display_name,''),from_address,subject,coalesce(consent,''),disabled,created_at FROM code_apps ORDER BY id")
+	apps, err := loadCodeApps(ctx, db)
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
 	tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(tw, "ID\tNAME\tFROM\tSUBJECT\tCONSENT\tDISABLED\tCREATED")
-	for rows.Next() {
-		var id, name, from, subject, consent string
-		var disabled bool
-		var created any
-		if err = rows.Scan(&id, &name, &from, &subject, &consent, &disabled, &created); err != nil {
-			return err
-		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%t\t%v\n", id, name, from, subject, consent, disabled, created)
-	}
-	if err = rows.Err(); err != nil {
-		return err
+	for _, c := range apps {
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%t\t%v\n", c.ID, c.Name, c.From, c.Subject, c.Consent, c.Disabled, c.Created)
 	}
 	return tw.Flush()
 }

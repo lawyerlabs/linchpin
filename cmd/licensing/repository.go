@@ -80,6 +80,52 @@ func recordUnlockLead(ctx context.Context, tx pgx.Tx, u unlockRequest) error {
 	return err
 }
 
+func (a *authority) loadCodeApp(ctx context.Context, keyHash []byte, app *codeApp, name **string, from *string, stored *[]byte) error {
+	return a.db.QueryRow(ctx, "SELECT id,display_name,from_address,subject,consent,key_hash FROM code_apps WHERE key_hash=$1 AND NOT disabled", keyHash).Scan(&app.ID, name, from, &app.Subject, &app.Consent, stored)
+}
+
+func recordCodeLead(ctx context.Context, tx pgx.Tx, app, email, ref, consent string) error {
+	_, err := tx.Exec(ctx, `INSERT INTO code_leads(app,email,ref,confirmed_at,consent) VALUES($1,$2,$3,now(),$4)
+ ON CONFLICT(app,email,ref) DO UPDATE SET confirmed_at=excluded.confirmed_at,consent=excluded.consent`, app, email, ref, consent)
+	return err
+}
+
+func insertCodeApp(ctx context.Context, db *pgxpool.Pool, id string, keyHash []byte, name, from, subject string, consent *string) error {
+	_, err := db.Exec(ctx, "INSERT INTO code_apps(id,key_hash,display_name,from_address,subject,consent) VALUES($1,$2,NULLIF($3,''),$4,$5,$6)", id, keyHash, name, from, subject, consent)
+	return err
+}
+
+func setCodeAppKey(ctx context.Context, db *pgxpool.Pool, id string, keyHash []byte) error {
+	return updateCodeApp(ctx, db, "UPDATE code_apps SET key_hash=$2 WHERE id=$1", id, keyHash)
+}
+
+func disableCodeApp(ctx context.Context, db *pgxpool.Pool, id string) error {
+	return updateCodeApp(ctx, db, "UPDATE code_apps SET disabled=true WHERE id=$1", id)
+}
+
+func updateCodeApp(ctx context.Context, db *pgxpool.Pool, sql string, args ...any) error {
+	tag, err := db.Exec(ctx, sql, args...)
+	if err == nil && tag.RowsAffected() == 0 {
+		err = errors.New("no such app")
+	}
+	return err
+}
+
+// codeAppRow is one `app list` line; it never carries the key hash.
+type codeAppRow struct {
+	ID, Name, From, Subject, Consent string
+	Disabled                         bool
+	Created                          time.Time
+}
+
+func loadCodeApps(ctx context.Context, db *pgxpool.Pool) ([]codeAppRow, error) {
+	rows, err := db.Query(ctx, "SELECT id,coalesce(display_name,''),from_address,subject,coalesce(consent,''),disabled,created_at FROM code_apps ORDER BY id")
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[codeAppRow])
+}
+
 func (a *authority) applyEvent(ctx context.Context, e event, hash []byte) (bool, error) {
 	// A revision belongs to one authoritative purchase state across retries and transports.
 	tag, err := a.db.Exec(ctx, `INSERT INTO licence_grants(installation,workspace,module,revision,active,paid_through,token_hash) VALUES($1,$2,$3,$4,$5,$6,$7)
