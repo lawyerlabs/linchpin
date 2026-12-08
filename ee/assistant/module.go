@@ -1,3 +1,7 @@
+// These files are governed by ee/LICENSE, not the Apache License. Use requires an official
+// Linchpin build unlocked through the official LawyerLabs licensing service. Removing or
+// bypassing the licence check is a breach of that license (ee/LICENSE section 7).
+
 // Package assistant is the Linchpin assistant module (ADR-012). It reaches the
 // core only through github.com/lawyerlabs/linchpin/pkg/moduleapi.
 package assistant
