@@ -16,6 +16,7 @@
 		{ slug: 'aged-receivables', label: m.financeReports_receivables(), range: false },
 		{ slug: 'aged-payables', label: m.financeReports_payables(), range: false },
 		{ slug: 'cash-flow', label: m.financeReports_cashFlow(), range: true },
+		{ slug: 'cash-forecast', label: m.financeReports_cashForecast(), range: false },
 		{ slug: 'trial-balance', label: m.financeReports_trialBalance(), range: false },
 		{ slug: 'balance-sheet', label: m.financeReports_balanceSheet(), range: false },
 		{ slug: 'income-statement', label: m.financeReports_income(), range: true },

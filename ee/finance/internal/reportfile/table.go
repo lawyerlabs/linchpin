@@ -2,6 +2,7 @@
 package reportfile
 
 import (
+	"strconv"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -85,6 +86,22 @@ func ReportTable(name, period, currency string, report any) Table {
 		t.row([]string{"", "Period total"}, inflows, outflows, r.NetChange)
 		t.row([]string{"", "Opening cash", "", ""}, r.OpeningCash)
 		t.row([]string{"", "Closing cash", "", ""}, r.ClosingCash)
+	case accounting.CashForecast:
+		t.Title = "13-week cash forecast"
+		t.Columns, t.moneyFrom = []string{"Week", "From", "To", "Opening cash", "Receipts", "Payments", "Closing cash", "Expected receipts", "Expected payments", "Closing with expected"}, 3
+		for _, w := range r.Weeks {
+			t.row([]string{strconv.Itoa(w.Week), w.StartDate, w.EndDate}, w.OpeningCash, w.Receipts, w.Payments, w.ClosingCash, w.ExpectedReceipts, w.ExpectedPayments, w.ClosingWithExpected)
+		}
+		// Beyond-horizon and undated amounts have no week, so they carry no cash balances.
+		b, money := r.BeyondHorizon, func(d decimal.Decimal) string { return d.StringFixed(2) }
+		t.row([]string{"Beyond horizon", "", "", "", money(b.Receipts), money(b.Payments), "", money(b.ExpectedReceipts), money(b.ExpectedPayments), ""})
+		for _, c := range r.Undated {
+			receipts, payments := money(c.Amount), ""
+			if !c.Receipt {
+				receipts, payments = "", money(c.Amount)
+			}
+			t.row([]string{"Undated", forecastKinds[c.Kind] + " " + c.Reference, c.Name, "", "", "", "", receipts, payments, ""})
+		}
 	case accounting.ContactStatement:
 		t.Title = "Statement: " + r.ContactName
 		t.Columns, t.moneyFrom = []string{"Section", "Date", "Type", "Reference", "Amount", "Balance"}, 4
@@ -111,6 +128,8 @@ func ReportTable(name, period, currency string, report any) Table {
 	}
 	return t
 }
+
+var forecastKinds = map[string]string{"quote": "Accepted quote", "expense": "Approved expense", "recurring": "Unscheduled recurring invoice"}
 
 var statementSides = map[string]string{"receivables": "Receivables", "payables": "Payables"}
 

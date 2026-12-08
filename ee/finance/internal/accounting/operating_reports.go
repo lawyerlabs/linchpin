@@ -68,9 +68,47 @@ func (r *GORMRepository) aging(ctx context.Context, schema, tenantID, actorID, c
 	if payables {
 		kind, credit = "PURCHASE", "PURCHASE_CREDIT_NOTE"
 	}
-	// Imported allocations with no effective date use the payment date. Credit
-	// applications move no cash and reduce the amount open on both documents.
-	query := strings.ReplaceAll(`
+	query := strings.ReplaceAll(openDocsCTE+`
+SELECT contact_id, name AS contact_name,
+  COALESCE(SUM(outstanding) FILTER (WHERE due_date >= @cutoff), 0) AS current,
+  COALESCE(SUM(outstanding) FILTER (WHERE CAST(@cutoff AS date) - due_date BETWEEN 1 AND 30), 0) AS days_1_30,
+  COALESCE(SUM(outstanding) FILTER (WHERE CAST(@cutoff AS date) - due_date BETWEEN 31 AND 60), 0) AS days_31_60,
+  COALESCE(SUM(outstanding) FILTER (WHERE CAST(@cutoff AS date) - due_date BETWEEN 61 AND 90), 0) AS days_61_90,
+  COALESCE(SUM(outstanding) FILTER (WHERE CAST(@cutoff AS date) - due_date > 90), 0) AS days_over_90,
+  SUM(outstanding) AS total, BOOL_OR(restricted_invoice OR restricted_settlement) AS restricted
+FROM open_docs WHERE outstanding <> 0 OR restricted_settlement GROUP BY contact_id, name ORDER BY name, contact_id
+`, "%.", `"`+schema+`".`)
+	var rows []struct {
+		AgingRow   `gorm:"embedded"`
+		Restricted bool
+	}
+	// Named arguments can coexist with a positional GORM subquery.
+	err = r.db.WithContext(ctx).Raw(query, scope.matters,
+		sql.Named("tenant", tenantID), sql.Named("kind", kind), sql.Named("credit", credit),
+		sql.Named("contact", contactID), sql.Named("cutoff", asOf), sql.Named("next_day", asOf.AddDate(0, 0, 1))).Scan(&rows).Error
+	if err != nil {
+		return report, err
+	}
+	for _, row := range rows {
+		if row.Restricted {
+			return AgingReport{}, ErrReportAccess
+		}
+		report.Rows = append(report.Rows, row.AgingRow)
+		report.Totals.Current = report.Totals.Current.Add(row.Current)
+		report.Totals.Days1To30 = report.Totals.Days1To30.Add(row.Days1To30)
+		report.Totals.Days31To60 = report.Totals.Days31To60.Add(row.Days31To60)
+		report.Totals.Days61To90 = report.Totals.Days61To90.Add(row.Days61To90)
+		report.Totals.DaysOver90 = report.Totals.DaysOver90.Add(row.DaysOver90)
+		report.Totals.Total = report.Totals.Total.Add(row.Total)
+	}
+	return report, nil
+}
+
+// openDocsCTE lists the documents open at @cutoff with their base-currency outstanding amounts,
+// as Aging dates them. Imported allocations with no effective date use the payment date. Credit
+// applications move no cash and reduce the amount open on both documents. It takes the visible
+// matters as its one positional argument.
+const openDocsCTE = `
 WITH visible_matters AS (?),
 open_docs AS (
   SELECT i.contact_id, c.name, i.due_date,
@@ -112,40 +150,7 @@ open_docs AS (
       WHERE j.tenant_id = i.tenant_id AND j.source_type = 'VOID' AND j.source_id = i.journal_entry_id
         AND j.entry_date > @cutoff))
 )
-SELECT contact_id, name AS contact_name,
-  COALESCE(SUM(outstanding) FILTER (WHERE due_date >= @cutoff), 0) AS current,
-  COALESCE(SUM(outstanding) FILTER (WHERE CAST(@cutoff AS date) - due_date BETWEEN 1 AND 30), 0) AS days_1_30,
-  COALESCE(SUM(outstanding) FILTER (WHERE CAST(@cutoff AS date) - due_date BETWEEN 31 AND 60), 0) AS days_31_60,
-  COALESCE(SUM(outstanding) FILTER (WHERE CAST(@cutoff AS date) - due_date BETWEEN 61 AND 90), 0) AS days_61_90,
-  COALESCE(SUM(outstanding) FILTER (WHERE CAST(@cutoff AS date) - due_date > 90), 0) AS days_over_90,
-  SUM(outstanding) AS total, BOOL_OR(restricted_invoice OR restricted_settlement) AS restricted
-FROM open_docs WHERE outstanding <> 0 OR restricted_settlement GROUP BY contact_id, name ORDER BY name, contact_id
-`, "%.", `"`+schema+`".`)
-	var rows []struct {
-		AgingRow   `gorm:"embedded"`
-		Restricted bool
-	}
-	// Named arguments can coexist with a positional GORM subquery.
-	err = r.db.WithContext(ctx).Raw(query, scope.matters,
-		sql.Named("tenant", tenantID), sql.Named("kind", kind), sql.Named("credit", credit),
-		sql.Named("contact", contactID), sql.Named("cutoff", asOf), sql.Named("next_day", asOf.AddDate(0, 0, 1))).Scan(&rows).Error
-	if err != nil {
-		return report, err
-	}
-	for _, row := range rows {
-		if row.Restricted {
-			return AgingReport{}, ErrReportAccess
-		}
-		report.Rows = append(report.Rows, row.AgingRow)
-		report.Totals.Current = report.Totals.Current.Add(row.Current)
-		report.Totals.Days1To30 = report.Totals.Days1To30.Add(row.Days1To30)
-		report.Totals.Days31To60 = report.Totals.Days31To60.Add(row.Days31To60)
-		report.Totals.Days61To90 = report.Totals.Days61To90.Add(row.Days61To90)
-		report.Totals.DaysOver90 = report.Totals.DaysOver90.Add(row.DaysOver90)
-		report.Totals.Total = report.Totals.Total.Add(row.Total)
-	}
-	return report, nil
-}
+`
 
 // CashFlow rolls forward cash-account balances from base-currency journal lines.
 // Posted payments identify additional cash accounts even when no Banking feed is linked.
