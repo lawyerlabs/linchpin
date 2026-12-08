@@ -7,6 +7,7 @@ import (
 
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/accounting"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/ledgercheck"
+	"github.com/lawyerlabs/linchpin/ee/finance/internal/reportfile"
 )
 
 // --- reports ---
@@ -20,7 +21,7 @@ func balanceSheet(c *call, w http.ResponseWriter, r *http.Request) (int, any, er
 		return 0, nil, err
 	}
 	bs, err := c.svc.GetBalanceSheet(r.Context(), c.schema, c.tenantID, c.userID, asOf)
-	return http.StatusOK, bs, err
+	return reportResponse(c, r, "balance-sheet", asOf.Format(time.DateOnly), bs, err)
 }
 
 // incomeStatement returns the P&L for a date range.
@@ -32,7 +33,7 @@ func incomeStatement(c *call, w http.ResponseWriter, r *http.Request) (int, any,
 		return 0, nil, err
 	}
 	is, err := c.svc.GetIncomeStatement(r.Context(), c.schema, c.tenantID, c.userID, start, end)
-	return http.StatusOK, is, err
+	return reportResponse(c, r, "income-statement", reportPeriod(start, end), is, err)
 }
 
 // generalLedger returns posted journal entries for a date range, optionally filtered to one account.
@@ -44,11 +45,19 @@ func generalLedger(c *call, w http.ResponseWriter, r *http.Request) (int, any, e
 		return 0, nil, err
 	}
 	accountID := strings.TrimSpace(r.URL.Query().Get("account_id"))
-	entries, err := c.svc.GetGeneralLedger(r.Context(), c.schema, c.tenantID, c.userID, start, end, accountID)
+	var entries []accounting.JournalEntry
+	switch r.URL.Query().Get("format") {
+	case "", "json":
+		entries, err = c.svc.GetGeneralLedger(r.Context(), c.schema, c.tenantID, c.userID, start, end, accountID)
+	case "table", "csv", "xlsx", "pdf":
+		entries, err = accounting.NewGORMRepository(c.tx).GetGeneralLedgerForExport(r.Context(), c.schema, c.tenantID, c.userID, start, end, accountID, reportfile.MaxRows, reportfile.MaxTextBytes)
+	default:
+		return 0, nil, badRequest("format must be json, table, csv, pdf or xlsx")
+	}
 	if entries == nil {
 		entries = []accounting.JournalEntry{} // non-null JSON array
 	}
-	return http.StatusOK, entries, err
+	return reportResponse(c, r, "general-ledger", reportPeriod(start, end), entries, err)
 }
 
 // ledgerCheck runs the sub-ledger reconciliation.

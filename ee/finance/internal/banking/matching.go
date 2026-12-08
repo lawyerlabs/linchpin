@@ -351,55 +351,75 @@ func (s *Service) DeleteBankMatchRule(ctx context.Context, schema, tenantID, id 
 
 // ---- Match / Unmatch (payment) ----
 
-// MatchTransaction links a bank transaction to an existing payment.
-// The payment must be visible and unallocated; the transaction must be unmatched.
+// MatchTransaction links a statement row to one eligible posted payment.
 func (s *Service) MatchTransaction(ctx context.Context, schema, tenantID, userID, transactionID, paymentID string) error {
 	payID, err := uuid.Parse(strings.TrimSpace(paymentID))
 	if err != nil {
 		return invalid("payment_id must be a valid UUID")
 	}
-	payStr := payID.String()
-
+	unavailable := conflict("transaction or payment is unavailable for matching")
 	q, err := s.visible(ctx, schema, tenantID, userID)
 	if err != nil {
 		return err
 	}
+	var txn BankTransaction
+	err = q.Clauses(clause.Locking{Strength: "UPDATE", Table: clause.Table{Name: "bank_transactions"}}).
+		Where("bank_transactions.id = ? AND bank_transactions.status = ? AND bank_transactions.reconciliation_id IS NULL AND bank_transactions.journal_entry_id IS NULL AND bank_transactions.matched_payment_id IS NULL AND COALESCE(bank_transactions.match_status,'') <> 'EXCLUDED'",
+			transactionID, StatusUnmatched).Take(&txn).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return unavailable
+	}
+	if err != nil {
+		return fmt.Errorf("lock statement transaction: %w", err)
+	}
 
-	// Payment must exist, belong to this tenant, and not be on a hidden matter.
-	payTbl, err := database.QualifiedTable(schema, "payments")
+	// Take the payment lock before checking whether another statement has used it.
+	// The eligibility query must see matches committed while this request waited.
+	table, err := s.table(ctx, schema, "payments")
 	if err != nil {
 		return err
 	}
-	payAllocs, _ := database.QualifiedTable(schema, "payment_allocations")
-	payInvoices, _ := database.QualifiedTable(schema, "invoices")
-	matterIDs, err := contacts.NewGORMRepository(s.db).VisibleMatterIDs(ctx, schema, tenantID, userID)
+	var lockedID string
+	err = table.Select("id").Where("tenant_id = ? AND id = ?", tenantID, payID.String()).
+		Clauses(clause.Locking{Strength: "UPDATE"}).Take(&lockedID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return unavailable
+	}
+	if err != nil {
+		return fmt.Errorf("lock payment for bank match: %w", err)
+	}
+
+	eligible, err := s.eligiblePayments(ctx, schema, tenantID, userID, &txn)
 	if err != nil {
 		return err
 	}
-	// Same NOT EXISTS shape used in visible() and listPaymentCandidates for consistency.
-	paymentVisible := "EXISTS (SELECT 1 FROM " + payTbl + " p WHERE p.id = ? AND p.tenant_id = ?)" +
-		" AND NOT EXISTS (SELECT 1 FROM " + payAllocs + " pa" +
-		" JOIN " + payInvoices + " i ON i.id = pa.invoice_id AND i.tenant_id = pa.tenant_id" +
-		" WHERE pa.payment_id = ? AND pa.tenant_id = ?" +
-		" AND i.matter_id IS NOT NULL AND i.matter_id NOT IN (?))"
+	var journalID string
+	err = eligible.Select("j.id").Where("p.id = ?", lockedID).
+		Clauses(clause.Locking{Strength: "SHARE"}).
+		Take(&journalID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return unavailable
+	}
+	if err != nil {
+		return fmt.Errorf("check payment match eligibility: %w", err)
+	}
+	if err := accounting.NewGORMRepository(s.db).LockEntryMatters(ctx, schema, tenantID, userID, journalID); err != nil {
+		if errors.Is(err, contacts.ErrMatterNotFound) {
+			return unavailable
+		}
+		return err
+	}
 
-	// Use an UPDATE + WHERE to atomically set the match; check rows affected.
-	res := q.Where("bank_transactions.id = ? AND bank_transactions.tenant_id = ? AND bank_transactions.status = ? AND bank_transactions.journal_entry_id IS NULL",
-		transactionID, tenantID, StatusUnmatched).
-		Where(paymentVisible, payStr, tenantID, payStr, tenantID, matterIDs).
-		Updates(map[string]any{
-			"matched_payment_id": payStr,
-			"status":             StatusMatched,
-			"follow_up_status":   FollowUpNone,
-			"matched_at":         time.Now().UTC(),
-		})
-	if res.Error != nil {
-		return fmt.Errorf("match transaction: %w", res.Error)
+	bankTransactions, err := s.table(ctx, schema, "bank_transactions")
+	if err != nil {
+		return err
 	}
-	if res.RowsAffected == 0 {
-		return conflict("transaction is already matched or not found")
-	}
-	return nil
+	return bankTransactions.Where("tenant_id = ? AND id = ?", tenantID, txn.ID).Updates(map[string]any{
+		"matched_payment_id": lockedID,
+		"status":             StatusMatched,
+		"follow_up_status":   FollowUpNone,
+		"matched_at":         time.Now().UTC(),
+	}).Error
 }
 
 // UnmatchTransaction removes a payment match (or transfer match) from a transaction.
@@ -529,8 +549,15 @@ func (s *Service) MatchJournal(ctx context.Context, schema, tenantID, transactio
 		Limit(2).Find(&lines).Error; err != nil {
 		return fmt.Errorf("find journal line: %w", err)
 	}
+	unavailable := invalid("enter a posted journal number with one matching bank line for this account, currency and signed amount")
 	if len(lines) != 1 {
-		return invalid("enter a posted journal number with one matching bank line for this account, currency and signed amount")
+		return unavailable
+	}
+	if err := accounting.NewGORMRepository(s.db).LockEntryMatters(ctx, schema, tenantID, actor, lines[0].JournalEntryID); err != nil {
+		if errors.Is(err, contacts.ErrMatterNotFound) {
+			return unavailable
+		}
+		return err
 	}
 
 	bjm, err := s.table(ctx, schema, "bank_journal_matches")
@@ -725,7 +752,7 @@ func (s *Service) GetMatchSuggestions(ctx context.Context, schema, tenantID, use
 	if err != nil {
 		return nil, err
 	}
-	candidates, err := s.listPaymentCandidates(ctx, schema, tenantID, userID, tx.Amount)
+	candidates, err := s.listPaymentCandidates(ctx, schema, tenantID, userID, tx)
 	if err != nil {
 		return nil, err
 	}
@@ -764,7 +791,7 @@ func (s *Service) AutoMatchTransactions(ctx context.Context, schema, tenantID, u
 		rule := firstMatchingRule(tx, bankAccountID, rules)
 		cfg := configForRule(rule, minConfidence)
 
-		candidates, err := s.listPaymentCandidates(ctx, schema, tenantID, userID, tx.Amount)
+		candidates, err := s.listPaymentCandidates(ctx, schema, tenantID, userID, tx)
 		if err != nil {
 			continue
 		}
@@ -875,51 +902,54 @@ func (s *Service) CreatePaymentFromTransaction(ctx context.Context, schema, tena
 
 // ---- internal helpers ----
 
-func (s *Service) listPaymentCandidates(ctx context.Context, schema, tenantID, userID string, amount decimal.Decimal) ([]PaymentForMatching, error) {
-	var ptype payments.PaymentType
-	if amount.IsNegative() {
-		ptype = payments.PaymentTypeMade
-	} else {
-		ptype = payments.PaymentTypeReceived
+// eligiblePayments uses the posted journal rather than a payment's optional legacy
+// bank reference. Both suggestions and the write path use the same criteria.
+func (s *Service) eligiblePayments(ctx context.Context, schema, tenantID, userID string, txn *BankTransaction) (*gorm.DB, error) {
+	paymentType := payments.PaymentTypeReceived
+	if txn.Amount.IsNegative() {
+		paymentType = payments.PaymentTypeMade
 	}
-
-	payTbl, err := database.QualifiedTable(schema, "payments")
+	paymentsTable, err := database.QualifiedTable(schema, "payments")
 	if err != nil {
 		return nil, err
 	}
-	allocTbl, _ := database.QualifiedTable(schema, "payment_allocations")
-	txTbl, _ := database.QualifiedTable(schema, "bank_transactions")
-	contactsTbl, _ := database.QualifiedTable(schema, "contacts")
+	entries, _ := database.QualifiedTable(schema, "journal_entries")
+	lines, _ := database.QualifiedTable(schema, "journal_entry_lines")
+	banks, _ := database.QualifiedTable(schema, "bank_accounts")
+	accounts, _ := database.QualifiedTable(schema, "accounts")
+	transactions, _ := database.QualifiedTable(schema, "bank_transactions")
 
-	// Payments visible to this user (matter restriction) and unallocated.
-	matterIDs, err := contacts.NewGORMRepository(s.db).VisibleMatterIDs(ctx, schema, tenantID, userID)
+	visible, err := contacts.NewGORMRepository(s.db).VisibleMatterIDs(ctx, schema, tenantID, userID)
 	if err != nil {
 		return nil, err
 	}
-	payAllocTbl, _ := database.QualifiedTable(schema, "payment_allocations")
-	invTbl, _ := database.QualifiedTable(schema, "invoices")
-	paymentHidden := "EXISTS (SELECT 1 FROM " + payAllocTbl + " pa2" +
-		" JOIN " + invTbl + " i2 ON i2.id = pa2.invoice_id AND i2.tenant_id = pa2.tenant_id" +
-		" WHERE pa2.payment_id = p.id AND pa2.tenant_id = p.tenant_id" +
-		" AND i2.matter_id IS NOT NULL AND i2.matter_id NOT IN (?))"
+	entryMatters, err := accounting.EntryMattersSQL(schema, "j.tenant_id", "j.id")
+	if err != nil {
+		return nil, err
+	}
+	return s.db.WithContext(ctx).Table(paymentsTable+" AS p").
+		Joins("JOIN "+entries+" j ON j.tenant_id = p.tenant_id AND j.id = p.journal_entry_id").
+		Joins("JOIN "+banks+" b ON b.tenant_id = p.tenant_id AND b.id = ? AND b.currency = p.currency", txn.BankAccountID).
+		Joins("JOIN "+accounts+" a ON a.tenant_id = b.tenant_id AND a.id = b.gl_account_id AND a.account_type = 'ASSET' AND a.code NOT IN ('1200','1210')").
+		Where("p.tenant_id = ? AND p.payment_type = ? AND p.amount = ? AND p.currency = ?", tenantID, paymentType, txn.Amount.Abs(), txn.Currency).
+		Where("p.reversed_by_payment_id IS NULL AND p.reversed_at IS NULL AND p.reversal_of_payment_id IS NULL AND j.status = 'POSTED'").
+		Where("NOT EXISTS (SELECT 1 FROM "+transactions+" matched WHERE matched.tenant_id = p.tenant_id AND matched.matched_payment_id = p.id)").
+		Where("EXISTS (SELECT 1 FROM "+lines+" l WHERE l.tenant_id = j.tenant_id AND l.journal_entry_id = j.id "+
+			"AND l.account_id = a.id AND l.currency = p.currency AND l.debit_amount - l.credit_amount = ?)", txn.Amount).
+		Where("NOT EXISTS (SELECT 1 FROM ("+entryMatters+") m WHERE m.matter_id NOT IN (?))", visible), nil
+}
 
-	allocatedAmount := s.db.WithContext(ctx).Session(&gorm.Session{NewDB: true}).
-		Table(allocTbl + " AS pa").Select("SUM(pa.amount)").Where("pa.payment_id = p.id")
-	alreadyMatched := s.db.WithContext(ctx).Session(&gorm.Session{NewDB: true}).
-		Table(txTbl + " AS bt").Select("1").Where("bt.tenant_id = p.tenant_id AND bt.matched_payment_id = p.id")
-
+func (s *Service) listPaymentCandidates(ctx context.Context, schema, tenantID, userID string, txn *BankTransaction) ([]PaymentForMatching, error) {
+	q, err := s.eligiblePayments(ctx, schema, tenantID, userID, txn)
+	if err != nil {
+		return nil, err
+	}
+	contactsTable, _ := database.QualifiedTable(schema, "contacts")
 	var out []PaymentForMatching
-	if err := s.db.WithContext(ctx).Session(&gorm.Session{NewDB: true}).
-		Table(payTbl+" AS p").
-		Select("p.id, p.payment_number, p.payment_date, p.amount, COALESCE(c.name,'') AS contact_name, COALESCE(p.reference,'') AS reference").
-		Joins("LEFT JOIN "+contactsTbl+" AS c ON c.id = p.contact_id AND c.tenant_id = p.tenant_id").
-		Where("p.tenant_id = ? AND p.payment_type = ?", tenantID, ptype).
-		Where("p.amount > COALESCE((?), 0)", allocatedAmount).
-		Where("NOT EXISTS (?)", alreadyMatched).
-		Where("NOT ("+paymentHidden+")", matterIDs).
-		Order(fmt.Sprintf("ABS(p.amount - %s)", amount.Abs().String())).
-		Limit(20).
-		Scan(&out).Error; err != nil {
+	if err := q.Select("p.id, p.payment_number, p.payment_date, p.amount, COALESCE(c.name,'') AS contact_name, COALESCE(p.reference,'') AS reference").
+		Joins("LEFT JOIN " + contactsTable + " c ON c.id = p.contact_id AND c.tenant_id = p.tenant_id").
+		Order(clause.OrderBy{Expression: clause.Expr{SQL: "ABS(p.payment_date - CAST(? AS date)), p.id", Vars: []any{txn.TransactionDate}}}).
+		Limit(20).Scan(&out).Error; err != nil {
 		return nil, fmt.Errorf("list payment candidates: %w", err)
 	}
 	return out, nil

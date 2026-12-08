@@ -53,6 +53,18 @@ Owners and administrators can preview historical postings with `{"apply":false}`
 
 Bank import accepts the existing JSON row request or one multipart file named `file` of up to 10 MiB. Multipart supports generic CSV, OFX/QFX and camt.053. Optional query parameters are `format` (default `auto`), `dry_run` (default `false`), `skip_duplicates` (default `true`) and `all_or_nothing` (default `true`). The response includes row errors and a `committed` flag. A preview returns row outcomes without inserting transactions.
 
+### Financial reports (EE)
+
+Use `GET /tenants/{tenantID}/modules/finance/reports/{report}` with report permission. For `aged-receivables`, `aged-payables`, `balance-sheet` and `trial-balance`, supply `as_of_date`. For `cash-flow`, `general-ledger` and `income-statement`, supply inclusive `start_date` and `end_date`. Dates use YYYY-MM-DD. General ledger also accepts `account_id`.
+
+The default response is structured JSON. Use `format=table` for the display rows or `format=csv`, `format=pdf` or `format=xlsx` for downloads. The screen and downloads use the same rows and visibility checks. Oversized formatted results return 413. Narrow the period or filter the general ledger by account.
+
+Aging groups outstanding balances by contact and days since the due date, in the firm's base currency. Cash flow shows opening cash, inflows, outflows and closing cash by cash account using posted ledger movements. Transfers between cash accounts appear on both accounts and net to zero across the firm.
+
+### Bank reconciliation drafts (EE)
+
+Use `GET /tenants/{tenantID}/modules/finance/bank-reconciliations/{id}?preview=true` to review an open statement and its outstanding ledger lines. Use `PUT` on the same resource to correct its statement date, opening balance and closing balance before completion. Supply the original `bank_account_id`. A later statement starts after the last completed statement and uses its closing balance as the opening balance.
+
 ## Workspace agent members
 
 ```http

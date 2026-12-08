@@ -387,24 +387,13 @@ class ApiClient {
     return this.parseDecimals(data) as T;
   }
 
-  private async downloadFile(
-    path: string,
-    fileName: string,
-    errorMessage: string,
-  ) {
-    const response = await fetch(`${getApiBase()}${path}`, {
-      method: "GET",
-      headers: this.accessToken
-        ? { Authorization: `Bearer ${this.accessToken}` }
-        : {},
-    });
-
+  async fetchModuleFile(path: string): Promise<Blob> {
+    const response = await this.fetchWithAuth(path, { method: "GET", headers: {} });
     if (!response.ok) {
-      const error = await response.json().catch(() => ({}) as ApiError);
-      throw new Error(error.error || errorMessage);
+      const error = await response.json().catch(() => ({} as ApiError));
+      throw new HttpError(error.error || "Failed to download file", response.status);
     }
-
-    saveBlob(await response.blob(), fileName);
+    return response.blob();
   }
 
   private parseDecimals(obj: unknown, key?: string): unknown {
@@ -1114,7 +1103,7 @@ class ApiClient {
   }
 
   async downloadWorkspaceFile(tenantId: string, file: WorkspaceFile) {
-    return this.downloadFile(`/api/v1/tenants/${tenantId}/files/${file.id}/download`, file.file_name, "Failed to download file");
+    saveBlob(await this.fetchModuleFile(`/api/v1/tenants/${tenantId}/files/${file.id}/download`), file.file_name);
   }
 
   // Contact endpoints
@@ -1683,7 +1672,7 @@ class ApiClient {
   /** Authenticated request to a module's API path. Module DTOs stay in the module, not here. */
   // Modules download authenticated files (e.g. PDFs) through this; a plain link would lack the token.
   async downloadModuleFile(path: string, fileName: string) {
-    return this.downloadFile(path, fileName, "Failed to download file");
+    saveBlob(await this.fetchModuleFile(path), fileName);
   }
 
   async requestModule<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {

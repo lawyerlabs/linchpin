@@ -2,6 +2,7 @@ package banking
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/accounting"
+	"github.com/lawyerlabs/linchpin/internal/contacts"
 	"github.com/lawyerlabs/linchpin/internal/database"
 )
 
@@ -57,11 +59,12 @@ func (BankReconciliation) TableName() string { return "bank_reconciliations" }
 
 // StatementProof is computed at draft time and frozen at completion.
 type StatementProof struct {
-	Transactions     []BankTransaction     `json:"transactions"`
-	LedgerBalance    decimal.Decimal       `json:"ledger_balance"`
-	Activity         decimal.Decimal       `json:"activity"`
-	OutstandingLines []StatementLedgerLine `json:"outstanding_lines"`
-	CompletedBy      string                `json:"completed_by,omitempty"`
+	Transactions      []BankTransaction     `json:"transactions"`
+	LedgerBalance     decimal.Decimal       `json:"ledger_balance"`
+	Activity          decimal.Decimal       `json:"activity"`
+	OutstandingLines  []StatementLedgerLine `json:"outstanding_lines"`
+	CompletedBy       string                `json:"completed_by,omitempty"`
+	LedgerFingerprint string                `json:"ledger_fingerprint,omitempty"`
 }
 
 // StatementLedgerLine is one outstanding journal line in the proof.
@@ -94,7 +97,7 @@ func (s *Service) ListReconciliations(ctx context.Context, schema, tenantID, ban
 	if err != nil {
 		return nil, err
 	}
-	q := t.Where("tenant_id = ?", tenantID)
+	q := t.Omit("statement_proof", "reconciled_balance").Where("tenant_id = ?", tenantID)
 	if bankAccountID != "" {
 		q = q.Where("bank_account_id = ?", bankAccountID)
 	}
@@ -108,7 +111,7 @@ func (s *Service) ListReconciliations(ctx context.Context, schema, tenantID, ban
 	return rows, nil
 }
 
-func (s *Service) GetReconciliation(ctx context.Context, schema, tenantID, id string) (*BankReconciliation, error) {
+func (s *Service) GetReconciliation(ctx context.Context, schema, tenantID, userID, id string) (*BankReconciliation, error) {
 	t, err := s.table(ctx, schema, "bank_reconciliations")
 	if err != nil {
 		return nil, err
@@ -120,10 +123,60 @@ func (s *Service) GetReconciliation(ctx context.Context, schema, tenantID, id st
 		}
 		return nil, fmt.Errorf("get reconciliation: %w", err)
 	}
+	if row.Status == ReconciliationCompleted {
+		if err := s.checkArchivedProof(ctx, schema, tenantID, userID, &row); err != nil {
+			return nil, err
+		}
+	}
 	return &row, nil
 }
 
-func (s *Service) CreateReconciliation(ctx context.Context, schema, tenantID, userID string, req *CreateReconciliationRequest) (*BankReconciliation, error) {
+// checkArchivedProof revalidates the sources contributing to historical results.
+func (s *Service) checkArchivedProof(ctx context.Context, schema, tenantID, userID string, row *BankReconciliation) error {
+	frozen := row.StatementProof
+	if frozen == nil || frozen.LedgerFingerprint == "" {
+		return accounting.ErrReportAccess
+	}
+	live, err := s.buildStatementProof(ctx, schema, tenantID, userID, row)
+	if err != nil {
+		return err
+	}
+	if live.LedgerFingerprint != frozen.LedgerFingerprint || len(live.Transactions) != len(frozen.Transactions) {
+		return accounting.ErrReportAccess
+	}
+	for i, after := range live.Transactions {
+		before := frozen.Transactions[i]
+		// Completion itself updates status and reconciliation ID after the proof is built.
+		before.Status, before.ReconciliationID = StatusReconciled, &row.ID
+		beforeJSON, err := json.Marshal(before)
+		if err != nil {
+			return err
+		}
+		afterJSON, err := json.Marshal(after)
+		if err != nil {
+			return err
+		}
+		if string(beforeJSON) != string(afterJSON) {
+			return accounting.ErrReportAccess
+		}
+	}
+	return nil
+}
+
+// PreviewReconciliation attaches the currently visible proof to an open statement.
+func (s *Service) PreviewReconciliation(ctx context.Context, schema, tenantID, userID string, row *BankReconciliation) error {
+	if row.Status != ReconciliationInProgress {
+		return ErrReconciliationAlreadyDone
+	}
+	proof, err := s.buildStatementProof(ctx, schema, tenantID, userID, row)
+	if err != nil {
+		return err
+	}
+	row.StatementProof = proof
+	return nil
+}
+
+func (s *Service) SaveDraftReconciliation(ctx context.Context, schema, tenantID, userID, id string, req *CreateReconciliationRequest) (*BankReconciliation, error) {
 	if req == nil {
 		return nil, invalid("request is required")
 	}
@@ -131,8 +184,14 @@ func (s *Service) CreateReconciliation(ctx context.Context, schema, tenantID, us
 	if err != nil {
 		return nil, invalid("bank_account_id must be a valid UUID")
 	}
-	if _, err := s.GetBankAccount(ctx, schema, tenantID, acctID.String()); err != nil {
-		if errors.Is(err, ErrNotFound) {
+	accounts, err := s.table(ctx, schema, "bank_accounts")
+	if err != nil {
+		return nil, err
+	}
+	var account BankAccount
+	if err := accounts.Select("id").Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("tenant_id = ? AND id = ?", tenantID, acctID.String()).Take(&account).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, invalid("bank account not found")
 		}
 		return nil, err
@@ -153,6 +212,28 @@ func (s *Service) CreateReconciliation(ctx context.Context, schema, tenantID, us
 	// Only one IN_PROGRESS reconciliation per account.
 	t, err := s.table(ctx, schema, "bank_reconciliations")
 	if err != nil {
+		return nil, err
+	}
+	if id != "" {
+		var row BankReconciliation
+		if err := t.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("tenant_id = ? AND id = ? AND bank_account_id = ? AND status = ?", tenantID, id, account.ID, ReconciliationInProgress).
+			Take(&row).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil, ErrReconciliationAlreadyDone
+			}
+			return nil, err
+		}
+		if err := validateStatementOpening(t, tenantID, account.ID, stmtDate, opening); err != nil {
+			return nil, err
+		}
+		row.StatementDate, row.OpeningBalance, row.ClosingBalance = stmtDate, opening, closing
+		row.UpdatedAt = time.Now().UTC()
+		err := t.Where("id = ? AND tenant_id = ?", id, tenantID).
+			Select("statement_date", "opening_balance", "closing_balance", "updated_at").Updates(&row).Error
+		return &row, err
+	}
+	if err := validateStatementOpening(t, tenantID, account.ID, stmtDate, opening); err != nil {
 		return nil, err
 	}
 	var cnt int64
@@ -183,6 +264,27 @@ func (s *Service) CreateReconciliation(ctx context.Context, schema, tenantID, us
 	return row, nil
 }
 
+func validateStatementOpening(table *gorm.DB, tenantID, accountID string, date time.Time, opening decimal.Decimal) error {
+	// Check previous completed statement ordering and opening balance.
+	var previous []struct {
+		ClosingBalance decimal.Decimal `gorm:"column:closing_balance"`
+		StatementDate  time.Time       `gorm:"column:statement_date"`
+	}
+	if err := table.
+		Select("closing_balance, statement_date").
+		Where("tenant_id = ? AND bank_account_id = ? AND status = ?", tenantID, accountID, ReconciliationCompleted).
+		Order("statement_date DESC").
+		Limit(1).Find(&previous).Error; err != nil {
+		return fmt.Errorf("check previous reconciliation: %w", err)
+	}
+	if len(previous) > 0 {
+		if !date.After(previous[0].StatementDate) || !opening.Equal(previous[0].ClosingBalance) {
+			return invalid("statement must start after the last completed statement and use its closing balance as the opening balance")
+		}
+	}
+	return nil
+}
+
 // CompleteReconciliation validates the proof, checks all transactions are matched,
 // verifies evidence where required, confirms balance, and marks completed.
 // The FOR UPDATE lock on the reconciliation row serializes concurrent attempts.
@@ -208,22 +310,8 @@ func (s *Service) CompleteReconciliation(ctx context.Context, schema, tenantID, 
 		return nil, fmt.Errorf("lock reconciliation: %w", err)
 	}
 
-	// Check previous completed statement ordering and opening balance.
-	var previous []struct {
-		ClosingBalance decimal.Decimal `gorm:"column:closing_balance"`
-		StatementDate  time.Time       `gorm:"column:statement_date"`
-	}
-	if err := db.Table(reconcTbl).
-		Select("closing_balance, statement_date").
-		Where("tenant_id = ? AND bank_account_id = ? AND status = ?", tenantID, row.BankAccountID, ReconciliationCompleted).
-		Order("statement_date DESC").
-		Limit(1).Find(&previous).Error; err != nil {
-		return nil, fmt.Errorf("check previous reconciliation: %w", err)
-	}
-	if len(previous) > 0 {
-		if !row.StatementDate.After(previous[0].StatementDate) || !row.OpeningBalance.Equal(previous[0].ClosingBalance) {
-			return nil, invalid("statement must start after the last completed statement and use its closing balance as the opening balance")
-		}
+	if err := validateStatementOpening(db.Table(reconcTbl), tenantID, row.BankAccountID, row.StatementDate, row.OpeningBalance); err != nil {
+		return nil, err
 	}
 
 	// Build the proof.
@@ -367,45 +455,28 @@ func (s *Service) buildStatementProof(ctx context.Context, schema, tenantID, use
 		return nil, err
 	}
 
-	// Count all in-scope rows without visibility filter.
+	// A completed proof contains exactly its already assigned rows.
+	scope := func(q *gorm.DB) *gorm.DB {
+		q = q.Where("bank_account_id = ? AND tenant_id = ? AND transaction_date <= ?", rec.BankAccountID, tenantID, rec.StatementDate)
+		if rec.Status == ReconciliationCompleted {
+			return q.Where("reconciliation_id = ?", rec.ID)
+		}
+		return q.Where("reconciliation_id IS NULL OR reconciliation_id IN (SELECT id FROM "+reconTbl+" WHERE tenant_id = ? AND status = ?)", tenantID, ReconciliationInProgress)
+	}
 	var totalCount int64
-	if err := db.Table(btTbl).
-		Where("bank_account_id = ? AND tenant_id = ? AND transaction_date <= ?", rec.BankAccountID, tenantID, rec.StatementDate).
-		Where("reconciliation_id IS NULL OR reconciliation_id IN (SELECT id FROM "+reconTbl+" WHERE tenant_id = ? AND status = ?)", tenantID, ReconciliationInProgress).
-		Count(&totalCount).Error; err != nil {
+	if err := scope(db.Table(btTbl)).Count(&totalCount).Error; err != nil {
 		return nil, fmt.Errorf("count statement transactions: %w", err)
 	}
-
-	// Count visible rows — uses s.visible() which applies matter restrictions.
 	visibleQ, err := s.visible(ctx, schema, tenantID, userID)
 	if err != nil {
 		return nil, err
 	}
-	var visibleCount int64
-	if err := visibleQ.
-		Where("bank_account_id = ? AND transaction_date <= ?", rec.BankAccountID, rec.StatementDate).
-		Where("reconciliation_id IS NULL OR reconciliation_id IN (SELECT id FROM "+reconTbl+" WHERE tenant_id = ? AND status = ?)", tenantID, ReconciliationInProgress).
-		Count(&visibleCount).Error; err != nil {
-		return nil, fmt.Errorf("count visible transactions: %w", err)
-	}
-
-	// If any transaction in scope is hidden for this actor, refuse — hidden rows would corrupt the balance.
-	if totalCount != visibleCount {
-		return nil, accounting.ErrReportAccess
-	}
-
-	// Load rows using visible scope.
-	visibleQ2, err := s.visible(ctx, schema, tenantID, userID)
-	if err != nil {
-		return nil, err
-	}
 	var txnRows []BankTransaction
-	if err := visibleQ2.
-		Where("bank_account_id = ? AND transaction_date <= ?", rec.BankAccountID, rec.StatementDate).
-		Where("reconciliation_id IS NULL OR reconciliation_id IN (SELECT id FROM "+reconTbl+" WHERE tenant_id = ? AND status = ?)", tenantID, ReconciliationInProgress).
-		Order("transaction_date, id").
-		Find(&txnRows).Error; err != nil {
+	if err := scope(visibleQ).Order("transaction_date, id").Find(&txnRows).Error; err != nil {
 		return nil, fmt.Errorf("load statement transactions: %w", err)
+	}
+	if int64(len(txnRows)) != totalCount {
+		return nil, accounting.ErrReportAccess
 	}
 
 	proof := &StatementProof{
@@ -421,29 +492,26 @@ func (s *Service) buildStatementProof(ctx context.Context, schema, tenantID, use
 	}
 
 	// Load journal lines for the GL account up to the statement date.
-	// Determine base currency for amount selection.
-	var settingsRow struct {
-		DefaultCurrency string `gorm:"column:default_currency"`
+	settings, err := s.ledger.GetSettings(ctx, schema, tenantID)
+	if err != nil {
+		return nil, err
 	}
-	_ = db.Table("public.tenants").
-		Select("COALESCE(settings->>'default_currency','CAD') AS default_currency").
-		Where("id = ?", tenantID).
-		Scan(&settingsRow).Error // best effort; fall through to CAD default
-	baseCcy := "CAD"
-	if settingsRow.DefaultCurrency != "" {
-		baseCcy = settingsRow.DefaultCurrency
-	}
+	baseCcy := settings.DefaultCurrency
 
 	jeTbl, _ := database.QualifiedTable(schema, "journal_entries")
 	jelTbl, _ := database.QualifiedTable(schema, "journal_entry_lines")
 
 	type ledgerLine struct {
-		ID          string           `gorm:"column:id"`
-		EntryNumber string           `gorm:"column:entry_number"`
-		EntryDate   time.Time        `gorm:"column:entry_date"`
-		Description string           `gorm:"column:description"`
+		ID          string    `gorm:"column:id"`
+		EntryNumber string    `gorm:"column:entry_number"`
+		EntryDate   time.Time `gorm:"column:entry_date"`
+		Description string    `gorm:"column:description"`
+		SourceType  string
+		SourceID    string
+		MatterLinks string
 		Amount      *decimal.Decimal `gorm:"column:amount"`
 		Cleared     bool             `gorm:"column:cleared"`
+		Hidden      bool             `gorm:"column:hidden"`
 	}
 
 	// Amount: if account currency == base, use base_debit-base_credit; else bind currency as arg.
@@ -464,8 +532,18 @@ func (s *Service) buildStatementProof(ctx context.Context, schema, tenantID, use
 		" AND ((b.journal_entry_id = j.id AND b.currency = l.currency AND b.amount = l.debit_amount - l.credit_amount) OR p.journal_entry_id = j.id))"
 	clearedArgs := []any{tenantID, rec.BankAccountID, rec.StatementDate}
 
-	selectExpr := "l.id, j.entry_number, j.entry_date, j.description, " + amountExpr + " AS amount, " + clearedExpr + " AS cleared"
-	selectArgs := append(amountArgs, clearedArgs...)
+	visibleMatters, err := contacts.NewGORMRepository(db).VisibleMatterIDs(ctx, schema, tenantID, userID)
+	if err != nil {
+		return nil, err
+	}
+	entryMatters, err := accounting.EntryMattersSQL(schema, "j.tenant_id", "CASE WHEN j.source_type = 'VOID' THEN j.source_id ELSE j.id END")
+	if err != nil {
+		return nil, err
+	}
+	hiddenExpr := "EXISTS (SELECT 1 FROM (" + entryMatters + ") m WHERE m.matter_id NOT IN (?))"
+	matterLinks := "ARRAY(SELECT DISTINCT m.matter_id FROM (" + entryMatters + ") m ORDER BY m.matter_id)::text"
+	selectExpr := "l.id, j.entry_number, j.entry_date, j.description, COALESCE(j.source_type,'') AS source_type, COALESCE(j.source_id::text,'') AS source_id, " + matterLinks + " AS matter_links, " + amountExpr + " AS amount, " + clearedExpr + " AS cleared, " + hiddenExpr + " AS hidden"
+	selectArgs := append(append(amountArgs, clearedArgs...), visibleMatters)
 
 	var lines []ledgerLine
 	q := db.Table(jelTbl+" AS l").
@@ -478,6 +556,9 @@ func (s *Service) buildStatementProof(ctx context.Context, schema, tenantID, use
 		return nil, fmt.Errorf("load journal lines: %w", err)
 	}
 	for _, line := range lines {
+		if line.Hidden {
+			return nil, accounting.ErrReportAccess
+		}
 		if line.Amount == nil {
 			return nil, invalid("journal %s has no amount in the bank account currency", line.EntryNumber)
 		}
@@ -490,5 +571,53 @@ func (s *Service) buildStatementProof(ctx context.Context, schema, tenantID, use
 			})
 		}
 	}
+	sources, err := json.Marshal(lines)
+	if err != nil {
+		return nil, err
+	}
+	links, err := s.statementSourceLinks(db, schema, tenantID, txnRows)
+	if err != nil {
+		return nil, err
+	}
+	fingerprint := sha256.New()
+	_, _ = fingerprint.Write(sources)
+	_, _ = fingerprint.Write([]byte(links))
+	proof.LedgerFingerprint = fmt.Sprintf("%x", fingerprint.Sum(nil))
 	return proof, nil
+}
+
+// statementSourceLinks binds the frozen proof to the bank rows' current
+// journal and payment matter links, including links that later disappear.
+func (s *Service) statementSourceLinks(db *gorm.DB, schema, tenantID string, transactions []BankTransaction) (string, error) {
+	if len(transactions) == 0 {
+		return "", nil
+	}
+	ids := make([]string, 0, len(transactions))
+	for _, row := range transactions {
+		ids = append(ids, row.ID)
+	}
+	banks, err := database.QualifiedTable(schema, "bank_transactions")
+	if err != nil {
+		return "", err
+	}
+	payments, _ := database.QualifiedTable(schema, "payments")
+	journals, _ := database.QualifiedTable(schema, "journal_entries")
+	allocations, _ := database.QualifiedTable(schema, "payment_allocations")
+	invoices, _ := database.QualifiedTable(schema, "invoices")
+	entryMatters, err := accounting.EntryMattersSQL(schema, "b.tenant_id", "b.journal_entry_id")
+	if err != nil {
+		return "", err
+	}
+	// Include ownership, existence and allocations without exposing any of them in JSON.
+	linksExpr := "jsonb_agg(jsonb_build_array(b.id, j.id, p.id, " +
+		" ARRAY(SELECT m.matter_id FROM (" + entryMatters + ") m ORDER BY m.matter_id), " +
+		" ARRAY(SELECT jsonb_build_array(a.invoice_id, i.matter_id) FROM " + allocations + " a " +
+		" LEFT JOIN " + invoices + " i ON i.tenant_id = a.tenant_id AND i.id = a.invoice_id " +
+		" WHERE a.tenant_id = b.tenant_id AND a.payment_id = p.id ORDER BY a.invoice_id, a.id)) ORDER BY b.id)::text"
+	var links string
+	err = db.Table(banks+" AS b").Select(linksExpr).
+		Joins("LEFT JOIN "+payments+" p ON p.tenant_id = b.tenant_id AND p.id = b.matched_payment_id").
+		Joins("LEFT JOIN "+journals+" j ON j.tenant_id = b.tenant_id AND j.id = b.journal_entry_id").
+		Where("b.tenant_id = ? AND b.id IN ?", tenantID, ids).Scan(&links).Error
+	return links, err
 }

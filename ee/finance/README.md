@@ -101,3 +101,13 @@ If an older copied template has ambiguous tax treatment or an invalid or
 mismatched source exchange rate, migration pauses it for pricing review.
 Update the exchange rate and all lines with their explicit tax treatments
 before resuming the schedule.
+
+### Banking
+
+Banking lets an authorized operator add a bank account, preview and import a
+statement, categorize rows, and match an existing payment or posted journal.
+The transfer-matching API remains separate from this workflow.
+
+A draft statement can be edited and its live proof reviewed before completion.
+Completed statement details require current access to their frozen sources.
+Older statements without verifiable source information remain in the summary list.
