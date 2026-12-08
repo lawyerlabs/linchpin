@@ -191,6 +191,13 @@ Payment and billing, email unlock on hosted, expiry or check-ins for the unlock,
 - Anyone who edits a self-hosted binary can bypass the unlock. This is accepted: the unlock is for lead capture, not
   enforcement.
 
+### Self-hoster licensing defaults (2026-12-07)
+
+Licensing is always on. The API has the official authority's URL and public key built in, overridden only by setting
+both. The installation ID is generated and bound in the database on first start, then reused. The installation token
+is optional: without it the email unlock still works and the install never calls `/v1/check`. Every installed
+licensed module (assistant and finance) needs a verified receipt; there is no bypass, so finance needs a token.
+
 ### Unlock ownership (2026-12-06)
 
 - The email unlock handlers (`cmd/api/handlers_unlock.go`) and the licensing authority (`cmd/licensing`) stay in core.

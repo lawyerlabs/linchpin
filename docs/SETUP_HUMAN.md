@@ -454,12 +454,13 @@ tailnet, with no host ports exposed. Uploaded files live in the
   [`deploy/selfhost/backup/README.md`](../deploy/selfhost/backup/README.md).
 - **Passkeys:** `WEBAUTHN_RP_ID` and `WEBAUTHN_RP_ORIGINS` come from `APP_HOST`.
   Passkeys belong to that address, so if it changes, staff enroll them again.
-- **Licensing:** `LINCHPIN_LICENSING_URL` (the authority's `https` address) and
-  `LINCHPIN_LICENSING_PUBLIC_KEY` in `.env` point the install at the licensing
-  authority that signs module receipts, such as the AI assistant unlock. Both are
-  read at runtime. A URL also needs `LINCHPIN_INSTALLATION_ID` (a UUID) and
-  `LINCHPIN_INSTALLATION_TOKEN` (at least 32 characters). Leave all four empty to
-  keep licensing off. Running the authority yourself:
+- **Licensing:** installs use the official licensing authority, which signs
+  module receipts such as the AI assistant unlock. To use another one, set both
+  `LINCHPIN_LICENSING_URL` (its `https` address) and
+  `LINCHPIN_LICENSING_PUBLIC_KEY` in `.env`; setting only one stops startup. The
+  installation ID is generated and stored in the database on first start.
+  `LINCHPIN_INSTALLATION_TOKEN` (at least 32 characters) is only needed for paid
+  or managed modules. Running the authority yourself:
   [Licensing authority](./licensing-authority.md).
 
 For environment variables and other deployment options, see

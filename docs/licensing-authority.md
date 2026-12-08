@@ -4,6 +4,11 @@
 Generate a signing key with `licensing keygen`; installations get the printed public key.
 Container image, compose file and setup steps: [`deploy/licensing`](../deploy/licensing/README.md).
 
+Installs default to the official authority: its URL and public key are built into the API, and setting
+`LINCHPIN_LICENSING_URL` and `LINCHPIN_LICENSING_PUBLIC_KEY` (both or neither) overrides them. Each install generates
+and stores its installation ID on first start. `LINCHPIN_INSTALLATION_TOKEN` is optional; without it the install
+never calls `/v1/check`, so only the email unlock works. Every installed licensed module needs a verified receipt.
+
 ## Endpoints
 
 | Route | Purpose |

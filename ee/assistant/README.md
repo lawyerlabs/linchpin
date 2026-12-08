@@ -34,8 +34,7 @@ A test (`TestNoCoreInternalImports`) fails if any package depends on core `inter
 
 ## Paid build
 
-In a release checkout of the core, with `internal/modules.RequireLicence` set to `true`, and this module resolvable
-by Go:
+In a release checkout of the core, with this module resolvable by Go:
 
 ```sh
 scripts/generate-module-imports.sh github.com/lawyerlabs/linchpin/ee/assistant

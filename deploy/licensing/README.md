@@ -73,12 +73,16 @@ the service answers and its database is up.
 
 ## Installs
 
-Each install reads two values at runtime. Give installs the public hostname and the public key from `.env`:
+Installs use the official authority (`https://licensing.lawyerxlabs.com`) and its public key built into the API by
+default. Set both values only to point an install at another authority; setting just one stops startup:
 
 ```text
 LINCHPIN_LICENSING_URL=https://<licensing hostname>
 LINCHPIN_LICENSING_PUBLIC_KEY=<LINCHPIN_LICENSING_PUBLIC_KEY from deploy/licensing/.env>
 ```
+
+Rotating the official signing key needs a release that updates `modules.DefaultLicensingPublicKey`; installs on older
+releases reject receipts signed with the new key.
 
 ## Verify
 
