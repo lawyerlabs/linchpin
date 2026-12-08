@@ -345,13 +345,11 @@ func (s *Service) CreateBankAccount(ctx context.Context, schema, tenantID, userI
 		return nil, err
 	}
 	if req.IsDefault {
+		if err := s.lockDefault(ctx, tenantID); err != nil {
+			return nil, err
+		}
 		if err := t.Where("tenant_id = ?", tenantID).Updates(map[string]any{"is_default": false}).Error; err != nil {
 			return nil, fmt.Errorf("unset default: %w", err)
-		}
-		// refresh table session after update
-		t, err = s.table(ctx, schema, "bank_accounts")
-		if err != nil {
-			return nil, err
 		}
 	}
 	a := &BankAccount{
@@ -449,6 +447,9 @@ func (s *Service) UpdateBankAccount(ctx context.Context, schema, tenantID, id st
 		}
 	}
 	if req.IsDefault != nil && *req.IsDefault && !existing.IsDefault {
+		if err := s.lockDefault(ctx, tenantID); err != nil {
+			return nil, err
+		}
 		if err := t.Where("tenant_id = ? AND id != ?", tenantID, id).Updates(map[string]any{"is_default": false}).Error; err != nil {
 			return nil, fmt.Errorf("unset default: %w", err)
 		}
@@ -647,7 +648,19 @@ func (s *Service) ImportTransactions(ctx context.Context, schema, tenantID, bank
 	return result, nil
 }
 
+// lockDefault serializes default-account changes per tenant so two concurrent writers cannot
+// both leave a default set.
+func (s *Service) lockDefault(ctx context.Context, tenantID string) error {
+	if err := s.db.WithContext(ctx).Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", tenantID+":bank-default").Error; err != nil {
+		return fmt.Errorf("lock default bank account: %w", err)
+	}
+	return nil
+}
+
 func (s *Service) ListImportHistory(ctx context.Context, schema, tenantID, bankAccountID string) ([]BankStatementImport, error) {
+	if _, err := s.GetBankAccount(ctx, schema, tenantID, bankAccountID); err != nil {
+		return nil, err
+	}
 	t, err := s.table(ctx, schema, "bank_statement_imports")
 	if err != nil {
 		return nil, err

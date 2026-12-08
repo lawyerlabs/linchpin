@@ -374,6 +374,12 @@ func TestBankHiddenMatterDoesNotLeak(t *testing.T) {
 	require.Equal(t, http.StatusOK, status3, string(out3))
 	// the hidden transaction must NOT appear in the list for the restricted user
 	require.NotContains(t, string(out3), txID)
+	// the owner, who can see the matter, still sees it
+	status4, out4 := e.do(http.MethodGet, "/bank-accounts/"+a.ID+"/transactions", "")
+	require.Equal(t, http.StatusOK, status4, string(out4))
+	require.Contains(t, string(out4), txID)
+	status5, out5 := other.do(http.MethodGet, "/bank-transactions/"+txID, "")
+	require.Equal(t, http.StatusNotFound, status5, string(out5))
 }
 
 func TestBankCategorizeValidationErrors(t *testing.T) {

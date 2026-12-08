@@ -100,6 +100,7 @@ CREATE TABLE bank_transactions (
 );
 
 CREATE INDEX idx_bank_transactions_bank ON bank_transactions USING btree (bank_account_id);
+CREATE INDEX idx_bank_transactions_external_id ON bank_transactions USING btree (bank_account_id, external_id) WHERE (external_id IS NOT NULL);
 CREATE INDEX idx_bank_transactions_date ON bank_transactions USING btree (transaction_date);
 CREATE INDEX idx_bank_transactions_follow_up_status ON bank_transactions USING btree (follow_up_status);
 CREATE INDEX idx_bank_transactions_status ON bank_transactions USING btree (status);
