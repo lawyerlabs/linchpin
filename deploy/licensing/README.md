@@ -84,6 +84,24 @@ LINCHPIN_LICENSING_PUBLIC_KEY=<LINCHPIN_LICENSING_PUBLIC_KEY from deploy/licensi
 Rotating the official signing key needs a release that updates `modules.DefaultLicensingPublicKey`; installs on older
 releases reject receipts signed with the new key.
 
+## Email code apps
+
+Register each app that uses `/v1/codes/*` ([contract](../../docs/licensing-authority.md#email-codes-for-other-apps)).
+Verify the `--from` domain in Brevo first. The key is printed once, so write it straight into the app's secret store
+rather than the terminal, for example:
+
+```bash
+docker compose -p linchpin-licensing exec -T licensing /app/licensing app add my-app \
+  --name "My App" --from "My App <codes@my-app.example>" --subject "Your My App code" --consent signup-v1 \
+  > my-app.key && chmod 600 my-app.key
+```
+
+`my-app.key` holds `CODE_APP_KEY=<key>`. Move it into the app's secret store (for example as `CODE_APP_KEY`) and
+delete the file. Omit `--consent` if the app should not record leads.
+
+- `app rotate my-app` prints a new key and the old one stops working at once; deploy the new key right after.
+- `app disable my-app` cuts the app off; `app list` shows apps without keys.
+
 ## Verify
 
 Use a test mailbox you control. Each request body needs real UUIDs for `installation` and `workspace`.

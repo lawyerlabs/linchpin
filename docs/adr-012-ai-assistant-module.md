@@ -204,3 +204,11 @@ licensed module (assistant and finance) needs a verified receipt; there is no by
   They are licensing plumbing, not AI logic. Any module can reuse them, and only `modules.PerpetualModule` ties them to
   the assistant.
 - The module does not implement the unlock. Core checks the receipt and gates module routes.
+
+### Shared email codes (2026-12-07)
+
+The licensing authority also serves `/v1/codes/start` and `/v1/codes/verify` for other apps that need an emailed
+one-time code (login, sign-up or feature unlock). It runs in the same binary, database and container and reuses the
+unlock code generation, hashing, attempt lock, rate limits and SMTP account. Each app is registered with its own key,
+sender, subject and optional consent label; leads are kept only for apps with a label. Codes of both kinds share one
+`email_codes` table keyed by scope. The `/v1/unlock/*` contract and receipts are unchanged.
