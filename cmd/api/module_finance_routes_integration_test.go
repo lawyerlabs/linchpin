@@ -42,6 +42,7 @@ type financeRouterEnv struct {
 	tenant  *testutil.TestTenant
 	other   *testutil.TestTenant
 	install string
+	h       *Handlers
 }
 
 func newFinanceRouterEnv(t *testing.T) *financeRouterEnv {
@@ -80,7 +81,7 @@ func newFinanceRouterEnv(t *testing.T) *financeRouterEnv {
 	repo := tenant.NewRepository(pool)
 	h := &Handlers{moduleDB: db, licensing: lic, tenantService: tenant.NewServiceWithRepository(repo), apiTokenService: apiSvc}
 
-	env := &financeRouterEnv{t: t, pool: pool, tokens: tokens, apiSvc: apiSvc, tenant: a, other: b, install: install,
+	env := &financeRouterEnv{t: t, pool: pool, h: h, tokens: tokens, apiSvc: apiSvc, tenant: a, other: b, install: install,
 		router: setupRouter(&Config{}, h, tokens)}
 	for _, tn := range []*testutil.TestTenant{a, b} {
 		g := modules.Grant{Scope: modules.Scope{Installation: install, Workspace: tn.ID, Module: finance.ID}, Active: true, Revision: 1, Issued: time.Now().Unix() - 60, Expires: time.Now().Unix() + 300}

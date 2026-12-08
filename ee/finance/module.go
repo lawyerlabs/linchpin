@@ -170,6 +170,13 @@ func Module() moduleapi.Module {
 			{Method: http.MethodGet, Path: "/contacts/{contactID}/balance-confirmation", Handler: ledger(balanceConfirmation), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/ledger-checks", Handler: ledger(ledgerChecks), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodPost, Path: "/ledger/backfill", Handler: ledger(backfillLedger), Permission: moduleapi.PermManageSettings},
+			// --- reporting groups (ADR-014): the host checks ownership of every member firm ---
+			{Method: http.MethodGet, Path: "/groups", Handler: group(listGroups), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/groups", Handler: group(createGroup), Permission: moduleapi.PermManageSettings},
+			{Method: http.MethodGet, Path: "/groups/{groupID}", Handler: group(getGroup), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPut, Path: "/groups/{groupID}", Handler: group(updateGroup), Permission: moduleapi.PermManageSettings},
+			{Method: http.MethodDelete, Path: "/groups/{groupID}", Handler: group(deleteGroup), Permission: moduleapi.PermManageSettings},
+			{Method: http.MethodGet, Path: "/groups/{groupID}/reports/trial-balance", Handler: group(groupTrialBalance), Permission: moduleapi.PermViewReports},
 			// --- banking part 2 ---
 			{Method: http.MethodGet, Path: "/bank-match-rules", Handler: ledger(listBankMatchRules), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodPost, Path: "/bank-match-rules", Handler: ledger(createBankMatchRule), Permission: moduleapi.PermCreateEntries},
