@@ -100,6 +100,8 @@ func (h *Handlers) setModule(w http.ResponseWriter, r *http.Request) {
 			respondError(w, 403, "Workspace owner or admin required")
 		case errors.Is(err, modules.ErrNoEntitlement):
 			respondError(w, 403, "No current workspace entitlement")
+		case errors.Is(err, modules.ErrNoCredential):
+			respondError(w, 403, "This module needs an installation credential")
 		default:
 			respondError(w, 503, "Module licensing unavailable")
 		}

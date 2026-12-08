@@ -4,17 +4,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
-	"net/url"
-	"os"
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/lawyerlabs/linchpin/internal/database"
 )
 
@@ -47,16 +43,12 @@ type Unlock struct {
 	client             *http.Client
 }
 
-// NewUnlockFromEnv builds the client from the same settings as Licensing. It returns nil when they are unset
-// or invalid, so the unlock routes stay unavailable rather than failing at startup.
-func NewUnlockFromEnv() *Unlock {
-	installation := os.Getenv("LINCHPIN_INSTALLATION_ID")
-	u, err := url.Parse(os.Getenv("LINCHPIN_LICENSING_URL"))
-	key, ke := base64.StdEncoding.DecodeString(os.Getenv("LINCHPIN_LICENSING_PUBLIC_KEY"))
-	if uuid.Validate(installation) != nil || err != nil || ke != nil || len(key) != ed25519.PublicKeySize || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+// Unlock builds the email unlock client from the resolved licensing settings; nil when licensing is off.
+func (l *Licensing) Unlock() *Unlock {
+	if l == nil {
 		return nil
 	}
-	return &Unlock{installation: installation, base: strings.TrimRight(u.String(), "/"), key: key, client: &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	return &Unlock{installation: l.installation, base: l.base, key: l.key, client: &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
 // Installation is the installation ID this client unlocks; core takes the workspace ID from its own session.
