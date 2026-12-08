@@ -148,6 +148,8 @@ definitions:
         type: integer
       created_at:
         type: string
+      finance_assistant_provider:
+        type: boolean
       id:
         type: string
       is_active:
@@ -1623,6 +1625,10 @@ definitions:
         type: string
       email:
         type: string
+      finance_assistant_provider:
+        description: FinanceAssistantProvider is an explicit opt-in to share finance
+          context with the model.
+        type: boolean
       firm_size:
         type: string
       firm_type:
@@ -1677,6 +1683,8 @@ definitions:
         $ref: '#/definitions/github_com_lawyerlabs_linchpin_internal_tenant.ChatAgentUpdate'
       chat_retention_days:
         type: integer
+      finance_assistant_provider:
+        type: boolean
       name:
         type: string
       settings:

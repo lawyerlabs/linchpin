@@ -178,6 +178,15 @@ Tool rounds run between model calls, so a stream may pause while the assistant l
 
 Closing the connection cancels the model request. The turn is bounded by the server request timeout.
 
+### Matter Assistant Finance mode
+
+An owner or admin can set `{"finance_assistant_provider":true}` or `false` in a standalone authenticated `PUT /tenants/{tenantId}` request from an interactive session. The workspace defaults to off. `GET /tenants/{tenantId}` reports the current consent. Enabling it allows the assigned Matter Assistant provider to receive Finance mode prompts and requested invoice summaries.
+
+Send `{"agent":"matter","finance_context":true,"message":"…","history":[]}` to `POST /tenants/{tenantId}/modules/assistant/chat`. Finance turns reject attachments, page context, prior history and conversation IDs. The reply has `Cache-Control: private, no-store` and the assistant never saves the turn. With SSE, only the final `done` event carries the answer. The host requires live workspace membership, report access, assistant and finance module access, and finance provider opt-in. The read-only `get_invoice` tool requires an invoice UUID supplied in the current message and returns invoice number, status, due date, currency and total for a visible invoice. Hidden and missing invoices produce the same tool result. Revocation takes effect before subsequent model calls. The provider may already have received data from calls sent before revocation.
+
+A reply may include a `journal_proposal` with `entry_date`, `description`, `reference` and proposed `lines` (each with `account_code`, `debit`, and `credit`). The journal editor lets the user review and edit these fields. Saving uses the standard journal create endpoint and produces a draft. Posting uses the separate standard post endpoint.
+
+
 
 All endpoints (except `/auth/*`, `/invitations/*`, and demo reset/status endpoints when enabled) require a Bearer token:
 

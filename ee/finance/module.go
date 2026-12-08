@@ -53,6 +53,7 @@ func Module() moduleapi.Module {
 		Permissions:      []string{string(moduleapi.PermViewReports), string(moduleapi.PermCreateEntries), string(moduleapi.PermManageSettings)},
 		Migrations:       Migrations,
 		TenantMigrations: TenantMigrations,
+		AIReadTools:      []moduleapi.AIReadTool{invoiceReadTool},
 		Routes: []moduleapi.Route{
 			{Method: http.MethodGet, Path: "/accounts", Handler: ledger(listAccounts), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/accounts/hierarchy", Handler: ledger(accountHierarchy), Permission: moduleapi.PermViewReports},

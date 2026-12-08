@@ -160,6 +160,13 @@ self-hosted installs. This amendment supersedes the paid-entitlement parts of th
   the roster's rule: an unset agent counts as enabled. It does not include the AI off switch, which model calls
   check separately. Unknown agent IDs return `ErrInvalid`.
 
+### Finance mode amendment
+
+- Finance provider sharing defaults to off. An owner or admin can enable or revoke it for the firm from Team → Agents. Finance mode sends the current request and any authorized invoice summary to the provider assigned to Matter Assistant.
+- Finance declares `get_invoice` as a read-only tool. The host lists and invokes it through the assistant's existing AI services. Finance itself has no AI services. The tool requires a UUID from the current user request and checks interactive session, workspace membership, reporting permission, both module entitlements, and matter visibility at invocation. Missing and hidden invoices receive the same response. The allowlist is invoice number, status, due date, currency and total.
+- Finance mode is stateless between requests. Linchpin neither saves nor replays Finance mode messages, results or proposals. The host checks consent and previously read records again before sending a follow-up to the provider.
+- A journal proposal fills the existing editor for the user to review and edit. The user's explicit save creates a draft through the normal finance API. Posting remains a separate user action through the standard post endpoint.
+
 ### Receipt contract and future billing
 
 Paid plans are on the roadmap, so the boundary is fixed now:

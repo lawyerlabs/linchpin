@@ -24,7 +24,9 @@ type Tenant struct {
 
 // TenantSettings contains configurable settings for a tenant
 type TenantSettings struct {
-	ChatAgents map[string]bool `json:"chat_agents,omitempty"`
+	// FinanceAssistantProvider is an explicit opt-in to share finance context with the model.
+	FinanceAssistantProvider bool            `json:"finance_assistant_provider,omitempty"`
+	ChatAgents               map[string]bool `json:"chat_agents,omitempty"`
 	// AIEnabled is the workspace AI off switch (ADR-012). Unset means on. Only SetAIEnabled writes it.
 	AIEnabled   *bool  `json:"ai_enabled,omitempty"`
 	CountryCode string `json:"country_code"`
@@ -214,12 +216,13 @@ type ChatAgentUpdate struct {
 }
 
 type UpdateTenantRequest struct {
-	ChatRetentionDays *int             `json:"chat_retention_days,omitempty"`
-	ChatAgent         *ChatAgentUpdate `json:"chat_agent,omitempty"`
-	AIEnabled         *bool            `json:"ai_enabled,omitempty"`
-	Name              *string          `json:"name,omitempty"`
-	Settings          *TenantSettings  `json:"settings,omitempty"`
-	Vertical          *string          `json:"vertical,omitempty"`
+	FinanceAssistantProvider *bool            `json:"finance_assistant_provider,omitempty"`
+	ChatRetentionDays        *int             `json:"chat_retention_days,omitempty"`
+	ChatAgent                *ChatAgentUpdate `json:"chat_agent,omitempty"`
+	AIEnabled                *bool            `json:"ai_enabled,omitempty"`
+	Name                     *string          `json:"name,omitempty"`
+	Settings                 *TenantSettings  `json:"settings,omitempty"`
+	Vertical                 *string          `json:"vertical,omitempty"`
 }
 
 // UnmarshalJSON records which of matter_label, matter_label_plural and practice_description

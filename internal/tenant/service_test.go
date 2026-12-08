@@ -122,6 +122,15 @@ func (m *MockRepository) SetAIEnabled(_ context.Context, tenantID string, enable
 	return nil
 }
 
+func (m *MockRepository) SetFinanceAssistantProvider(_ context.Context, tenantID string, enabled bool) error {
+	t, ok := m.tenants[tenantID]
+	if !ok {
+		return ErrTenantNotFound
+	}
+	t.Settings.FinanceAssistantProvider = enabled
+	return nil
+}
+
 func (m *MockRepository) SetChatAgent(_ context.Context, tenantID, agentID string, enabled bool) error {
 	t, ok := m.tenants[tenantID]
 	if !ok {

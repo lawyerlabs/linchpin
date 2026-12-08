@@ -114,6 +114,8 @@ func respondHostError(w http.ResponseWriter, err error) {
 		respondError(w, http.StatusNotFound, "Not found")
 	case errors.Is(err, moduleapi.ErrInvalid):
 		respondError(w, http.StatusBadRequest, "Invalid request")
+	case errors.Is(err, moduleapi.ErrFinanceSharingOff):
+		respondError(w, http.StatusForbidden, "Finance Assistant provider sharing is turned off")
 	case errors.Is(err, moduleapi.ErrAIOff):
 		respondError(w, http.StatusForbidden, "AI is turned off for this workspace")
 	case errors.Is(err, moduleapi.ErrSessionRequired), errors.Is(err, moduleapi.ErrWorkspaceRequired):

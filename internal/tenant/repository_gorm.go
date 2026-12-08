@@ -193,12 +193,20 @@ func (r *GORMRepository) SetChatAgent(ctx context.Context, tenantID, agentID str
 
 // SetAIEnabled changes the workspace AI switch without rewriting any other settings.
 func (r *GORMRepository) SetAIEnabled(ctx context.Context, tenantID string, enabled bool) error {
+	return r.setBooleanSetting(ctx, tenantID, "ai_enabled", enabled)
+}
+
+func (r *GORMRepository) SetFinanceAssistantProvider(ctx context.Context, tenantID string, enabled bool) error {
+	return r.setBooleanSetting(ctx, tenantID, "finance_assistant_provider", enabled)
+}
+
+func (r *GORMRepository) setBooleanSetting(ctx context.Context, tenantID, key string, enabled bool) error {
 	db, err := r.dbWithContext(ctx)
 	if err != nil {
 		return err
 	}
 	result := db.Model(&models.Tenant{}).Where("id = ?", tenantID).Update("settings", gorm.Expr(
-		`jsonb_set(COALESCE(settings, '{}'::jsonb), '{ai_enabled}', to_jsonb(?::boolean))`, enabled))
+		`jsonb_set(COALESCE(settings, '{}'::jsonb), ARRAY[?]::text[], to_jsonb(?::boolean))`, key, enabled))
 	if result.Error != nil {
 		return fmt.Errorf("update AI switch: %w", result.Error)
 	}

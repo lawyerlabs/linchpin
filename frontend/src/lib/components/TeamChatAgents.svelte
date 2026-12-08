@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { api, type AgentModelAssignment, type ChatAgent, type ProviderKeyStatus } from '#lib/api.ts';
 	import AssistantUnlock from '#lib/components/AssistantUnlock.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
@@ -27,6 +27,9 @@
 	let moduleFailed = $state(false);
 	let showUnlock = $derived(shouldShowAssistantUnlock(assistantModule, aiOn));
 	let savingAI = $state(false);
+	let financeSharing = $state(false);
+	let hasFinance = $state(false);
+	let savingFinance = $state(false);
 	let loading = $state(true);
 	let loadFailed = $state(false);
 	let pendingAgent = $state('');
@@ -46,33 +49,49 @@
 		agents.filter((agent) => `${agent.name} ${agent.description}`.toLocaleLowerCase().includes(search))
 	);
 
+	let active = true;
+	let loadVersion = 0;
+
 	onMount(() => {
 		void loadAgents();
 	});
+	onDestroy(() => {
+		active = false;
+	});
 
 	async function loadAgents() {
+		const firm = tenantId;
+		const version = ++loadVersion;
+		const current = () => active && firm === tenantId && version === loadVersion;
 		loading = true;
 		loadFailed = false;
 		error = '';
 		try {
-			const workspace = await api.getTenant(tenantId);
+			const workspace = await api.getTenant(firm);
+			if (!current()) return;
 			agents = workspace.chat_agents ?? [];
 			days = savedDays = workspace.chat_retention_days ?? 0;
 			aiOn = workspace.ai_enabled !== false;
+			financeSharing = workspace.finance_assistant_provider === true;
 			try {
-				assistantModule = (await api.listModules(tenantId)).find((item) => item.id === 'assistant');
+				const modules = await api.listModules(firm);
+				if (!current()) return;
+				assistantModule = modules.find((item) => item.id === 'assistant');
+				hasFinance = modules.some((item) => item.id === 'finance' && item.access.read);
 			} catch {
 				// listModules failure: hide unlock form but don't show "not installed" empty state.
+				if (!current()) return;
 				moduleFailed = true;
 				assistantModule = undefined;
 			}
 		} catch (err) {
+			if (!current()) return;
 			loadFailed = true;
 			error = parseApiError(err);
 		} finally {
-			loading = false;
+			if (current()) loading = false;
 		}
-		if (canManage) void loadModels();
+		if (current() && canManage) void loadModels();
 	}
 
 	/** Loads the provider list and current assignments for admins; other roles see only `assigned`. */
@@ -191,6 +210,32 @@
 		}
 	}
 
+	async function toggleFinanceSharing() {
+		if (!canManage || savingFinance) return;
+		const firm = tenantId;
+		const enabled = !financeSharing;
+		if (enabled && !(await confirmAction({
+			title: m.assist_financeSharingLabel(),
+			body: m.assist_financeSharingHelp(),
+			confirmLabel: m.assist_financeSharingEnable()
+		}))) return;
+		if (!active || firm !== tenantId || !canManage || savingFinance) return;
+		savingFinance = true;
+		message = '';
+		error = '';
+		try {
+			await api.setFinanceAssistantProvider(firm, enabled);
+			if (!active || firm !== tenantId) return;
+			financeSharing = enabled;
+			message = enabled ? m.assist_financeSharingOn() : m.assist_financeSharingOff();
+			window.dispatchEvent(new CustomEvent('chat-agents-updated', { detail: firm }));
+		} catch (err) {
+			if (active && firm === tenantId) error = parseApiError(err);
+		} finally {
+			if (active && firm === tenantId) savingFinance = false;
+		}
+	}
+
 	async function toggleAgent(agent: ChatAgent) {
 		if (!canManage || pendingAgent) return;
 
@@ -245,6 +290,18 @@
 						</Button>
 					{:else}
 						<Badge variant="secondary">{aiOn ? m.teamAgents_aiOn() : m.teamAgents_aiOff()}</Badge>
+					{/if}
+				</div>
+			{/if}
+			{#if !loading && !loadFailed && (financeSharing || (hasFinance && assistantModule?.access.enabled))}
+				<div class="grid gap-2 border-b pb-4">
+					<h3 class="text-sm font-semibold">{m.assist_financeSharingLabel()}</h3>
+					<p class="text-sm text-muted-foreground">{m.assist_financeSharingHelp()}</p>
+					<p class="text-sm">{financeSharing ? m.assist_financeSharingOn() : m.assist_financeSharingOff()}</p>
+					{#if canManage}
+						<Button variant="outline" size="sm" class="w-fit" onclick={toggleFinanceSharing} disabled={savingFinance}>
+							{financeSharing ? m.assist_financeSharingDisable() : m.assist_financeSharingEnable()}
+						</Button>
 					{/if}
 				</div>
 			{/if}

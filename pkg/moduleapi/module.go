@@ -11,6 +11,7 @@ import (
 type Module struct {
 	Routes       []Route
 	Jobs         []Job
+	AIReadTools  []AIReadTool
 	ID           string
 	Version      string
 	Capabilities []string

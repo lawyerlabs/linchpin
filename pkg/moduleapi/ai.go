@@ -2,6 +2,7 @@ package moduleapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 )
@@ -9,7 +10,8 @@ import (
 // Host service errors. Host methods return or wrap these, so callers can use errors.Is.
 var (
 	// ErrNotFound means the record is missing or hidden from the signed-in user.
-	ErrNotFound = errors.New("not found")
+	ErrNotFound          = errors.New("not found")
+	ErrFinanceSharingOff = errors.New("finance assistant provider access is off")
 	// ErrAIOff means the workspace AI switch is off.
 	ErrAIOff = errors.New("AI is turned off for this workspace")
 	// ErrSessionRequired means the call needs an interactive signed-in session, not an API
@@ -32,13 +34,25 @@ type AIServices interface {
 	Matters() Matters
 	ChatHistory() ChatHistory
 	ChatModel() ChatModel
+	// FinanceChatModel revalidates sharing and previously read records immediately before provider dispatch.
+	FinanceChatModel(revalidateReads func() error) ChatModel
 	DraftModel() DraftModel
 	Tasks() Tasks
+	ReadTools(ctx context.Context) ([]ToolDef, error)
+	InvokeReadTool(ctx context.Context, name string, arguments json.RawMessage) (json.RawMessage, error)
+	CheckFinanceAssistant(ctx context.Context, propose bool) error
 	// AgentEnabled reports the workspace's per-agent switch (settings.chat_agents) for a
 	// chat agent ID such as "matter" or "feedback". An agent unset in settings counts as
 	// enabled. The AI off switch is checked separately and still applies: a true result
 	// does not mean model calls are allowed. An unknown agent ID returns ErrInvalid.
 	AgentEnabled(ctx context.Context, agentID string) (bool, error)
+}
+
+// AIReadTool is a module-declared read-only tool. The host authorizes invocation and
+// supplies services scoped to the owning module and authenticated session.
+type AIReadTool struct {
+	Definition ToolDef
+	Invoke     func(context.Context, Services, json.RawMessage) (json.RawMessage, error)
 }
 
 // MatterSummary is a matter visible to the signed-in user. ClientName is set by

@@ -59,6 +59,7 @@ type historyJSON struct {
 }
 
 type chatRequest struct {
+	FinanceContext   bool             `json:"finance_context,omitempty"`
 	Agent            string           `json:"agent,omitempty"`
 	Message          string           `json:"message"`
 	History          []historyJSON    `json:"history"`
@@ -70,11 +71,12 @@ type chatRequest struct {
 }
 
 type chatReply struct {
-	ConversationID    string `json:"conversation_id,omitempty"`
-	HistorySaveFailed bool   `json:"history_save_failed,omitempty"`
-	Text              string `json:"text"`
-	FeedbackID        string `json:"feedback_id,omitempty"`
-	FeedbackPreview   string `json:"feedback_preview,omitempty"`
+	JournalProposal   *journalProposal `json:"journal_proposal,omitempty"`
+	ConversationID    string           `json:"conversation_id,omitempty"`
+	HistorySaveFailed bool             `json:"history_save_failed,omitempty"`
+	Text              string           `json:"text"`
+	FeedbackID        string           `json:"feedback_id,omitempty"`
+	FeedbackPreview   string           `json:"feedback_preview,omitempty"`
 }
 
 var errInvalid = errors.New("invalid chat request")
@@ -90,6 +92,9 @@ func (r *chatRequest) validate() error {
 	}
 	if r.Agent != matterAgent && r.Agent != feedbackAgent {
 		return invalid("unknown agent")
+	}
+	if r.FinanceContext && (r.Agent != matterAgent || r.SendFeedback || r.ConversationID != "" || len(r.History) > 0 || len(r.Attachments) > 0 || r.PageContext != "") {
+		return invalid("finance requests require a standalone Matter Assistant turn")
 	}
 	if r.SendFeedback && r.Agent != feedbackAgent {
 		return invalid("feedback can only be sent through Product Feedback")
@@ -193,6 +198,9 @@ func chat(ai moduleapi.AIServices, w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusServiceUnavailable, "Product Feedback is unavailable")
 		return
 	}
+	if req.FinanceContext {
+		w.Header().Set("Cache-Control", "private, no-store")
+	}
 	if !checkConversation(ai, w, r, &req) {
 		return
 	}
@@ -263,7 +271,7 @@ func checkConversation(ai moduleapi.AIServices, w http.ResponseWriter, r *http.R
 // saveTurn appends the finished turn when asked. A failed save still returns the reply.
 // A feedback draft is saved with its preview, as core did.
 func saveTurn(ctx context.Context, ai moduleapi.AIServices, req *chatRequest, reply chatReply) chatReply {
-	if !req.SaveConversation {
+	if req.FinanceContext || !req.SaveConversation {
 		return reply
 	}
 	answer := reply.Text
@@ -320,6 +328,9 @@ var (
 
 // runTurn answers one turn with the selected agent.
 func runTurn(ctx context.Context, ai moduleapi.AIServices, req *chatRequest, onDelta moduleapi.ModelDelta) (chatReply, error) {
+	if req.FinanceContext {
+		return financeTurn(ctx, ai, req.Message)
+	}
 	if req.Agent == feedbackAgent {
 		return feedbackTurn(ctx, ai, req)
 	}
@@ -531,7 +542,9 @@ func (s *sseWriter) event(name string, data any) error {
 		s.started = true
 		h := s.w.Header()
 		h.Set("Content-Type", "text/event-stream")
-		h.Set("Cache-Control", "no-cache")
+		if h.Get("Cache-Control") == "" {
+			h.Set("Cache-Control", "no-cache")
+		}
 		h.Set("Connection", "keep-alive")
 		h.Set("X-Accel-Buffering", "no")
 		s.w.WriteHeader(http.StatusOK)

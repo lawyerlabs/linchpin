@@ -34,6 +34,7 @@
 	/** Assistant module access for this tenant; null when the module is absent or not readable. */
 	let { open = $bindable(false), assistant = null }: { open?: boolean; assistant?: { readOnly: boolean } | null } = $props();
 	let roster = $state<ChatAgent[]>([]);
+	let financeSharingTenant = $state<string>();
 	let input = $state('');
 	let loading = $state(false);
 	let history = $state<HistoryMessage[]>([]);
@@ -112,6 +113,7 @@
 			const workspace = await api.getTenant(tenantID);
 			if (version !== rosterLoad) return;
 			roster = workspace.chat_agents ?? [];
+			financeSharingTenant = workspace.finance_assistant_provider === true ? tenantID : undefined;
 			guide = roster.find((item) => item.id === GUIDE && item.enabled && item.available);
 			rosterState = 'ready';
 		} catch {
@@ -237,8 +239,10 @@
 
 {#snippet panel()}
 		{#if assistant}
-			<AssistantSurface tenantID={tenantID} agents={roster} pageContext={pageContext} currentPage={currentPage}
+			{#key tenantID}
+			<AssistantSurface tenantID={tenantID} financeSharing={financeSharingTenant === tenantID} agents={roster} pageContext={pageContext} currentPage={currentPage}
 				readOnly={assistant.readOnly} onclose={() => (open = false)} onroster={loadRoster} />
+			{/key}
 		{:else}
 		<div class="chat-header">
 			<h2 id="chat-heading" class="sr-only">{m.assist_title()}</h2>

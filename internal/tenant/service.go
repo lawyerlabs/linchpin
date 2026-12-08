@@ -145,7 +145,7 @@ func buildTenant(req *CreateTenantRequest, tenantID string) (*Tenant, []byte, er
 	settings := DefaultSettings()
 	if req.Settings != nil {
 		settings = *req.Settings
-		settings.ChatAgents, settings.AIEnabled = nil, nil
+		settings.ChatAgents, settings.AIEnabled, settings.FinanceAssistantProvider = nil, nil, false
 	}
 	practice := practicePatch(&settings)
 	settings.PracticeAreas, settings.ClientsServed = nil, nil
@@ -200,6 +200,13 @@ func (s *Service) SetChatAgent(ctx context.Context, tenantID, agentID string, en
 // SetAIEnabled turns AI on or off for the whole workspace.
 func (s *Service) SetAIEnabled(ctx context.Context, tenantID string, enabled bool) (*Tenant, error) {
 	if err := s.repo.SetAIEnabled(ctx, tenantID, enabled); err != nil {
+		return nil, err
+	}
+	return s.GetTenant(ctx, tenantID)
+}
+
+func (s *Service) SetFinanceAssistantProvider(ctx context.Context, tenantID string, enabled bool) (*Tenant, error) {
+	if err := s.repo.SetFinanceAssistantProvider(ctx, tenantID, enabled); err != nil {
 		return nil, err
 	}
 	return s.GetTenant(ctx, tenantID)
