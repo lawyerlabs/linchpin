@@ -31,48 +31,66 @@ func (c *captureHost) Register(m moduleapi.Module) {
 }
 
 type fakeAI struct {
-	matters     []moduleapi.MatterSummary
-	convs       []moduleapi.ConversationSummary
-	msgs        []moduleapi.ChatMessage
-	replies     []*moduleapi.ModelResponse
-	chatErr     error
-	searchErr   error
-	getErr      error
-	historyErr  error
-	sent        [][]moduleapi.ModelMessage
-	agents      []string
-	deleted     string
-	searchCalls int
-	searched    string
-	tasks       []moduleapi.Task
-	checkErr    error
-	appendErr   error
-	checked     string
-	appended    []string
-	appendAtts  []moduleapi.Attachment
-	delAgents   []string
-	period      string
-	draftSystem string
-	disabled    map[string]bool
-	agentErr    error
-	agentCalls  []string
-	draftParts  []moduleapi.ContentPart
-	draftErr    error
+	matters      []moduleapi.MatterSummary
+	convs        []moduleapi.ConversationSummary
+	msgs         []moduleapi.ChatMessage
+	replies      []*moduleapi.ModelResponse
+	chatErr      error
+	searchErr    error
+	getErr       error
+	historyErr   error
+	sent         [][]moduleapi.ModelMessage
+	sentTools    [][]moduleapi.ToolDef
+	onModelCall  func()
+	agents       []string
+	deleted      string
+	searchCalls  int
+	searched     string
+	tasks        []moduleapi.Task
+	checkErr     error
+	appendErr    error
+	checked      string
+	appended     []string
+	appendAtts   []moduleapi.Attachment
+	delAgents    []string
+	period       string
+	draftSystem  string
+	disabled     map[string]bool
+	agentErr     error
+	agentCalls   []string
+	draftParts   []moduleapi.ContentPart
+	draftErr     error
+	invoice      json.RawMessage
+	invoiceErr   error
+	financeErr   error
+	invoiceCalls int
 }
 
 func (f *fakeAI) Transaction(context.Context, func(moduleapi.Transaction) error) error {
 	return errors.New("unused")
 }
-func (f *fakeAI) AI() moduleapi.AIServices           { return f }
-func (f *fakeAI) Tasks() moduleapi.Tasks             { return fakeTasks{f} }
-func (f *fakeAI) Matters() moduleapi.Matters         { return f }
-func (f *fakeAI) ChatHistory() moduleapi.ChatHistory { return f }
-func (f *fakeAI) ChatModel() moduleapi.ChatModel     { return f }
-func (f *fakeAI) DraftModel() moduleapi.DraftModel   { return fakeDraft{f} }
+func (f *fakeAI) AI() moduleapi.AIServices                          { return f }
+func (f *fakeAI) Tasks() moduleapi.Tasks                            { return fakeTasks{f} }
+func (f *fakeAI) Matters() moduleapi.Matters                        { return f }
+func (f *fakeAI) ChatHistory() moduleapi.ChatHistory                { return f }
+func (f *fakeAI) ChatModel() moduleapi.ChatModel                    { return f }
+func (f *fakeAI) FinanceChatModel(func() error) moduleapi.ChatModel { return f }
+func (f *fakeAI) DraftModel() moduleapi.DraftModel                  { return fakeDraft{f} }
 func (f *fakeAI) AgentEnabled(_ context.Context, agent string) (bool, error) {
 	f.agentCalls = append(f.agentCalls, agent)
 	return !f.disabled[agent], f.agentErr
 }
+
+func (f *fakeAI) ReadTools(context.Context) ([]moduleapi.ToolDef, error) {
+	return []moduleapi.ToolDef{{Type: "function", Function: moduleapi.ToolFunction{Name: "get_invoice"}}}, f.financeErr
+}
+
+func (f *fakeAI) InvokeReadTool(context.Context, string, json.RawMessage) (json.RawMessage, error) {
+	f.invoiceCalls++
+	return f.invoice, f.invoiceErr
+}
+
+func (f *fakeAI) CheckFinanceAssistant(context.Context, bool) error { return f.financeErr }
 
 type fakeDraft struct{ f *fakeAI }
 
@@ -141,8 +159,12 @@ func (t fakeTasks) Get(_ context.Context, id string) (*moduleapi.Task, error) {
 	}
 	return nil, moduleapi.ErrNotFound
 }
-func (f *fakeAI) ChatStream(_ context.Context, _ string, msgs []moduleapi.ModelMessage, _ []moduleapi.ToolDef, onDelta moduleapi.ModelDelta) (*moduleapi.ModelResponse, error) {
+func (f *fakeAI) ChatStream(_ context.Context, _ string, msgs []moduleapi.ModelMessage, tools []moduleapi.ToolDef, onDelta moduleapi.ModelDelta) (*moduleapi.ModelResponse, error) {
 	f.sent = append(f.sent, append([]moduleapi.ModelMessage(nil), msgs...))
+	f.sentTools = append(f.sentTools, append([]moduleapi.ToolDef(nil), tools...))
+	if f.onModelCall != nil {
+		f.onModelCall()
+	}
 	if f.chatErr != nil {
 		return nil, f.chatErr
 	}

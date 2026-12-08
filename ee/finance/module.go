@@ -4,6 +4,7 @@ import (
 	"embed"
 	"io/fs"
 	"net/http"
+	"time"
 
 	"github.com/lawyerlabs/linchpin/pkg/moduleapi"
 )
@@ -37,6 +38,7 @@ func Register(h moduleapi.Host) { h.Register(Module()) }
 func Module() moduleapi.Module {
 	return moduleapi.Module{
 		ID:      ID,
+		Jobs:    []moduleapi.Job{{Name: "recurring-invoices", Every: 5 * time.Minute, Run: runRecurringInvoices}},
 		Version: Version,
 		Navigation: []moduleapi.NavigationEntry{
 			{Label: "Quotes", Path: "/finance/quotes"},
@@ -53,6 +55,7 @@ func Module() moduleapi.Module {
 		Permissions:      []string{string(moduleapi.PermViewReports), string(moduleapi.PermCreateEntries), string(moduleapi.PermManageSettings)},
 		Migrations:       Migrations,
 		TenantMigrations: TenantMigrations,
+		AIReadTools:      []moduleapi.AIReadTool{invoiceReadTool},
 		Routes: []moduleapi.Route{
 			{Method: http.MethodGet, Path: "/accounts", Handler: ledger(listAccounts), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/accounts/hierarchy", Handler: ledger(accountHierarchy), Permission: moduleapi.PermViewReports},
@@ -151,6 +154,7 @@ func Module() moduleapi.Module {
 			{Method: http.MethodGet, Path: "/reports/income-statement", Handler: ledger(incomeStatement), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/reports/general-ledger", Handler: ledger(generalLedger), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/ledger-checks", Handler: ledger(ledgerChecks), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/ledger/backfill", Handler: ledger(backfillLedger), Permission: moduleapi.PermManageSettings},
 			// --- banking part 2 ---
 			{Method: http.MethodGet, Path: "/bank-match-rules", Handler: ledger(listBankMatchRules), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodPost, Path: "/bank-match-rules", Handler: ledger(createBankMatchRule), Permission: moduleapi.PermCreateEntries},

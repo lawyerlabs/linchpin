@@ -96,3 +96,8 @@ chat retention setting, as at core 884873e.
 
 - Retention: `public.tenants.chat_retention_days` and the expiry cleanup stay in core, which runs them only when this
   module is installed.
+
+
+### Finance mode
+
+Firm owners and admins can enable Finance mode's provider sharing in the workspace AI settings. Each Finance mode request starts fresh. The host lists Finance's declared read-only tools and authorizes each call before dispatch. Invoice summaries include only invoice number, status, currency, due date and total. Model replies and proposals are excluded from chat history. The journal proposal tool returns fields for the normal editor. The editor uses the regular finance API to save a draft, and posting is a separate user action.

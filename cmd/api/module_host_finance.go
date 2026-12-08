@@ -38,11 +38,21 @@ func (host financeHost) WriteLedger(ctx context.Context, fn func(*gorm.DB, strin
 }
 
 func (host financeHost) ledger(ctx context.Context, write bool, fn func(*gorm.DB, string) error) error {
+	if job := host.jobTransaction(ctx); job != nil {
+		if !write {
+			return errors.New("scheduled finance transactions require WriteLedger")
+		}
+		return fn(job.h.moduleDB, job.schema)
+	}
 	claims, ok := auth.GetClaims(ctx)
 	if !ok || claims.TenantID == "" || claims.UserID == "" {
 		return moduleapi.ErrWorkspaceRequired
 	}
 	opts := &sql.TxOptions{ReadOnly: !write}
+	if !write {
+		// Visibility checks and the report queries they authorize must see the same data.
+		opts.Isolation = sql.LevelRepeatableRead
+	}
 	return host.h.moduleDB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		schema, err := financeAccess(tx, host.h, claims, write)
 		if err != nil {

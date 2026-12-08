@@ -36,7 +36,7 @@ jobs:
           grep -q -- '--- PASS: TestFinanceImportBoundary' boundary.log
           grep -q -- '--- PASS: TestCoreDoesNotDependOnEE' boundary.log
       - name: Edition backend tests (ee)
-        run: go test -tags ee -count=1 ./ee/finance/... ./ee/assistant/... ./cmd/api ./internal/modules/...
+        run: go test -tags ee -count=1 ./ee/finance/... ./ee/assistant/... ./cmd/api ./cmd/oa ./internal/modules/...
       # Real PostgreSQL via testcontainers; DATABASE_URL is unset so no shared database is used.
       - name: Finance PostgreSQL integration gate (ee)
         run: |

@@ -677,6 +677,10 @@ class ApiClient {
     return this.request<Tenant>('PUT', `/api/v1/tenants/${tenantId}`, { chat_retention_days: days });
   }
 
+  async setFinanceAssistantProvider(tenantId: string, enabled: boolean) {
+    return this.request<Tenant>('PUT', `/api/v1/tenants/${tenantId}`, { finance_assistant_provider: enabled });
+  }
+
   async setAIEnabled(tenantId: string, enabled: boolean) {
     return this.request<Tenant>('PUT', `/api/v1/tenants/${tenantId}`, { ai_enabled: enabled });
   }
@@ -1701,6 +1705,7 @@ export interface Tenant {
   chat_agents?: ChatAgent[];
   chat_retention_days?: number;
   ai_enabled?: boolean;
+  finance_assistant_provider?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -1944,6 +1949,7 @@ export interface AIChatHistoryMessage {
 }
 
 export interface AIChatRequest {
+  finance_context?: boolean;
   save_conversation?: boolean;
   conversation_id?: string;
   message: string;
@@ -1982,7 +1988,15 @@ export interface AgentModelAssignment {
   updated_at: string;
 }
 
+export interface JournalProposal {
+  entry_date: string;
+  description: string;
+  reference: string;
+  lines: { account_code: string; debit: Decimal | string; credit: Decimal | string }[];
+}
+
 export interface AIChatReply {
+  journal_proposal?: JournalProposal;
   text: string;
   navigate?: { path: string; label: string };
   conversation_id?: string;

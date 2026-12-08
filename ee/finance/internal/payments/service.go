@@ -219,7 +219,7 @@ func (s *Service) insert(ctx context.Context, schema string, p *Payment, bankAcc
 	p.PaymentNumber = number
 	// A reversal carries the voided original's reversal entry (or none, for an imported payment never posted).
 	if p.ReversalOfPaymentID == nil {
-		entryID, code, err := s.post(ctx, schema, p, bankAccount)
+		entryID, code, err := s.post(ctx, schema, p, bankAccount, p.CreatedBy)
 		if err != nil {
 			return err
 		}
@@ -532,4 +532,31 @@ func (s *Service) table(ctx context.Context, schema, name string) (*gorm.DB, err
 func calendarDay(t time.Time) time.Time {
 	y, m, d := t.Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+}
+
+// BackfillMissing only posts unreversed payments whose allocations the actor can access.
+func (s *Service) BackfillMissing(ctx context.Context, schema, tenantID, userID string, closedThrough *time.Time, apply bool) (accounting.BackfillResult, error) {
+	q, err := s.visible(ctx, schema, tenantID, userID)
+	if err != nil {
+		return accounting.BackfillResult{}, err
+	}
+	q = q.Where("reversed_by_payment_id IS NULL AND reversal_of_payment_id IS NULL AND amount > 0")
+	return accounting.BackfillMissing(ctx, s.db, q, schema, tenantID, accounting.SourceTypePayment, "payment_date", closedThrough, apply, func(id string) error {
+		p, err := s.lock(ctx, schema, tenantID, userID, id)
+		if err != nil {
+			return err
+		}
+		ids := make([]string, 0, len(p.Allocations))
+		for _, a := range p.Allocations {
+			ids = append(ids, a.InvoiceID)
+		}
+		if _, err = s.invoices.LockAll(ctx, schema, tenantID, userID, ids...); err != nil {
+			return err
+		}
+		entry, bank, err := s.post(ctx, schema, p, p.BankAccount, userID)
+		if err != nil {
+			return err
+		}
+		return s.update(ctx, schema, tenantID, id, map[string]any{"journal_entry_id": entry, "bank_account": bank})
+	})
 }

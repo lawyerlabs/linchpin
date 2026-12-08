@@ -22,7 +22,7 @@ const (
 // Received: Dr Bank, Cr Receivables.   Made: Dr Payables, Cr Bank.
 // The whole amount moves the control account, including any unallocated part, so unapplied cash
 // shows as a credit on receivables (or a debit on payables).
-func (s *Service) post(ctx context.Context, schema string, p *Payment, bankAccount string) (string, string, error) {
+func (s *Service) post(ctx context.Context, schema string, p *Payment, bankAccount, actorID string) (string, string, error) {
 	accounts, err := s.ledger.ListAccounts(ctx, schema, p.TenantID, true)
 	if err != nil {
 		return "", "", fmt.Errorf("list accounts: %w", err)
@@ -64,13 +64,13 @@ func (s *Service) post(ctx context.Context, schema string, p *Payment, bankAccou
 		Reference:   p.PaymentNumber,
 		SourceType:  accounting.SourceTypePayment,
 		SourceID:    &sourceID,
-		UserID:      p.CreatedBy,
+		UserID:      actorID,
 		Lines:       lines,
 	})
 	if err != nil {
 		return "", "", fmt.Errorf("create payment journal entry: %w", err)
 	}
-	if err := s.ledger.PostJournalEntry(ctx, schema, p.TenantID, entry.ID, p.CreatedBy, postingReason); err != nil {
+	if err := s.ledger.PostJournalEntry(ctx, schema, p.TenantID, entry.ID, actorID, postingReason); err != nil {
 		return "", "", fmt.Errorf("post payment journal entry: %w", err)
 	}
 	return entry.ID, bank.Code, nil

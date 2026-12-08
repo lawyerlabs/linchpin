@@ -13,6 +13,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"github.com/lawyerlabs/linchpin/ee/finance/internal/accounting"
 	"github.com/lawyerlabs/linchpin/internal/contacts"
 	"github.com/lawyerlabs/linchpin/internal/database"
 )
@@ -44,6 +45,26 @@ func (s *Service) lockWritableMatter(ctx context.Context, schema, tenantID, user
 	err := contacts.NewGORMRepository(s.db).LockWritableMatter(ctx, schema, tenantID, *matterID, userID)
 	if errors.Is(err, contacts.ErrMatterNotFound) {
 		return ErrNotFound
+	}
+	return err
+}
+
+// ErrScheduledMatterMissing means a firm-owned schedule refers to a removed matter.
+var ErrScheduledMatterMissing = errors.New("scheduled invoice matter missing")
+
+func (s *Service) lockScheduledMatter(ctx context.Context, schema, tenantID string, matterID *string) error {
+	if matterID == nil {
+		return nil
+	}
+	matters, err := s.table(ctx, schema, "matters")
+	if err != nil {
+		return err
+	}
+	var id string
+	err = matters.Select("id").Where("tenant_id = ? AND id = ?", tenantID, *matterID).
+		Clauses(clause.Locking{Strength: "SHARE"}).Take(&id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrScheduledMatterMissing
 	}
 	return err
 }
@@ -200,4 +221,29 @@ func (s *Service) paymentTermsDays(ctx context.Context, schema, tenantID, contac
 		return 14, nil
 	}
 	return *days[0], nil
+}
+
+// BackfillMissing posts visible imported documents at their original issue dates. The
+// normal posting path uses the requesting actor and the locked document's original lines.
+func (s *Service) BackfillMissing(ctx context.Context, schema, tenantID, userID string, closedThrough *time.Time, apply bool) (accounting.BackfillResult, error) {
+	q, err := s.table(ctx, schema, "invoices")
+	if err != nil {
+		return accounting.BackfillResult{}, err
+	}
+	q, err = s.visible(ctx, q, schema, tenantID, userID)
+	if err != nil {
+		return accounting.BackfillResult{}, err
+	}
+	q = q.Where("status IN ? AND total <> 0", []InvoiceStatus{StatusSent, StatusPartiallyPaid, StatusPaid, StatusOverdue})
+	return accounting.BackfillMissing(ctx, s.db, q, schema, tenantID, accounting.SourceTypeInvoice, "issue_date", closedThrough, apply, func(id string) error {
+		inv, err := s.lock(ctx, schema, tenantID, userID, id)
+		if err != nil {
+			return err
+		}
+		entry, err := s.post(ctx, schema, userID, inv)
+		if err != nil {
+			return err
+		}
+		return s.update(ctx, schema, tenantID, id, map[string]any{"journal_entry_id": entry})
+	})
 }

@@ -5,6 +5,8 @@
 	import { parseApiError } from '#lib/utils/tenant.ts';
 	import { tenantRole } from '#lib/stores/role.ts';
 	import { writableModules } from '#lib/stores/moduleWrite.ts';
+	import { journalProposalHandoff } from '#lib/stores/journalProposal.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import { canWriteFinance, parseAmount } from '../access.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
@@ -25,6 +27,8 @@
 	let entryDate = $state(new Date().toISOString().slice(0, 10));
 	let description = $state('');
 	let reference = $state('');
+	let fromAssistant = $state(false);
+	let saving = $state(false);
 	let lineAccount = $state<string[]>(['', '']);
 	let lineDebit = $state<string[]>(['', '']);
 	let lineCredit = $state<string[]>(['', '']);
@@ -63,15 +67,30 @@
 			// A tenant switch drops the previous tenant's rows, draft lines, reasons and error so nothing carries over.
 			accounts = [];
 			entries = [];
-			description = '';
-			reference = '';
-			lineAccount = ['', ''];
-			lineDebit = ['', ''];
-			lineCredit = ['', ''];
+			resetForm();
 			actionReason = {};
 			error = '';
 			load();
 		});
+	});
+
+	$effect(() => {
+		const handoff = $journalProposalHandoff;
+		if (!handoff) return;
+		if (handoff.tenantID !== tenantId || !canEdit) {
+			journalProposalHandoff.set(null);
+			return;
+		}
+		if (isLoading) return;
+		const proposal = handoff.proposal;
+		description = proposal.description;
+		reference = proposal.reference;
+		if (proposal.entry_date) entryDate = proposal.entry_date;
+		lineAccount = proposal.lines.map((line) => accounts.find((account) => account.code === line.account_code)?.id ?? '');
+		lineDebit = proposal.lines.map((line) => String(line.debit));
+		lineCredit = proposal.lines.map((line) => String(line.credit));
+		fromAssistant = true;
+		journalProposalHandoff.set(null);
 	});
 
 	// Debits and credits are compared as Decimal, never as floats.
@@ -92,6 +111,22 @@
 		return { debit, credit, invalid, balanced: !invalid && debit.equals(credit) && debit.greaterThan(0) };
 	});
 
+	function resetForm() {
+		fromAssistant = false;
+		entryDate = new Date().toISOString().slice(0, 10);
+		description = '';
+		reference = '';
+		lineAccount = ['', ''];
+		lineDebit = ['', ''];
+		lineCredit = ['', ''];
+	}
+
+	function removeLine(index: number) {
+		lineAccount = lineAccount.filter((_, i) => i !== index);
+		lineDebit = lineDebit.filter((_, i) => i !== index);
+		lineCredit = lineCredit.filter((_, i) => i !== index);
+	}
+
 	function addLine() {
 		lineAccount = [...lineAccount, ''];
 		lineDebit = [...lineDebit, ''];
@@ -100,6 +135,7 @@
 
 	async function create(event: SubmitEvent) {
 		event.preventDefault();
+		if (saving || !canEdit) return;
 		if (totals.invalid) {
 			error = 'Amounts must be plain non-negative numbers, such as 100 or 12.50.';
 			return;
@@ -118,16 +154,24 @@
 				credit_amount: lineCredit[i] || '0'
 			}))
 		};
+		const tenant = tenantId;
+		saving = true;
 		try {
-			await financeApi.createJournalEntry(tenantId, input);
-			description = '';
-			reference = '';
-			lineAccount = ['', ''];
-			lineDebit = ['', ''];
-			lineCredit = ['', ''];
+			await financeApi.createJournalEntry(tenant, input);
+			if (tenant !== tenantId) return;
+			if (fromAssistant) resetForm();
+			else {
+				description = '';
+				reference = '';
+				lineAccount = ['', ''];
+				lineDebit = ['', ''];
+				lineCredit = ['', ''];
+			}
 			await load();
 		} catch (err) {
-			error = parseApiError(err);
+			if (tenant === tenantId) error = parseApiError(err);
+		} finally {
+			saving = false;
 		}
 	}
 
@@ -173,7 +217,8 @@
 
 	{#if canEdit}
 		<form class="mb-8 space-y-4" onsubmit={create} aria-labelledby="journal-form-title">
-			<h2 id="journal-form-title" class="text-lg font-medium">New journal entry</h2>
+			<h2 id="journal-form-title" class="text-lg font-medium">{fromAssistant ? m.assist_journalProposal() : 'New journal entry'}</h2>
+			{#if fromAssistant}<p class="text-sm text-muted-foreground">{m.assist_journalReviewHelp()}</p>{/if}
 			<div class="grid gap-4 sm:grid-cols-3">
 				<Field.Field>
 					<Field.Label for="entry-date">Date</Field.Label>
@@ -207,12 +252,20 @@
 						<Field.Label for={`line-credit-${i}`}>Credit</Field.Label>
 						<Input id={`line-credit-${i}`} inputmode="decimal" bind:value={lineCredit[i]} />
 					</Field.Field>
+					{#if fromAssistant && lineAccount.length > 2}
+						<Button type="button" variant="ghost" class="self-end" onclick={() => removeLine(i)}>
+							{m.assist_journalRemoveLine({ line: i + 1 })}
+						</Button>
+					{/if}
 				</div>
 			{/each}
 			<p role="status">Debits {totals.debit.toFixed(2)}, credits {totals.credit.toFixed(2)}{totals.balanced ? '' : ' (not balanced)'}</p>
 			<div class="flex gap-2">
 				<Button type="button" variant="outline" onclick={addLine}>Add line</Button>
-				<Button type="submit">Save entry</Button>
+				<Button type="submit" disabled={saving}>{fromAssistant ? m.assist_journalSaveDraft() : 'Save entry'}</Button>
+				{#if fromAssistant}
+					<Button type="button" variant="ghost" disabled={saving} onclick={resetForm}>{m.common_cancel()}</Button>
+				{/if}
 			</div>
 		</form>
 	{/if}

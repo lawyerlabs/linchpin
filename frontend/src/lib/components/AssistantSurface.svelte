@@ -3,7 +3,11 @@
 	 * Assistant module chat surface. Mounted by ChatBubble only when the assistant
 	 * module is installed, enabled and readable. Talks to /modules/assistant/*.
 	 */
-	import { tick } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { journalProposalHandoff } from '#lib/stores/journalProposal.ts';
+	import { writableModules } from '#lib/stores/moduleWrite.ts';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Popover } from 'bits-ui';
@@ -20,7 +24,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { confirmAction } from '#lib/stores/confirm.svelte.ts';
 	import { pageLabel, pageSuggestions } from '#lib/utils/aiPageContext.ts';
-	import { api, type AIChatAttachment, type AIChatRequest, type AssistantConversation, type ChatAgent } from '#lib/api.ts';
+	import { api, type AIChatAttachment, type AIChatRequest, type AssistantConversation, type ChatAgent, type JournalProposal } from '#lib/api.ts';
 	import RecordPicker from '#lib/components/assist/RecordPicker.svelte';
 	import { parseApiError } from '#lib/utils/tenant.ts';
 	import { chatErrorMessage } from '#lib/utils/aiChat.ts';
@@ -42,6 +46,7 @@
 		savedText?: string;
 		attachments?: AIChatAttachment[];
 		feedback?: Draft;
+		journalProposal?: JournalProposal;
 		/** streaming: reply in flight; stopped: canceled by the user; failed: see error. */
 		state?: 'streaming' | 'stopped' | 'failed';
 		error?: string;
@@ -60,6 +65,9 @@
 		pageContext,
 		currentPage,
 		readOnly = false,
+		financeSharing = false,
+		checkingFinanceSharing = false,
+		onfinancerefused,
 		onclose,
 		onroster
 	}: {
@@ -69,6 +77,9 @@
 		currentPage: string | null;
 		/** Module access is read-only: history is visible, sending is disabled. */
 		readOnly?: boolean;
+		financeSharing?: boolean;
+		checkingFinanceSharing?: boolean;
+		onfinancerefused: () => void;
 		onclose: () => void;
 		onroster: () => void;
 	} = $props();
@@ -76,6 +87,9 @@
 	let input = $state('');
 	let attachments = $state<AIChatAttachment[]>([]);
 	let loading = $state(false);
+	let financeMode = $state(false);
+	let reviewing = $state(false);
+	let reviewVersion = 0;
 	let inputEl: HTMLTextAreaElement | null = $state(null);
 	let chatEl: HTMLElement | undefined = $state();
 	let historyOpen = $state(false);
@@ -100,17 +114,73 @@
 		`${item.name} ${item.description}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
 	));
 	const history = $derived(current.messages);
-	const sharedPage = $derived(followPage && agent && agent.id !== 'feedback' ? currentPage : null);
-	const attachTypes = $derived(agent ? (ATTACHMENT_TYPES[agent.id] ?? []) : []);
+	const sharedPage = $derived(!financeMode && followPage && agent && agent.id !== 'feedback' ? currentPage : null);
+	const attachTypes = $derived(agent && !financeMode ? (ATTACHMENT_TYPES[agent.id] ?? []) : []);
 	const forPage = $derived(sharedPage ? pageSuggestions(pageContext) : []);
-	const suggestions = $derived(forPage.length ? forPage : (agent?.starters ?? []));
+	const suggestions = $derived(financeMode ? [] : (forPage.length ? forPage : (agent?.starters ?? [])));
 	const savedChats = $derived(remoteRows);
 
 	$effect(() => {
 		if (!agent && enabledAgents.length) newChat(enabledAgents[0].id);
 	});
 
+	onDestroy(() => {
+		reviewVersion++;
+		controller?.abort();
+	});
+
+	$effect(() => {
+		if (!financeSharing && financeMode) newChat();
+	});
+
+	function toggleFinanceMode() {
+		const start = !financeMode;
+		newChat('matter');
+		financeMode = start;
+		void tick().then(() => inputEl?.focus());
+	}
+
+	async function reviewJournal(msg: Turn) {
+		const proposal = msg.journalProposal;
+		if (!proposal || reviewing || checkingFinanceSharing || !financeSharing || !$writableModules.has('finance')) return;
+		const firm = tenantID;
+		const version = ++reviewVersion;
+		reviewing = true;
+		let authorized = false;
+		try {
+			const [workspace, modules] = await Promise.all([api.getTenant(firm), api.listModules(firm)]);
+			if (version !== reviewVersion || tenantID !== firm || msg.journalProposal !== proposal) return;
+			if (workspace.finance_assistant_provider !== true || workspace.ai_enabled === false ||
+				!workspace.chat_agents?.some((item) => item.id === 'matter' && item.enabled && item.available) ||
+				!modules.some((item) => item.id === 'finance' && item.access.write) ||
+				!modules.some((item) => item.id === 'assistant' && item.access.write)) {
+				onfinancerefused();
+				return;
+			}
+			if (!financeSharing || checkingFinanceSharing) return;
+			authorized = true;
+			await goto(`/finance/journal?tenant=${encodeURIComponent(firm)}`);
+			if (version !== reviewVersion || tenantID !== firm || !financeSharing || checkingFinanceSharing || msg.journalProposal !== proposal ||
+				page.url.pathname !== '/finance/journal' || page.url.searchParams.get('tenant') !== firm) return;
+			journalProposalHandoff.set({ tenantID: firm, proposal });
+			msg.journalProposal = undefined;
+			onclose();
+		} catch (err) {
+			if (version === reviewVersion) {
+				msg.journalProposal = undefined;
+				journalProposalHandoff.set(null);
+				if (authorized) msg.error = parseApiError(err);
+				else onfinancerefused();
+			}
+		} finally {
+			if (version === reviewVersion) reviewing = false;
+		}
+	}
+
 	function selectChat(next: typeof current | undefined) {
+		financeMode = false;
+		reviewVersion++;
+		reviewing = false;
 		openingChat++;
 		if (controller) {
 			const reply = history.at(-1);
@@ -201,9 +271,9 @@
 	}
 
 	async function send(retry = false) {
-		const command = !retry && COMMANDS.find((c) => c.name === input.trim());
+		const command = !retry && !financeMode && COMMANDS.find((c) => c.name === input.trim());
 		if (command) return runCommand(command);
-		if (readOnly) return;
+		if (readOnly || (financeMode && (checkingFinanceSharing || !financeSharing))) return;
 		const msg = retry ? history.at(-2)?.content : input.trim();
 		const sentAttachments = retry ? (history.at(-2)?.attachments ?? []) : attachments;
 		if (!msg || !agent || loading) return;
@@ -233,9 +303,10 @@
 		const request: AIChatRequest = {
 			agent: agent.id,
 			message: msg,
-			history: feedback ? [] : historyToSend,
-			page_context: feedback || !followPage ? undefined : pageContext,
-			save_conversation: true,
+			history: feedback || financeMode ? [] : historyToSend,
+			page_context: feedback || financeMode || !followPage ? undefined : pageContext,
+			save_conversation: !financeMode,
+			...(financeMode ? { finance_context: true } : {}),
 			...(thread.remoteID ? { conversation_id: thread.remoteID } : {}),
 			...(sentAttachments.length && attachTypes.length
 				? { attachments: sentAttachments.map(({ type, id, label }) => ({ type, id, label })) }
@@ -260,12 +331,17 @@
 			if (result.history_save_failed) reply.error = m.assist_saveFailed();
 			reply.content = result.text;
 			reply.state = undefined;
+			if (financeMode && result.journal_proposal) reply.journalProposal = result.journal_proposal;
 			if (feedback && result.feedback_preview && result.feedback_id) {
 				reply.savedText = result.text + '\n\n' + result.feedback_preview;
 				reply.feedback = { id: result.feedback_id, text: result.feedback_preview, page: '', sending: false };
 			}
 		} catch (err) {
 			if (controller !== ctrl) return;
+			if (financeMode && err instanceof HttpError && [401, 403, 404].includes(err.status)) {
+				onfinancerefused();
+				return;
+			}
 			if (ctrl.signal.aborted) {
 				reply.state = 'stopped';
 			} else {
@@ -424,7 +500,7 @@
 	{/if}
 	{#each history as msg}
 		<div class="chat-msg chat-msg--{msg.role}">
-			{#if msg.content && msg.role === 'assistant' && msg.state !== 'streaming'}
+			{#if msg.content && msg.role === 'assistant' && msg.state !== 'streaming' && !financeMode}
 				<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderMarkdown sanitizes it (tests/utils/markdown.test.ts). -->
 				<div class="chat-md">{@html renderMarkdown(msg.content, tenantID)}</div>
 			{:else if msg.content}
@@ -448,6 +524,19 @@
 				{/if}
 			{/if}
 		</div>
+		{#if msg.journalProposal}
+			<section class="chat-proposal grid gap-2" aria-label={m.assist_journalProposal()}>
+				<strong>{msg.journalProposal.description}</strong>
+				<div class="flex flex-wrap gap-2">
+					<Button size="sm" onclick={() => reviewJournal(msg)} disabled={reviewing || checkingFinanceSharing || !financeSharing || readOnly || !$writableModules.has('finance')}>
+						{m.assist_journalReview()}
+					</Button>
+					<Button size="sm" variant="ghost" onclick={() => (msg.journalProposal = undefined)}>
+						{m.common_cancel()}
+					</Button>
+				</div>
+			</section>
+		{/if}
 		{#if msg.feedback}
 			{@const draft = msg.feedback}
 			<section class="chat-proposal grid gap-2" aria-label={m.assist_feedbackTitle()}>
@@ -483,7 +572,15 @@
 </div>
 
 <div class="chat-input-row">
-	{#if agent?.id !== 'feedback' && showFeedback && history.length > 0 && !readOnly}
+	{#if agent?.id === 'matter' && financeSharing && !readOnly}
+		<Button variant="outline" size="sm" class="mb-1 w-fit" onclick={toggleFinanceMode} disabled={checkingFinanceSharing} aria-pressed={financeMode}>
+			{m.assist_financeMode()}
+		</Button>
+	{/if}
+	{#if financeMode}
+		<p class="mb-2 text-xs text-muted-foreground">{m.assist_financeModeHelp()}</p>
+	{/if}
+	{#if !financeMode && agent?.id !== 'feedback' && showFeedback && history.length > 0 && !readOnly}
 		<Button variant="ghost" size="sm" class="mb-1 w-fit" onclick={draftFeedback}>
 			<Flag aria-hidden="true" />{m.assist_draftFeedback()}
 		</Button>
@@ -496,7 +593,7 @@
 				<X class="size-3" aria-hidden="true" />
 			</button>
 		</p>
-	{:else if !followPage && currentPage && agent && agent.id !== 'feedback'}
+	{:else if !financeMode && !followPage && currentPage && agent && agent.id !== 'feedback'}
 		<Button variant="ghost" size="sm" class="mb-1 h-7 w-fit px-2 text-xs" onclick={() => (followPage = true)}>
 			<Eye aria-hidden="true" />{m.assist_pageShare()}
 		</Button>

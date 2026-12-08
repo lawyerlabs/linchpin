@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"github.com/lawyerlabs/linchpin/internal/auth"
 	"github.com/lawyerlabs/linchpin/internal/contacts"
 	"github.com/lawyerlabs/linchpin/internal/credentials"
+	"github.com/lawyerlabs/linchpin/internal/modules"
 	"github.com/lawyerlabs/linchpin/internal/tasks"
 	"github.com/lawyerlabs/linchpin/pkg/moduleapi"
 )
@@ -62,6 +64,8 @@ const aiModuleID = "assistant"
 // moduleHost to moduleapi.AIServices.
 type moduleHostAI struct{ h *Handlers }
 
+const financeAssistantModule = "finance"
+
 var _ moduleapi.AIServices = moduleHostAI{}
 
 // AI returns nil for every module except the assistant.
@@ -76,11 +80,43 @@ func (a moduleHostAI) Matters() moduleapi.Matters { return moduleHostMatters(a) 
 
 func (a moduleHostAI) ChatHistory() moduleapi.ChatHistory { return moduleHostChatHistory(a) }
 
-func (a moduleHostAI) ChatModel() moduleapi.ChatModel { return moduleHostChatModel(a) }
+func (a moduleHostAI) ChatModel() moduleapi.ChatModel { return moduleHostChatModel{h: a.h} }
+
+func (a moduleHostAI) FinanceChatModel(revalidateReads func() error) moduleapi.ChatModel {
+	return moduleHostChatModel{h: a.h, finance: true, revalidateReads: revalidateReads}
+}
 
 func (a moduleHostAI) Tasks() moduleapi.Tasks { return moduleHostTasks(a) }
 
 func (a moduleHostAI) DraftModel() moduleapi.DraftModel { return moduleHostDraftModel(a) }
+
+func (a moduleHostAI) ReadTools(ctx context.Context) ([]moduleapi.ToolDef, error) {
+	if err := a.CheckFinanceAssistant(ctx, false); err != nil {
+		return nil, err
+	}
+	declared := modules.Installed[financeAssistantModule].AIReadTools
+	out := make([]moduleapi.ToolDef, 0, len(declared))
+	for _, tool := range declared {
+		out = append(out, tool.Definition)
+	}
+	return out, nil
+}
+
+func (a moduleHostAI) InvokeReadTool(ctx context.Context, name string, args json.RawMessage) (json.RawMessage, error) {
+	if err := a.CheckFinanceAssistant(ctx, false); err != nil {
+		return nil, moduleapi.ErrNotFound
+	}
+	for _, tool := range modules.Installed[financeAssistantModule].AIReadTools {
+		if tool.Definition.Function.Name == name {
+			result, err := tool.Invoke(ctx, newModuleHost(a.h, financeAssistantModule), args)
+			if err != nil || !json.Valid(result) {
+				return nil, moduleapi.ErrNotFound
+			}
+			return result, nil
+		}
+	}
+	return nil, moduleapi.ErrNotFound
+}
 
 // AgentEnabled reads the same switch as the chat roster (TenantSettings.ChatAgentOn). It is
 // policy, not data, so it needs no session and ignores the AI switch, which model calls check.
@@ -249,12 +285,19 @@ func (c moduleHostChatHistory) Delete(ctx context.Context, id string, agents []s
 	return err
 }
 
-type moduleHostChatModel struct{ h *Handlers }
+type moduleHostChatModel struct {
+	h               *Handlers
+	finance         bool
+	revalidateReads func() error
+}
 
 func (m moduleHostChatModel) ChatStream(ctx context.Context, agentID string, messages []moduleapi.ModelMessage, tools []moduleapi.ToolDef, onDelta moduleapi.ModelDelta) (*moduleapi.ModelResponse, error) {
 	claims, err := m.h.hostClaims(ctx, true, true, false)
 	if err != nil {
 		return nil, err
+	}
+	if m.finance && agentID != ai.MatterAssistant {
+		return nil, moduleapi.ErrInvalid
 	}
 	if m.h.chatLLM == nil {
 		return nil, errors.New("chat model unavailable")
@@ -262,6 +305,16 @@ func (m moduleHostChatModel) ChatStream(ctx context.Context, agentID string, mes
 	llm, model, err := m.h.chatLLM(ctx, claims.TenantID, claims.UserID, agentID)
 	if err != nil {
 		return nil, err
+	}
+	if m.finance {
+		if err := (moduleHostAI{m.h}).CheckFinanceAssistant(ctx, false); err != nil {
+			return nil, err
+		}
+		if m.revalidateReads != nil {
+			if err := m.revalidateReads(); err != nil {
+				return nil, err
+			}
+		}
 	}
 	resp, err := streamChatter(ctx, llm, toAIMessages(messages), toAITools(tools), model, func(text string) error { return onDelta(text) })
 	if err != nil {

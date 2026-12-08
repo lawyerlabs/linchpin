@@ -18,6 +18,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/accounting"
+	"github.com/lawyerlabs/linchpin/ee/finance/internal/statements"
 	"github.com/lawyerlabs/linchpin/internal/contacts"
 	"github.com/lawyerlabs/linchpin/internal/database"
 )
@@ -140,18 +141,7 @@ type TransactionMatch struct {
 }
 
 // CSVTransactionRow is an already-parsed JSON row (all strings) from an import request.
-type CSVTransactionRow struct {
-	Date                string `json:"date"`
-	ValueDate           string `json:"value_date,omitempty"`
-	Amount              string `json:"amount"`
-	Currency            string `json:"currency,omitempty"`
-	SourceAccount       string `json:"source_account,omitempty"`
-	Description         string `json:"description,omitempty"`
-	Reference           string `json:"reference,omitempty"`
-	CounterpartyName    string `json:"counterparty_name,omitempty"`
-	CounterpartyAccount string `json:"counterparty_account,omitempty"`
-	ExternalID          string `json:"external_id,omitempty"`
-}
+type CSVTransactionRow = statements.Row
 
 type ImportCSVRequest struct {
 	FileName       string              `json:"file_name"`

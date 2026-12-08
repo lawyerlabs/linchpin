@@ -31,6 +31,9 @@ func NewServiceWithRepository(repo Repository) *Service { return &Service{repo: 
 
 // Check compares the control accounts with the sub-ledgers using the accounting service.
 func (s *Service) Check(ctx context.Context, schemaName, tenantID, userID string, acct *accounting.Service) (*Report, error) {
+	if err := s.repo.RequireVisibility(ctx, schemaName, tenantID, userID); err != nil {
+		return nil, err
+	}
 	trial, err := acct.GetTrialBalance(ctx, schemaName, tenantID, userID, time.Now())
 	if err != nil {
 		return nil, fmt.Errorf("read ledger balances: %w", err)

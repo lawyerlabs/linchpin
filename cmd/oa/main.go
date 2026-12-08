@@ -91,7 +91,7 @@ func (a *cliApp) run(ctx context.Context, args []string) error {
 		a.printUsage()
 		return nil
 	default:
-		return fmt.Errorf("unknown command %q", args[0])
+		return a.runEditionCommand(ctx, args[0], args[1:])
 	}
 }
 
@@ -203,6 +203,7 @@ func (a *cliApp) printUsage() {
 	_, _ = fmt.Fprintln(a.stdout, "  files download            Write file bytes to standard output")
 	_, _ = fmt.Fprintln(a.stdout, "  files unshare             Remove an additional destination")
 	_, _ = fmt.Fprintln(a.stdout, "  files share               Confirm an additional destination for a file")
+	a.printEditionUsage()
 	_, _ = fmt.Fprintln(a.stdout, "")
 	_, _ = fmt.Fprintln(a.stdout, "Environment overrides:")
 	_, _ = fmt.Fprintln(a.stdout, "  OA_BASE_URL, OA_API_TOKEN, OA_TENANT_ID")

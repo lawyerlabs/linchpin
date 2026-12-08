@@ -295,6 +295,8 @@ func runAPI(ctx context.Context, deps apiMainDeps) error {
 		}()
 		defer func() { cancel(); <-done }()
 	}
+	stopJobs := startModuleJobs(ctx, app.handlers)
+	defer stopJobs()
 	srv := deps.newServer(cfg, app)
 	sigChan := make(chan os.Signal, 1)
 	deps.signalNotify(sigChan, syscall.SIGINT, syscall.SIGTERM)
@@ -310,6 +312,7 @@ func runAPI(ctx context.Context, deps apiMainDeps) error {
 		}
 	case <-sigChan:
 		log.Info().Msg("Draining requests and outgoing deliveries")
+		stopJobs()
 		err := srv.Shutdown(context.Background())
 		if err != nil {
 			return fmt.Errorf("server shutdown failed: %w", err)

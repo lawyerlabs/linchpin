@@ -210,13 +210,14 @@ func LockModuleAccess(tx *gorm.DB, workspace, id string) (bool, string, error) {
 // TenantAccessRow is the tenant state read inside a caller's transaction.
 type TenantAccessRow struct {
 	SchemaName string
+	Timezone   string
 	IsActive   bool
 }
 
 // LockTenantAccess reads the tenant row in tx. With lock set it takes FOR SHARE so revocation waits.
 func LockTenantAccess(tx *gorm.DB, tenantID string, lock bool) (TenantAccessRow, error) {
 	var t TenantAccessRow
-	q := "SELECT schema_name, is_active FROM public.tenants WHERE id = ?"
+	q := "SELECT schema_name, is_active, COALESCE(settings->>'timezone', '') AS timezone FROM public.tenants WHERE id = ?"
 	if lock {
 		q += " FOR SHARE"
 	}

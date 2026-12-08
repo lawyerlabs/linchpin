@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/hst"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
@@ -258,4 +261,140 @@ func TestHSTWorkpaperLineTotals(t *testing.T) {
 	require.Equal(t, "80", wp.Lines["101"].String())
 	// line 103: 13 - 2.6 = 10.4
 	require.Equal(t, decimal.NewFromFloat(10.4).String(), wp.Lines["103"].String())
+}
+
+func TestHSTWorkpaperUnpostedInvoiceVisibility(t *testing.T) {
+	e := newHSTEnv(t)
+	restricted := true
+	contact, matter := e.seedClient(t, "CUSTOMER", &restricted)
+	status, body := e.do(http.MethodPost, "/invoices", fmt.Sprintf(
+		`{"invoice_type":"SALES","contact_id":%q,"matter_id":%q,"issue_date":"2026-04-05","lines":[{"description":"Service","quantity":"1","unit_price":"100","tax_code":"HST13"}]}`, contact, matter))
+	require.Equal(t, http.StatusCreated, status, string(body))
+	var invoice struct{ ID string }
+	require.NoError(t, json.Unmarshal(body, &invoice))
+	require.NoError(t, e.db.Exec("UPDATE "+e.schema+".invoices SET status = 'SENT' WHERE id = ?", invoice.ID).Error)
+	accountant := &hstEnv{e.ledgerEnv.as("accountant")}
+	status, _ = accountant.prepare(t, "2026-04-01", "2026-04-30", "regular")
+	require.Equal(t, http.StatusForbidden, status)
+	status, wp := e.prepare(t, "2026-04-01", "2026-04-30", "regular")
+	require.Equal(t, http.StatusCreated, status)
+	require.Equal(t, 1, wp.Version)
+	require.Equal(t, []string{invoice.ID}, wp.FlaggedInvoiceIDs)
+	checkHidden := func() {
+		t.Helper()
+		for _, suffix := range []string{"", "/export"} {
+			status, body := accountant.do(http.MethodGet, "/tax/hst/workpapers/"+wp.ID+suffix, "")
+			require.Equal(t, http.StatusForbidden, status, string(body))
+			require.NotContains(t, string(body), invoice.ID)
+		}
+		status, body := accountant.do(http.MethodGet, "/tax/hst/workpapers", "")
+		require.Equal(t, http.StatusOK, status, string(body))
+		require.NotContains(t, string(body), wp.ID)
+	}
+	checkHidden()
+	// Snapshots written before typed invoice references preserve the same access rule.
+	require.NoError(t, e.db.Exec("UPDATE "+e.schema+".hst_workpapers SET snapshot = snapshot - 'flagged_invoice_ids' WHERE id = ?", wp.ID).Error)
+	checkHidden()
+	// Removing the underlying document does not expose historical invoice flags.
+	require.NoError(t, e.db.Exec("DELETE FROM "+e.schema+".invoices WHERE id = ?", invoice.ID).Error)
+	checkHidden()
+}
+
+func TestHSTWorkpaperConcurrentApprovalSerializesAcrossPeriods(t *testing.T) {
+	for _, tc := range []struct{ name, secondStart, secondEnd, adjustments string }{
+		{"overlapping", "2026-04-15", "2026-05-15", "[]"},
+		{"reused instalment", "2026-05-01", "2026-05-31", `[{"line":"110","amount":"1.00","reason":"Instalment","evidence_reference":"CRA-REF-1"}]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newHSTEnv(t)
+			reviewer := &hstEnv{e.ledgerEnv.as("owner")}
+			prepare := func(start, end string) hst.Workpaper {
+				t.Helper()
+				status, body := e.do(http.MethodPost, "/tax/hst/workpapers", fmt.Sprintf(`{"period_start":%q,"period_end":%q,"method":"regular","adjustments":%s}`, start, end, tc.adjustments))
+				require.Equal(t, http.StatusCreated, status, string(body))
+				var wp hst.Workpaper
+				require.NoError(t, json.Unmarshal(body, &wp))
+				return wp
+			}
+			first := prepare("2026-04-01", "2026-04-30")
+			second := prepare(tc.secondStart, tc.secondEnd)
+			tx := e.db.Begin()
+			require.NoError(t, tx.Error)
+			defer tx.Rollback()
+			var blocker int
+			require.NoError(t, tx.Raw("SELECT pg_backend_pid()").Scan(&blocker).Error)
+			_, err := hst.NewService(tx).Approve(t.Context(), e.schema, e.tenant.ID, reviewer.user, first.ID, "First review")
+			require.NoError(t, err)
+			result := make(chan int, 1)
+			go func() { status, _ := reviewer.approve(t, second.ID, "Second review"); result <- status }()
+			require.Eventually(t, func() bool {
+				var waiting bool
+				err := e.db.Raw("SELECT EXISTS (SELECT FROM pg_stat_activity WHERE wait_event = 'advisory' AND ? = ANY(pg_blocking_pids(pid)))", blocker).Scan(&waiting).Error
+				return err == nil && waiting
+			}, 3*time.Second, 10*time.Millisecond, "second approval must wait for the first transaction")
+			require.NoError(t, tx.Commit().Error)
+			select {
+			case status := <-result:
+				require.Equal(t, http.StatusConflict, status)
+			case <-time.After(5 * time.Second):
+				t.Fatal("second approval did not finish")
+			}
+		})
+	}
+}
+
+func TestHSTWorkpaperBankFlagsRecheckLivePaymentLink(t *testing.T) {
+	e := newHSTEnv(t)
+	restricted := true
+	contact, matter := e.seedClient(t, "CUSTOMER", &restricted)
+	invoice, payment, bank, statement := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		require.NoError(t, e.db.Exec(strings.ReplaceAll(sql, "%.", e.schema+"."), args...).Error)
+	}
+	exec(`INSERT INTO %.invoices(id,tenant_id,contact_id,matter_id,invoice_number,invoice_type,issue_date,due_date,currency,total,created_by)
+ VALUES (?,?,?,?,'INV-PRIVATE','SALES','2026-04-05','2026-04-30','CAD',100,?)`, invoice, e.tenant.ID, contact, matter, e.user)
+	exec(`INSERT INTO %.payments(id,tenant_id,payment_number,payment_type,contact_id,payment_date,amount,currency,base_amount,created_by)
+ VALUES (?,?,'PAY-PRIVATE','RECEIVED',?,'2026-04-06',10,'CAD',10,?)`, payment, e.tenant.ID, contact, e.user)
+	exec(`INSERT INTO %.payment_allocations(tenant_id,payment_id,invoice_id,amount) VALUES (?,?,?,10)`, e.tenant.ID, payment, invoice)
+	exec(`INSERT INTO %.bank_accounts(id,tenant_id,name,account_number,currency) VALUES (?,?,'Checking','1','CAD')`, bank, e.tenant.ID)
+	exec(`INSERT INTO %.bank_transactions(id,tenant_id,bank_account_id,transaction_date,amount,currency) VALUES (?,?,?,'2026-04-06',10,'CAD')`, statement, e.tenant.ID, bank)
+	accountant := &hstEnv{e.ledgerEnv.as("accountant")}
+	status, wp := accountant.prepare(t, "2026-04-01", "2026-04-30", "regular")
+	require.Equal(t, http.StatusCreated, status)
+	require.Contains(t, strings.Join(wp.Flags, " "), statement)
+	exec("UPDATE %.bank_transactions SET matched_payment_id = ? WHERE id = ?", payment, statement)
+	for _, suffix := range []string{"", "/export"} {
+		status, body := accountant.do(http.MethodGet, "/tax/hst/workpapers/"+wp.ID+suffix, "")
+		require.Equal(t, http.StatusForbidden, status, string(body))
+		require.NotContains(t, string(body), statement)
+	}
+}
+
+func TestHSTWorkpaperUnmatchedReviewDoesNotRevealJournal(t *testing.T) {
+	e := newHSTEnv(t)
+	restricted := true
+	contact, matter := e.seedClient(t, "CUSTOMER", &restricted)
+	status, body := e.do(http.MethodPost, "/invoices", fmt.Sprintf(
+		`{"invoice_type":"SALES","contact_id":%q,"matter_id":%q,"issue_date":"2026-03-01","lines":[{"description":"Private service","quantity":"1","unit_price":"100","tax_code":"HST13"}]}`, contact, matter))
+	require.Equal(t, http.StatusCreated, status, string(body))
+	var invoice invoiceDoc
+	require.NoError(t, json.Unmarshal(body, &invoice))
+	status, body = e.do(http.MethodPost, "/invoices/"+invoice.ID+"/send", "")
+	require.Equal(t, http.StatusOK, status, string(body))
+	require.NoError(t, json.Unmarshal(body, &invoice))
+	require.NotNil(t, invoice.JournalEntryID)
+	accountant := &hstEnv{e.ledgerEnv.as("accountant")}
+	for _, reviewType := range []string{"non_tax_reviews", "settlement_reviews"} {
+		for _, id := range []string{uuid.NewString(), *invoice.JournalEntryID} {
+			payload := fmt.Sprintf(`{"period_start":"2026-04-01","period_end":"2026-04-30","method":"regular",%q:[{"journal_entry_id":%q,"source_digest":%q,"reason":"Review","evidence_reference":"Pointer"}]}`, reviewType, id, strings.Repeat("0", 64))
+			status, body := accountant.do(http.MethodPost, "/tax/hst/workpapers", payload)
+			require.Equal(t, http.StatusCreated, status, string(body))
+			var wp hst.Workpaper
+			require.NoError(t, json.Unmarshal(body, &wp))
+			require.Len(t, wp.Flags, 1)
+			require.Contains(t, wp.Flags[0], "does not match the current eligible journal "+id)
+			require.Empty(t, wp.Sources)
+		}
+	}
 }

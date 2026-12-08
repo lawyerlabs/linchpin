@@ -8,6 +8,7 @@ import (
 
 	"github.com/shopspring/decimal"
 
+	"github.com/lawyerlabs/linchpin/ee/finance/internal/invoicing"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/recurrence"
 )
 
@@ -54,6 +55,7 @@ type RecurringInvoice struct {
 	SourceState        string                 `json:"source_state,omitempty"`
 	InvoiceType        string                 `json:"invoice_type"`
 	Currency           string                 `json:"currency"`
+	ExchangeRate       decimal.Decimal        `json:"exchange_rate,omitempty"`
 	Frequency          Frequency              `json:"frequency"`
 	StartDate          time.Time              `json:"start_date"`
 	EndDate            *time.Time             `json:"end_date,omitempty"`
@@ -69,6 +71,10 @@ type RecurringInvoice struct {
 	UpdatedAt          time.Time              `json:"updated_at"`
 	Lines              []RecurringInvoiceLine `gorm:"-" json:"lines"`
 
+	PricingReviewRequired    bool       `json:"pricing_review_required,omitempty"`
+	MatterScheduleApprovedBy *string    `json:"-"`
+	LastScheduledDate        *time.Time `json:"-"`
+
 	// Email fields stored but not yet sent; kept for future use.
 	SendEmailOnGeneration  bool   `json:"send_email_on_generation"`
 	EmailTemplateType      string `json:"email_template_type,omitempty"`
@@ -80,17 +86,18 @@ type RecurringInvoice struct {
 
 // RecurringInvoiceLine is one line on a template.
 type RecurringInvoiceLine struct {
-	ID                 string          `json:"id"`
-	RecurringInvoiceID string          `json:"recurring_invoice_id"`
-	LineNumber         int             `json:"line_number"`
-	Description        string          `json:"description"`
-	Quantity           decimal.Decimal `json:"quantity"`
-	Unit               string          `json:"unit,omitempty"`
-	UnitPrice          decimal.Decimal `json:"unit_price"`
-	DiscountPercent    decimal.Decimal `json:"discount_percent"`
-	TaxRate            decimal.Decimal `json:"tax_rate"`
-	AccountID          *string         `json:"account_id,omitempty"`
-	TaxCodeID          *string         `json:"tax_code_id,omitempty"`
+	ID                 string                 `json:"id"`
+	RecurringInvoiceID string                 `json:"recurring_invoice_id"`
+	LineNumber         int                    `json:"line_number"`
+	Description        string                 `json:"description"`
+	Quantity           decimal.Decimal        `json:"quantity"`
+	Unit               string                 `json:"unit,omitempty"`
+	UnitPrice          decimal.Decimal        `json:"unit_price"`
+	DiscountPercent    decimal.Decimal        `json:"discount_percent"`
+	TaxRate            decimal.Decimal        `json:"tax_rate"`
+	TaxTreatment       invoicing.TaxTreatment `json:"tax_treatment,omitempty"`
+	AccountID          *string                `json:"account_id,omitempty"`
+	TaxCodeID          *string                `json:"tax_code_id,omitempty"`
 }
 
 // Validate returns a validation error or nil.
@@ -122,6 +129,9 @@ func (r *RecurringInvoice) Validate() error {
 		}
 		if line.Quantity.LessThanOrEqual(decimal.Zero) {
 			return fmt.Errorf("%w: line quantity must be positive", ErrInvalid)
+		}
+		if line.DiscountPercent.IsNegative() || line.DiscountPercent.GreaterThan(decimal.NewFromInt(100)) {
+			return fmt.Errorf("%w: line discount must be between 0 and 100", ErrInvalid)
 		}
 		if line.UnitPrice.LessThan(decimal.Zero) {
 			return fmt.Errorf("%w: line unit price cannot be negative", ErrInvalid)
@@ -173,6 +183,7 @@ type CreateRecurringInvoiceRequest struct {
 	ContactID        string                              `json:"contact_id"`
 	InvoiceType      string                              `json:"invoice_type"`
 	Currency         string                              `json:"currency,omitempty"`
+	ExchangeRate     decimal.Decimal                     `json:"exchange_rate,omitempty"`
 	Frequency        Frequency                           `json:"frequency"`
 	StartDate        time.Time                           `json:"start_date"`
 	EndDate          *time.Time                          `json:"end_date,omitempty"`
@@ -192,19 +203,21 @@ type CreateRecurringInvoiceRequest struct {
 
 // CreateRecurringInvoiceLineRequest is one line in the create request.
 type CreateRecurringInvoiceLineRequest struct {
-	Description     string          `json:"description"`
-	Quantity        decimal.Decimal `json:"quantity"`
-	Unit            string          `json:"unit,omitempty"`
-	UnitPrice       decimal.Decimal `json:"unit_price"`
-	DiscountPercent decimal.Decimal `json:"discount_percent,omitempty"`
-	TaxRate         decimal.Decimal `json:"tax_rate"`
-	AccountID       *string         `json:"account_id,omitempty"`
-	TaxCodeID       *string         `json:"tax_code_id,omitempty"`
-	TaxCode         string          `json:"tax_code,omitempty"`
+	Description     string                 `json:"description"`
+	Quantity        decimal.Decimal        `json:"quantity"`
+	Unit            string                 `json:"unit,omitempty"`
+	UnitPrice       decimal.Decimal        `json:"unit_price"`
+	DiscountPercent decimal.Decimal        `json:"discount_percent,omitempty"`
+	TaxRate         decimal.Decimal        `json:"tax_rate"`
+	TaxTreatment    invoicing.TaxTreatment `json:"tax_treatment,omitempty"`
+	AccountID       *string                `json:"account_id,omitempty"`
+	TaxCodeID       *string                `json:"tax_code_id,omitempty"`
+	TaxCode         string                 `json:"tax_code,omitempty"`
 }
 
 // UpdateRecurringInvoiceRequest patches a template. All fields are optional.
 type UpdateRecurringInvoiceRequest struct {
+	ExchangeRate     *decimal.Decimal                    `json:"exchange_rate,omitempty"`
 	Name             *string                             `json:"name,omitempty"`
 	ContactID        *string                             `json:"contact_id,omitempty"`
 	Frequency        *Frequency                          `json:"frequency,omitempty"`

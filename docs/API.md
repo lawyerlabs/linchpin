@@ -37,6 +37,22 @@ POST /tenants/{tenantId}/modules/assistant/unlock/confirm
 
 Email unlock for the AI assistant. Owners and administrators only, interactive sessions only (API tokens get 403). Self-hosted installs only; hosted and public demo installs get 404. `start` takes `{"email":"..."}` and returns 202 `{"status":"code_sent"}`. `confirm` takes `{"email":"...","code":"123456"}`, verifies the receipt, stores it and enables the module, returning 204. Codes are single-use and enforced by the licensing authority. Status mapping: 400 bad input, 403 bad or used code, 429 rate limited, 502 send failed, 503 email not configured on the authority. The server never logs the email address.
 
+### Finance operator routes (EE)
+
+The routes below use the workspace's finance entitlement and the signed-in member's live permissions.
+
+```http
+GET /tenants/{tenantID}/modules/finance/ledger-checks
+POST /tenants/{tenantID}/modules/finance/ledger/backfill
+POST /tenants/{tenantID}/modules/finance/bank-accounts/{accountID}/import
+```
+
+Ledger checks require report access. The response includes reconciled totals and findings. A report containing restricted financial data returns 403.
+
+Owners and administrators can preview historical postings with `{"apply":false}` and apply them with `{"apply":true}`. The response gives invoice and payment counts (`would_post`, `posted`, `skipped`). A preview counts eligible visible records. Applying posts on the original dates and enforces ordinary ledger validation. Closed periods and documents with an existing unlinked journal entry are skipped. A posting failure rolls back the entire request. Repeating a successful request skips documents that already have linked entries.
+
+Bank import accepts the existing JSON row request or one multipart file named `file` of up to 10 MiB. Multipart supports generic CSV, OFX/QFX and camt.053. Optional query parameters are `format` (default `auto`), `dry_run` (default `false`), `skip_duplicates` (default `true`) and `all_or_nothing` (default `true`). The response includes row errors and a `committed` flag. A preview returns row outcomes without inserting transactions.
+
 ## Workspace agent members
 
 ```http
@@ -161,6 +177,15 @@ data: {"text":"You have 3 tasks due this week.","navigate":{"path":"/boards","la
 Tool rounds run between model calls, so a stream may pause while the assistant looks up data. `done.text` is the authoritative reply text: a model can emit short text alongside a tool call, and that text may appear in `delta` events without being part of the final reply. Clients should replace the streamed text with `done.text`.
 
 Closing the connection cancels the model request. The turn is bounded by the server request timeout.
+
+### Matter Assistant Finance mode
+
+An owner or admin can set `{"finance_assistant_provider":true}` or `false` in a standalone authenticated `PUT /tenants/{tenantId}` request from an interactive session. The workspace defaults to off. `GET /tenants/{tenantId}` reports the current consent. Enabling it allows the assigned Matter Assistant provider to receive Finance mode prompts and requested invoice summaries.
+
+Send `{"agent":"matter","finance_context":true,"message":"…","history":[]}` to `POST /tenants/{tenantId}/modules/assistant/chat`. Finance turns reject attachments, page context, prior history and conversation IDs. The reply has `Cache-Control: private, no-store` and the assistant never saves the turn. With SSE, only the final `done` event carries the answer. The host requires live workspace membership, report access, assistant and finance module access, and finance provider opt-in. The read-only `get_invoice` tool requires an invoice UUID supplied in the current message and returns invoice number, status, due date, currency and total for a visible invoice. Hidden and missing invoices produce the same tool result. Revocation takes effect before subsequent model calls. The provider may already have received data from calls sent before revocation.
+
+A reply may include a `journal_proposal` with `entry_date`, `description`, `reference` and proposed `lines` (each with `account_code`, `debit`, and `credit`). The journal editor lets the user review and edit these fields. Saving uses the standard journal create endpoint and produces a draft. Posting uses the separate standard post endpoint.
+
 
 
 All endpoints (except `/auth/*`, `/invitations/*`, and demo reset/status endpoints when enabled) require a Bearer token:
