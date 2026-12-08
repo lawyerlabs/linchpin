@@ -27,7 +27,7 @@ import (
 // @Success 200 {object} map[string]interface{}
 // @Failure 400 {object} map[string]string "Malformed CSV or request"
 // @Failure 409 {object} map[string]string "Conflicting import key"
-// @Failure 422 {object} csvImportRowsErrorResponse "Invalid CSV row data"
+// @Failure 422 {object} CSVImportRowsErrorResponse "Invalid CSV row data"
 // @Router /tenants/{tenantID}/modules/finance/assets/import [post]
 func importAssetsCSV(c *call, w http.ResponseWriter, r *http.Request) (int, any, error) {
 	return runCSVImport(c, w, r, csvimport.New(c.tx, c.svc).Assets)
@@ -44,7 +44,7 @@ func importAssetsCSV(c *call, w http.ResponseWriter, r *http.Request) (int, any,
 // @Success 200 {object} map[string]interface{}
 // @Failure 400 {object} map[string]string "Malformed CSV or request"
 // @Failure 409 {object} map[string]string "Conflicting import key"
-// @Failure 422 {object} csvImportRowsErrorResponse "Invalid CSV row data"
+// @Failure 422 {object} CSVImportRowsErrorResponse "Invalid CSV row data"
 // @Router /tenants/{tenantID}/modules/finance/expenses/import [post]
 func importExpensesCSV(c *call, w http.ResponseWriter, r *http.Request) (int, any, error) {
 	return runCSVImport(c, w, r, csvimport.New(c.tx, c.svc).Expenses)
@@ -61,7 +61,7 @@ func importExpensesCSV(c *call, w http.ResponseWriter, r *http.Request) (int, an
 // @Success 200 {object} map[string]interface{}
 // @Failure 400 {object} map[string]string "Malformed CSV or request"
 // @Failure 409 {object} map[string]string "Conflicting import key"
-// @Failure 422 {object} csvImportRowsErrorResponse "Invalid CSV row data"
+// @Failure 422 {object} CSVImportRowsErrorResponse "Invalid CSV row data"
 // @Router /tenants/{tenantID}/modules/finance/recurring-invoices/import [post]
 func importRecurringCSV(c *call, w http.ResponseWriter, r *http.Request) (int, any, error) {
 	return runCSVImport(c, w, r, csvimport.New(c.tx, c.svc).Recurring)
@@ -69,12 +69,12 @@ func importRecurringCSV(c *call, w http.ResponseWriter, r *http.Request) (int, a
 
 type csvImportFn func(ctx context.Context, schema, tenantID, userID string, data []byte, preview bool) (*csvimport.Result, error)
 
-// csvImportRowsErrorResponse documents csvimport.RowsError, whose imported row type Swag cannot resolve.
-type csvImportRowsErrorResponse struct {
-	Errors []csvImportRowError `json:"errors"`
+// CSVImportRowsErrorResponse documents csvimport.RowsError, whose imported row type Swag cannot resolve.
+type CSVImportRowsErrorResponse struct {
+	Errors []CSVImportRowError `json:"errors"`
 }
 
-type csvImportRowError struct {
+type CSVImportRowError struct {
 	Row         int    `json:"row"`
 	TemplateKey string `json:"template_key,omitempty"`
 	Message     string `json:"message"`

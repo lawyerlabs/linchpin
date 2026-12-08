@@ -11041,7 +11041,7 @@
                     "422": {
                         "description": "Invalid CSV row data",
                         "schema": {
-                            "$ref": "#/definitions/finance.csvImportRowsErrorResponse"
+                            "$ref": "#/definitions/finance.CSVImportRowsErrorResponse"
                         }
                     }
                 }
@@ -11115,7 +11115,7 @@
                     "422": {
                         "description": "Invalid CSV row data",
                         "schema": {
-                            "$ref": "#/definitions/finance.csvImportRowsErrorResponse"
+                            "$ref": "#/definitions/finance.CSVImportRowsErrorResponse"
                         }
                     }
                 }
@@ -11189,7 +11189,7 @@
                     "422": {
                         "description": "Invalid CSV row data",
                         "schema": {
-                            "$ref": "#/definitions/finance.csvImportRowsErrorResponse"
+                            "$ref": "#/definitions/finance.CSVImportRowsErrorResponse"
                         }
                     }
                 }
@@ -13970,7 +13970,7 @@
                 }
             }
         },
-        "finance.csvImportRowError": {
+        "finance.CSVImportRowError": {
             "type": "object",
             "properties": {
                 "message": {
@@ -13984,13 +13984,13 @@
                 }
             }
         },
-        "finance.csvImportRowsErrorResponse": {
+        "finance.CSVImportRowsErrorResponse": {
             "type": "object",
             "properties": {
                 "errors": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/finance.csvImportRowError"
+                        "$ref": "#/definitions/finance.CSVImportRowError"
                     }
                 }
             }

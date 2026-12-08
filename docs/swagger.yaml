@@ -1,5 +1,5 @@
 definitions:
-  finance.csvImportRowError:
+  finance.CSVImportRowError:
     properties:
       message:
         type: string
@@ -8,11 +8,11 @@ definitions:
       template_key:
         type: string
     type: object
-  finance.csvImportRowsErrorResponse:
+  finance.CSVImportRowsErrorResponse:
     properties:
       errors:
         items:
-          $ref: '#/definitions/finance.csvImportRowError'
+          $ref: '#/definitions/finance.CSVImportRowError'
         type: array
     type: object
   cmd_api.ContactSearchResult:
@@ -1906,7 +1906,7 @@ paths:
         "422":
           description: Invalid CSV row data
           schema:
-            $ref: '#/definitions/finance.csvImportRowsErrorResponse'
+            $ref: '#/definitions/finance.CSVImportRowsErrorResponse'
       security:
       - BearerAuth: []
       summary: Preview or import fixed assets from CSV (EE finance)
@@ -1954,7 +1954,7 @@ paths:
         "422":
           description: Invalid CSV row data
           schema:
-            $ref: '#/definitions/finance.csvImportRowsErrorResponse'
+            $ref: '#/definitions/finance.CSVImportRowsErrorResponse'
       security:
       - BearerAuth: []
       summary: Preview or import expenses from CSV (EE finance)
@@ -2002,7 +2002,7 @@ paths:
         "422":
           description: Invalid CSV row data
           schema:
-            $ref: '#/definitions/finance.csvImportRowsErrorResponse'
+            $ref: '#/definitions/finance.CSVImportRowsErrorResponse'
       security:
       - BearerAuth: []
       summary: Preview or import recurring invoice templates from CSV (EE finance)

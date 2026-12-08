@@ -11052,7 +11052,7 @@ const docTemplate = `{
                     "422": {
                         "description": "Invalid CSV row data",
                         "schema": {
-                            "$ref": "#/definitions/finance.csvImportRowsErrorResponse"
+                            "$ref": "#/definitions/finance.CSVImportRowsErrorResponse"
                         }
                     }
                 }
@@ -11126,7 +11126,7 @@ const docTemplate = `{
                     "422": {
                         "description": "Invalid CSV row data",
                         "schema": {
-                            "$ref": "#/definitions/finance.csvImportRowsErrorResponse"
+                            "$ref": "#/definitions/finance.CSVImportRowsErrorResponse"
                         }
                     }
                 }
@@ -11200,7 +11200,7 @@ const docTemplate = `{
                     "422": {
                         "description": "Invalid CSV row data",
                         "schema": {
-                            "$ref": "#/definitions/finance.csvImportRowsErrorResponse"
+                            "$ref": "#/definitions/finance.CSVImportRowsErrorResponse"
                         }
                     }
                 }
@@ -11208,7 +11208,7 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "finance.csvImportRowError": {
+        "finance.CSVImportRowError": {
             "type": "object",
             "properties": {
                 "message": {
@@ -11221,13 +11221,13 @@ const docTemplate = `{
                     "type": "string"
                 }
             }
-        },        "finance.csvImportRowsErrorResponse": {
+        },        "finance.CSVImportRowsErrorResponse": {
             "type": "object",
             "properties": {
                 "errors": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/finance.csvImportRowError"
+                        "$ref": "#/definitions/finance.CSVImportRowError"
                     }
                 }
             }
