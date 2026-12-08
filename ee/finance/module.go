@@ -128,6 +128,13 @@ func Module() moduleapi.Module {
 			{Method: http.MethodGet, Path: "/reports/general-ledger", Handler: ledger(generalLedger), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/ledger-checks", Handler: ledger(ledgerChecks), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodPost, Path: "/ledger/backfill", Handler: ledger(backfillLedger), Permission: moduleapi.PermManageSettings},
+			// --- hst ---
+			{Method: http.MethodGet, Path: "/tax/hst/workpapers", Handler: ledger(listHSTWorkpapers), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodGet, Path: "/tax/hst/workpapers/{workpaperID}", Handler: ledger(getHSTWorkpaper), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/tax/hst/workpapers", Handler: ledger(prepareHSTWorkpaper), Permission: moduleapi.PermCreateEntries},
+			// approve uses PermManageSettings (admin-only): moduleapi has no dedicated approve permission.
+			{Method: http.MethodPost, Path: "/tax/hst/workpapers/{workpaperID}/approve", Handler: ledger(approveHSTWorkpaper), Permission: moduleapi.PermManageSettings},
+			{Method: http.MethodGet, Path: "/tax/hst/workpapers/{workpaperID}/export", Handler: ledger(exportHSTWorkpaper), Permission: moduleapi.PermViewReports},
 		},
 	}
 }

@@ -839,15 +839,20 @@ func resolveKnownCLICommandPath(knownCommands map[string]bool, rawCommand string
 }
 
 var financeCLICommands = map[apiRoute]string{
-	{"GET", "/ledger-checks"}:                     "ledger check",
-	{"POST", "/ledger/backfill"}:                  "ledger backfill",
-	{"POST", "/bank-accounts/{accountID}/import"}: "banking transactions import",
-	{"GET", "/tax-codes"}:                         "taxcodes list",
-	{"GET", "/tax-codes/defaults"}:                "taxcodes defaults",
-	{"POST", "/tax-codes"}:                        "taxcodes create",
-	{"PUT", "/tax-codes/{taxCodeID}"}:             "taxcodes update",
-	{"PUT", "/accounts/{accountID}/tax-code"}:     "taxcodes set-account-default",
-	{"PUT", "/contacts/{contactID}/tax-code"}:     "taxcodes set-contact-default",
+	{"GET", "/ledger-checks"}:                             "ledger check",
+	{"POST", "/ledger/backfill"}:                          "ledger backfill",
+	{"POST", "/bank-accounts/{accountID}/import"}:         "banking transactions import",
+	{"GET", "/tax-codes"}:                                 "taxcodes list",
+	{"GET", "/tax-codes/defaults"}:                        "taxcodes defaults",
+	{"POST", "/tax-codes"}:                                "taxcodes create",
+	{"PUT", "/tax-codes/{taxCodeID}"}:                     "taxcodes update",
+	{"PUT", "/accounts/{accountID}/tax-code"}:             "taxcodes set-account-default",
+	{"PUT", "/contacts/{contactID}/tax-code"}:             "taxcodes set-contact-default",
+	{"GET", "/tax/hst/workpapers"}:                        "hst list",
+	{"POST", "/tax/hst/workpapers"}:                       "hst prepare",
+	{"GET", "/tax/hst/workpapers/{workpaperID}"}:          "hst get",
+	{"GET", "/tax/hst/workpapers/{workpaperID}/export"}:   "hst get",
+	{"POST", "/tax/hst/workpapers/{workpaperID}/approve"}: "hst approve",
 }
 
 func cliCommandForRoute(route apiRoute) (string, bool) {
