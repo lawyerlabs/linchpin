@@ -842,6 +842,12 @@ var financeCLICommands = map[apiRoute]string{
 	{"GET", "/ledger-checks"}:                     "ledger check",
 	{"POST", "/ledger/backfill"}:                  "ledger backfill",
 	{"POST", "/bank-accounts/{accountID}/import"}: "banking transactions import",
+	{"GET", "/tax-codes"}:                         "taxcodes list",
+	{"GET", "/tax-codes/defaults"}:                "taxcodes defaults",
+	{"POST", "/tax-codes"}:                        "taxcodes create",
+	{"PUT", "/tax-codes/{taxCodeID}"}:             "taxcodes update",
+	{"PUT", "/accounts/{accountID}/tax-code"}:     "taxcodes set-account-default",
+	{"PUT", "/contacts/{contactID}/tax-code"}:     "taxcodes set-contact-default",
 }
 
 func cliCommandForRoute(route apiRoute) (string, bool) {

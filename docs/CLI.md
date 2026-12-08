@@ -443,3 +443,23 @@ oli agent run --base-url https://linchpin.example.com
 The command accepts `OA_BASE_URL` as its API address and polls every 30 seconds. Use HTTPS for a remote API or HTTP on loopback during local development. Linchpin loads the assigned task and accessible documents and calls the workspace provider. The runner submits the returned draft for human review using the task's current draft version. Logs contain run and task IDs and status.
 
 Stop with Ctrl+C or SIGTERM. The runner cancels its in-flight HTTP request and attempts a terminal update before exiting. A transient task read is retried once. Generation and submission are sent once because repeating them after a lost response could incur another provider charge or submit a second draft.
+
+## Finance tax codes
+
+Build the EE CLI with `make build-ee-cli` and put `bin/ee` on your PATH.
+
+These commands require the Finance module in the configured workspace.
+Listing requires report access. Creating, updating and setting defaults require permission to manage Finance settings.
+
+<!-- Begin EE CLI examples -->
+
+```bash
+oli taxcodes list --include-inactive --json
+oli taxcodes defaults
+oli taxcodes create --code HST13 --name "HST 13%" --kind TAXABLE --rate 13
+oli taxcodes update --id <tax-code-id> --rate 13.5 --rate-effective-from 2027-01-01
+oli taxcodes set-account-default --account-id <account-id> --tax-code-id <tax-code-id>
+oli taxcodes set-contact-default --contact-id <contact-id> --clear
+```
+
+<!-- End EE CLI examples -->
