@@ -48,28 +48,32 @@
 		{#if data}<p class="text-sm text-muted-foreground">{m.financeDashboard_asOf({ date: data.as_of_date, currency: data.currency })}</p>{/if}
 	</div>
 	{#if error}<p role="alert" class="text-destructive">{error}</p>{/if}
+	{#snippet withheld()}<p class="text-sm text-muted-foreground">{m.financeDashboard_restricted()}</p>{/snippet}
 	{#if !tenant}<p>{m.financeDashboard_workspace()}</p>
 	{:else if loading}<p role="status">{m.financeDashboard_loading()}</p>
 	{:else if data}
 		<ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
 			{#each cards as [label, value] (label)}
-				<li><Card.Root><Card.Header><Card.Description>{label}</Card.Description><Card.Title class="tabular-nums">{money(value)}</Card.Title></Card.Header></Card.Root></li>
+				<li><Card.Root><Card.Header><Card.Description>{label}</Card.Description>{#if value === null}<Card.Title class="text-base font-normal text-muted-foreground">{m.financeDashboard_restrictedShort()}</Card.Title>{:else}<Card.Title class="tabular-nums">{money(value)}</Card.Title>{/if}</Card.Header></Card.Root></li>
 			{/each}
 		</ul>
 		<div class="grid gap-6 lg:grid-cols-2">
-			<FinanceChart kind="bar" title={m.financeDashboard_revenueExpense()} tableLabel={m.financeDashboard_showTable()} {labels} format={money}
+			{#if data.restricted.includes('income')}<div class="space-y-2"><h2 class="text-lg font-semibold">{m.financeDashboard_revenueExpense()}</h2>{@render withheld()}</div>
+			{:else}<FinanceChart kind="bar" title={m.financeDashboard_revenueExpense()} tableLabel={m.financeDashboard_showTable()} {labels} format={money}
 				series={[
 					{ name: m.financeDashboard_revenue(), color: 'var(--primary)', values: data.months.map((month) => Number(month.revenue)) },
 					{ name: m.financeDashboard_expenses(), color: 'var(--destructive)', values: data.months.map((month) => Number(month.expenses)) }
-				]} />
-			<FinanceChart kind="line" title={m.financeDashboard_netCash()} tableLabel={m.financeDashboard_showTable()} {labels} format={money}
-				series={[{ name: m.financeDashboard_netCashSeries(), color: 'var(--primary)', values: data.months.map((month) => Number(month.net_cash)), dashedFrom: partialAt < 0 ? undefined : partialAt }]} />
+				]} />{/if}
+			{#if data.restricted.includes('cash')}<div class="space-y-2"><h2 class="text-lg font-semibold">{m.financeDashboard_netCash()}</h2>{@render withheld()}</div>
+			{:else}<FinanceChart kind="line" title={m.financeDashboard_netCash()} tableLabel={m.financeDashboard_showTable()} {labels} format={money}
+				series={[{ name: m.financeDashboard_netCashSeries(), color: 'var(--primary)', values: data.months.map((month) => Number(month.net_cash)), dashedFrom: partialAt < 0 ? undefined : partialAt }]} />{/if}
 		</div>
 		<div class="grid gap-6 lg:grid-cols-2">
 			<div class="space-y-2">
 				<h2 class="text-lg font-semibold">{m.financeDashboard_topCustomers()}</h2>
 				<p class="text-sm text-muted-foreground">{m.financeDashboard_topCustomersPeriod({ start: data.start_date, end: data.as_of_date })}</p>
-				{#if data.top_customers.length}
+				{#if !data.top_customers}{@render withheld()}
+				{:else if data.top_customers.length}
 					<Table.Root aria-label={m.financeDashboard_topCustomers()}>
 						<Table.Header><Table.Row><Table.Head scope="col">{m.financeDashboard_customer()}</Table.Head><Table.Head scope="col">{m.financeDashboard_sales()}</Table.Head></Table.Row></Table.Header>
 						<Table.Body>
@@ -82,7 +86,8 @@
 			</div>
 			<div class="space-y-2">
 				<h2 class="text-lg font-semibold">{m.financeDashboard_recentActivity()}</h2>
-				{#if data.recent_activity.length}
+				{#if !data.recent_activity}{@render withheld()}
+				{:else if data.recent_activity.length}
 					<Table.Root aria-label={m.financeDashboard_recentActivity()}>
 						<Table.Header><Table.Row>
 							<Table.Head scope="col">{m.financeDashboard_date()}</Table.Head>

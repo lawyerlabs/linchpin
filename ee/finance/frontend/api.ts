@@ -80,20 +80,25 @@ export interface DashboardMonth {
 	start_date: string;
 	end_date: string;
 	partial: boolean;
-	revenue: Money;
-	expenses: Money;
-	net_income: Money;
-	net_cash: Money;
+	// null when the section is withheld (see FinanceDashboard.restricted)
+	revenue: Money | null;
+	expenses: Money | null;
+	net_income: Money | null;
+	net_cash: Money | null;
 }
+
+export type DashboardSection = 'income' | 'cash' | 'receivables' | 'payables' | 'top_customers' | 'recent_activity';
 
 export interface FinanceDashboard {
 	as_of_date: string;
 	start_date: string;
 	currency: string;
-	cards: { cash: Money; receivables: Money; payables: Money; overdue_receivables: Money; net_income_mtd: Money };
+	cards: { cash: Money | null; receivables: Money | null; payables: Money | null; overdue_receivables: Money | null; net_income_mtd: Money | null };
 	months: DashboardMonth[];
-	top_customers: { contact_id: string; contact_name: string; sales: Money }[];
-	recent_activity: { entry_id: string; entry_number: string; entry_date: string; description: string; source_type: string; status: JournalEntryStatus; amount: Money }[];
+	top_customers: { contact_id: string; contact_name: string; sales: Money }[] | null;
+	recent_activity: { entry_id: string; entry_number: string; entry_date: string; description: string; source_type: string; status: JournalEntryStatus; amount: Money }[] | null;
+	// Sections withheld because they would include entries on matters the caller can't see.
+	restricted: DashboardSection[];
 }
 
 export interface TrialBalance {

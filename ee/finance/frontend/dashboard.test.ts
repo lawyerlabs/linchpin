@@ -16,7 +16,8 @@ const sample = {
 	cards: { cash: '1500', receivables: '256.4', payables: '56.5', overdue_receivables: '53', net_income_mtd: '71' },
 	months,
 	top_customers: [{ contact_id: 'c1', contact_name: 'Acme Ltd', sales: '200' }],
-	recent_activity: [{ entry_id: 'e1', entry_number: 'JE-00007', entry_date: '2026-12-02', description: 'Payment PMT-00001', source_type: 'PAYMENT', status: 'POSTED', amount: '60' }]
+	recent_activity: [{ entry_id: 'e1', entry_number: 'JE-00007', entry_date: '2026-12-02', description: 'Payment PMT-00001', source_type: 'PAYMENT', status: 'POSTED', amount: '60' }],
+	restricted: []
 };
 
 describe('Finance dashboard', () => {
@@ -50,7 +51,28 @@ describe('Finance dashboard', () => {
 		expect(screen.getByText('No posted activity yet.')).toBeVisible();
 	});
 
-	it('shows only the refusal when restricted sources would contribute', async () => {
+	it('withholds only the restricted sections', async () => {
+		vi.mocked(api.requestModule).mockResolvedValue({
+			...sample,
+			cards: { ...sample.cards, receivables: null, overdue_receivables: null, net_income_mtd: null },
+			months: months.map((month) => ({ ...month, revenue: null, expenses: null, net_income: null })),
+			top_customers: null,
+			restricted: ['income', 'receivables', 'top_customers']
+		});
+		render(DashboardPage);
+		expect(await screen.findByText('$1,500.00')).toBeVisible();
+		expect(screen.getByText('Receivables').nextElementSibling?.textContent).toBe('Restricted');
+		expect(screen.getByText('Overdue receivables').nextElementSibling?.textContent).toBe('Restricted');
+		expect(screen.getByText('Payables').nextElementSibling?.textContent).toBe('$56.50');
+		expect(screen.queryByRole('img', { name: 'Revenue and expenses by month' })).toBeNull();
+		expect(screen.getByRole('img', { name: 'Net cash change by month' })).toBeInTheDocument();
+		expect(screen.queryByRole('table', { name: 'Top customers' })).toBeNull();
+		expect(screen.getAllByText("Hidden because it includes entries on matters you don't have access to.")).toHaveLength(2);
+		expect(within(screen.getByRole('table', { name: 'Recent activity' })).getByText('JE-00007')).toBeInTheDocument();
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('shows only the error when the dashboard is refused', async () => {
 		vi.mocked(api.requestModule).mockRejectedValue(new HttpError('Report unavailable for your access level', 403));
 		render(DashboardPage);
 		expect(await screen.findByRole('alert')).toBeVisible();

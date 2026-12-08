@@ -38,6 +38,7 @@ func TestDashboardTiesToReports(t *testing.T) {
 	require.Equal(t, "2026-04-15", d.AsOfDate)
 	require.Equal(t, "2025-05-01", d.StartDate)
 	require.Equal(t, "CAD", d.Currency)
+	require.Empty(t, d.Restricted)
 	require.Len(t, d.Months, 12)
 	for i, month := range d.Months {
 		require.Equal(t, i == 11, month.Partial, month.Month)
@@ -54,14 +55,14 @@ func TestDashboardTiesToReports(t *testing.T) {
 		require.Equal(t, http.StatusOK, status, string(body))
 		var income accounting.IncomeStatement
 		require.NoError(t, json.Unmarshal(body, &income))
-		require.True(t, income.TotalRevenue.Equal(month.Revenue), month.Month)
-		require.True(t, income.TotalExpenses.Equal(month.Expenses), month.Month)
-		require.True(t, income.NetIncome.Equal(month.NetIncome), month.Month)
+		require.True(t, income.TotalRevenue.Equal(*month.Revenue), month.Month)
+		require.True(t, income.TotalExpenses.Equal(*month.Expenses), month.Month)
+		require.True(t, income.NetIncome.Equal(*month.NetIncome), month.Month)
 		status, body = e.do(http.MethodGet, "/reports/cash-flow"+query, "")
 		require.Equal(t, http.StatusOK, status, string(body))
 		var cash accounting.CashFlowReport
 		require.NoError(t, json.Unmarshal(body, &cash))
-		require.True(t, cash.NetChange.Equal(month.NetCash), month.Month)
+		require.True(t, cash.NetChange.Equal(*month.NetCash), month.Month)
 	}
 	march := d.Months[10]
 	require.Equal(t, "280", march.Revenue.String(), "sales net of the credit note")
@@ -77,11 +78,11 @@ func TestDashboardTiesToReports(t *testing.T) {
 	}
 	receivables, payables := aged("aged-receivables"), aged("aged-payables")
 	require.Equal(t, "60", d.Cards.Cash.String())
-	require.True(t, receivables.Totals.Total.Equal(d.Cards.Receivables))
+	require.True(t, receivables.Totals.Total.Equal(*d.Cards.Receivables))
 	require.Equal(t, "256.4", d.Cards.Receivables.String(), "53 + 226 - 22.6")
-	require.True(t, receivables.Totals.Total.Sub(receivables.Totals.Current).Equal(d.Cards.OverdueReceivables))
-	require.True(t, payables.Totals.Total.Equal(d.Cards.Payables))
-	require.True(t, last.NetIncome.Equal(d.Cards.NetIncomeMTD))
+	require.True(t, receivables.Totals.Total.Sub(receivables.Totals.Current).Equal(*d.Cards.OverdueReceivables))
+	require.True(t, payables.Totals.Total.Equal(*d.Cards.Payables))
+	require.True(t, last.NetIncome.Equal(*d.Cards.NetIncomeMTD))
 
 	require.Len(t, d.TopCustomers, 2)
 	require.Equal(t, large, d.TopCustomers[0].ContactID)
@@ -146,33 +147,57 @@ func TestDashboardEmptyBooksAndRecentActivityLimit(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, status)
 }
 
-func TestDashboardRefusesRestrictedSourcesWithoutDisclosure(t *testing.T) {
+// A restricted invoice withholds only the sections it reaches; the rest of the dashboard still loads.
+func TestDashboardHidesOnlyRestrictedSections(t *testing.T) {
 	e := newLedgerEnv(t)
 	restricted := true
 	visible, _ := e.seedClient(t, "CUSTOMER", nil)
+	supplier, _ := e.seedClient(t, "SUPPLIER", nil)
 	hiddenCustomer, matter := e.seedClient(t, "CUSTOMER", &restricted)
 	e.sentInvoice(t, "SALES", visible, "", "50")
+	e.sentInvoice(t, "PURCHASE", supplier, "", "25")
 	hidden := e.sentInvoice(t, "SALES", hiddenCustomer, matter, "4321")
 
 	owner := e.dashboard(t, "?as_of_date=2026-04-15")
-	require.Len(t, owner.TopCustomers, 2, "the owner sees restricted matters")
+	require.Empty(t, owner.Restricted, "the owner sees restricted matters")
+	require.Len(t, owner.TopCustomers, 2)
 
 	status, body := e.as("accountant").do(http.MethodGet, "/dashboard?as_of_date=2026-04-15", "")
-	require.Equal(t, http.StatusForbidden, status, string(body))
+	require.Equal(t, http.StatusOK, status, string(body))
 	for _, secret := range []string{hiddenCustomer, matter, hidden.ID, hidden.InvoiceNumber, "8642", "9765", visible} {
 		require.NotContains(t, string(body), secret)
 	}
+	var d dashboard
+	require.NoError(t, json.Unmarshal(body, &d))
+	require.Equal(t, []string{sectionIncome, sectionReceivables, sectionTopCustomers, sectionRecentActivity}, d.Restricted)
+	require.Nil(t, d.Cards.Receivables)
+	require.Nil(t, d.Cards.OverdueReceivables)
+	require.Nil(t, d.Cards.NetIncomeMTD)
+	require.Nil(t, d.TopCustomers)
+	require.Nil(t, d.RecentActivity)
+	require.Len(t, d.Months, 12)
+	for _, month := range d.Months {
+		require.Nil(t, month.Revenue, month.Month)
+		require.Nil(t, month.Expenses, month.Month)
+		require.Nil(t, month.NetIncome, month.Month)
+		require.NotNil(t, month.NetCash, month.Month)
+	}
+	// Sections the restricted invoice doesn't reach match the owner's.
+	require.True(t, owner.Cards.Cash.Equal(*d.Cards.Cash))
+	require.Equal(t, owner.Cards.Payables.String(), d.Cards.Payables.String())
+	require.False(t, d.Cards.Payables.IsZero())
 
-	// A hidden entry dated after the cutoff contributes nothing, so it does not refuse.
+	// A hidden entry dated after the cutoff contributes nothing, so nothing is withheld.
 	require.NoError(t, e.db.Exec("UPDATE "+e.schema+".journal_entries SET entry_date='2026-05-01' WHERE id=?", *hidden.JournalEntryID).Error)
 	require.NoError(t, e.db.Exec("UPDATE "+e.schema+".invoices SET issue_date='2026-05-01' WHERE id=?", hidden.ID).Error)
 	status, body = e.as("accountant").do(http.MethodGet, "/dashboard?as_of_date=2026-04-15", "")
 	require.Equal(t, http.StatusOK, status, string(body))
 	require.NotContains(t, string(body), hiddenCustomer)
+	require.Contains(t, string(body), `"restricted":[]`)
 }
 
 // A hidden entry older than the charted months, on non-cash accounts, reaches only the activity list.
-func TestDashboardActivityRefusesHiddenEntry(t *testing.T) {
+func TestDashboardActivityHidesOnlyActivity(t *testing.T) {
 	e := newLedgerEnv(t)
 	restricted := true
 	_, matter := e.seedClient(t, "CUSTOMER", &restricted)
@@ -187,12 +212,16 @@ func TestDashboardActivityRefusesHiddenEntry(t *testing.T) {
 	require.Equal(t, http.StatusOK, status, string(body))
 	require.NoError(t, e.db.Exec("INSERT INTO "+e.schema+".finance_journal_evidence (tenant_id,matter_id,journal_entry_id,document_id,linked_by) VALUES (?,?,?,gen_random_uuid(),?)", e.tenant.ID, matter, entry.ID, e.user).Error)
 
-	accountant := e.as("accountant")
-	status, body = accountant.do(http.MethodGet, "/reports/income-statement?start_date=2025-05-01&end_date=2026-04-15", "")
-	require.Equal(t, http.StatusOK, status, "the charted months do not include the entry: %s", body)
-	status, body = accountant.do(http.MethodGet, "/dashboard?as_of_date=2026-04-15", "")
-	require.Equal(t, http.StatusForbidden, status, string(body))
+	status, body = e.as("accountant").do(http.MethodGet, "/dashboard?as_of_date=2026-04-15", "")
+	require.Equal(t, http.StatusOK, status, string(body))
 	require.NotContains(t, string(body), "Confidential")
 	require.NotContains(t, string(body), "77")
+	var d dashboard
+	require.NoError(t, json.Unmarshal(body, &d))
+	require.Equal(t, []string{sectionRecentActivity}, d.Restricted)
+	require.Nil(t, d.RecentActivity)
+	require.NotNil(t, d.Cards.Cash)
+	require.NotNil(t, d.Cards.NetIncomeMTD)
+	require.NotNil(t, d.TopCustomers)
 	require.Len(t, e.dashboard(t, "?as_of_date=2026-04-15").RecentActivity, 1)
 }
