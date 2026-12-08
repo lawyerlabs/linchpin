@@ -57,13 +57,25 @@ Bank import accepts the existing JSON row request or one multipart file named `f
 
 Use `GET /tenants/{tenantID}/modules/finance/reports/{report}` with report permission. For `aged-receivables`, `aged-payables`, `balance-sheet` and `trial-balance`, supply `as_of_date`. For `cash-flow`, `general-ledger` and `income-statement`, supply inclusive `start_date` and `end_date`. Dates use YYYY-MM-DD. General ledger also accepts `account_id`.
 
+`GET /tenants/{tenantID}/modules/finance/dashboard` (report permission) returns the firm Finance dashboard through one cutoff: `as_of_date`, or today in the firm's timezone (UTC when unset). It covers the 12 calendar months ending with the cutoff's month; the current month is marked `partial` and ends at the cutoff. Cards (cash, receivables, overdue receivables, payables, month-to-date net income) and each month's revenue, expenses, net income and net cash use the aging, income statement and cash-flow reports for the same dates. `top_customers` lists up to five customers by revenue posted by their sales invoices less credit notes over the 12 months. `recent_activity` lists the ten latest posted entries by date, entry number and ID. If any restricted or unported source would contribute, the whole response is refused with 403.
+
 The default response is structured JSON. Use `format=table` for the display rows or `format=csv`, `format=pdf` or `format=xlsx` for downloads. The screen and downloads use the same rows and visibility checks. Oversized formatted results return 413. Narrow the period or filter the general ledger by account.
 
 Aging groups outstanding balances by contact and days since the due date, in the firm's base currency. Cash flow shows opening cash, inflows, outflows and closing cash by cash account using posted ledger movements. Transfers between cash accounts appear on both accounts and net to zero across the firm.
 
+### Contact statements and balance confirmations (EE)
+
+With report permission, `GET /tenants/{tenantID}/modules/finance/contacts/{contactID}/statement?start_date=&end_date=` returns a contact's opening balance, dated invoices, credit notes, payments, payment reversals, credit applications and voids, running balances and closing balance, in the firm's base currency. Receivables and payables are separate sections; a contact of type `BOTH` gets both. Payables are positive when the firm owes the contact, as in aged payables. Same-day lines are ordered: documents, payments, credit applications, reversals, voids, then reference. A credit applied between two documents of the same contact nets to zero and is omitted.
+
+`GET .../contacts/{contactID}/balance-confirmation?as_of_date=` returns the contact's receivable and payable aging buckets on that date. `GET .../reports/contact-balances?as_of_date=` lists contacts with a non-zero receivable or payable.
+
+Opening balances use the aging on the day before `start_date`; closing balances and confirmations use the aging on `end_date` or `as_of_date`, so they equal the aging reports. Each endpoint accepts the same `format` values as the financial reports. A statement or confirmation is refused with 403 if activity on a matter the caller cannot see contributes to its opening balance, period lines or closing balance; the firm-wide list is refused if either aging report would be.
+
 ### Bank reconciliation drafts (EE)
 
 Use `GET /tenants/{tenantID}/modules/finance/bank-reconciliations/{id}?preview=true` to review an open statement and its outstanding ledger lines. Use `PUT` on the same resource to correct its statement date, opening balance and closing balance before completion. Supply the original `bank_account_id`. A later statement starts after the last completed statement and uses its closing balance as the opening balance.
+
+`GET` on a completed reconciliation returns the proof frozen at completion. `proof_review` is `CURRENT` when the live ledger still matches it, `CHANGED` after a later difference (a backdated bank GL entry, a changed allocation or matched source, an edited statement row or journal description), and `UNVERIFIED` for statements completed before proofs were fingerprinted. It returns 403 only when the viewer cannot see a source frozen into the proof: a statement row, its matched journal or payment allocations, or a bank GL line summed into the ledger balance. Statements completed before sources were recorded are shown only to viewers who can see every matter.
 
 ## Workspace agent members
 

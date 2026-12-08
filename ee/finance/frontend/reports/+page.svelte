@@ -1,7 +1,7 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
 	import { page } from '$app/state';
-	import { api } from '#lib/api.ts';
+	import { api, type Contact } from '#lib/api.ts';
 	import { financeBase } from '../api.ts';
 	import { getStartOfMonth, getTodayISO } from '#lib/utils/dates.ts';
 	import { parseApiError } from '#lib/utils/tenant.ts';
@@ -19,25 +19,38 @@
 		{ slug: 'trial-balance', label: m.financeReports_trialBalance(), range: false },
 		{ slug: 'balance-sheet', label: m.financeReports_balanceSheet(), range: false },
 		{ slug: 'income-statement', label: m.financeReports_income(), range: true },
-		{ slug: 'general-ledger', label: m.financeReports_ledger(), range: true }
-	];
-	interface ReportTable { columns: string[]; rows: string[][]; period?: string; currency?: string }
+		{ slug: 'general-ledger', label: m.financeReports_ledger(), range: true },
+		{ slug: 'contact-balances', label: m.financeReports_contactBalances(), range: false },
+		{ slug: 'contact-statement', label: m.financeReports_contactStatement(), range: true, contact: true },
+		{ slug: 'balance-confirmation', label: m.financeReports_balanceConfirmation(), range: false, contact: true }
+	] as { slug: string; label: string; range: boolean; contact?: boolean }[];
+	interface ReportTable { title?: string; columns: string[]; rows: string[][]; period?: string; currency?: string }
 
 	let tenant = $derived(page.url.searchParams.get('tenant'));
-	let slug = $state(reports[0].slug);
+	// The contacts list opens a statement with ?report=contact-statement&contact=<id>.
+	let slug = $state(reports.find((report) => report.slug === page.url.searchParams.get('report'))?.slug ?? reports[0].slug);
+	let contact = $state(page.url.searchParams.get('contact') ?? '');
+	let contacts = $state<Contact[]>([]);
 	let selected = $derived(reports.find((report) => report.slug === slug)!);
 	let start = $state(getStartOfMonth());
 	let asOf = $state(getTodayISO());
 	let through = $state(getTodayISO());
 	let end = $derived(selected.range ? through : asOf);
 	let query = $derived(new URLSearchParams(selected.range ? { start_date: start, end_date: end } : { as_of_date: end }));
-	let path = $derived(tenant && end && (!selected.range || (start && start <= end))
-		? `${financeBase(tenant)}/reports/${slug}?${query}` : '');
+	let resource = $derived(selected.contact ? `contacts/${encodeURIComponent(contact)}/${slug === 'contact-statement' ? 'statement' : slug}` : `reports/${slug}`);
+	let path = $derived(tenant && end && (!selected.range || (start && start <= end)) && (!selected.contact || contact)
+		? `${financeBase(tenant)}/${resource}?${query}` : '');
 	let table = $state<ReportTable | null>(null);
 	let loading = $state(false);
 	let downloading = $state('');
 	let error = $state('');
 	let generation = 0;
+
+	$effect(() => {
+		const firm = tenant;
+		contacts = [];
+		if (firm) api.listContacts(firm).then((list) => { if (tenant === firm) contacts = list; }).catch(() => {});
+	});
 
 	$effect(() => {
 		const current = path;
@@ -64,7 +77,7 @@
 		try {
 			const blob = await api.fetchModuleFile(current + '&format=' + format);
 			if (seq === generation && path === current) {
-				saveBlob(blob, `${slug}-${selected.range ? start + '_' : ''}${end}.${format}`);
+				saveBlob(blob, `${slug}-${selected.contact ? contact + '-' : ''}${selected.range ? start + '_' : ''}${end}.${format}`);
 			}
 		} catch (err) {
 			if (seq === generation) error = parseApiError(err);
@@ -83,6 +96,16 @@
 				{#each reports as report (report.slug)}<NativeSelect.Option value={report.slug}>{report.label}</NativeSelect.Option>{/each}
 			</NativeSelect.Root>
 		</Field.Field>
+		{#if selected.contact}
+			<Field.Field class="w-auto">
+				<Field.Label for="report-contact">{m.financeReports_contact()}</Field.Label>
+				<NativeSelect.Root id="report-contact" bind:value={contact}>
+					<NativeSelect.Option value="">{m.financeReports_chooseContact()}</NativeSelect.Option>
+					{#if contact && !contacts.some((c) => c.id === contact)}<NativeSelect.Option value={contact}>{m.financeReports_selectedContact()}</NativeSelect.Option>{/if}
+					{#each contacts as c (c.id)}<NativeSelect.Option value={c.id}>{c.name}</NativeSelect.Option>{/each}
+				</NativeSelect.Root>
+			</Field.Field>
+		{/if}
 		{#if selected.range}
 			<Field.Field class="w-auto"><Field.Label for="report-start">{m.common_from()}</Field.Label><Input id="report-start" type="date" bind:value={start} /></Field.Field>
 			<Field.Field class="w-auto"><Field.Label for="report-end">{m.matterActivity_through()}</Field.Label><Input id="report-end" type="date" bind:value={through} /></Field.Field>
@@ -92,12 +115,13 @@
 	</div>
 	{#if error}<p role="alert" class="text-destructive">{error}</p>{/if}
 	{#if !tenant}<p>{m.financeReports_workspace()}</p>
+	{:else if selected.contact && !contact}<p role="status">{m.financeReports_chooseContact()}</p>
 	{:else if !path}<p role="status">{m.financeReports_dates()}</p>
 	{:else if loading}<p role="status">{m.financeReports_loading()}</p>
 	{:else if table}
 		<div class="flex flex-wrap items-end justify-between gap-3">
 			<div>
-				<h2 class="text-lg font-semibold">{selected.label}</h2>
+				<h2 class="text-lg font-semibold">{table.title || selected.label}</h2>
 				<p class="text-sm text-muted-foreground">{[table.period, table.currency].filter(Boolean).join(' · ')}</p>
 			</div>
 			<div class="flex gap-2" role="group" aria-label={m.financeReports_export()}>

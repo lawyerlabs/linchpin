@@ -5,7 +5,7 @@
 	import { page } from '$app/state';
 	import { api, type Tenant } from '#lib/api.ts';
 	import { aiEnabled } from '#lib/stores/ai.ts';
-	import { writableModules } from '#lib/stores/moduleWrite.ts';
+	import { readableModules, writableModules } from '#lib/stores/moduleWrite.ts';
 	import { authStore, isAuthenticated as authState } from '#lib/stores/auth.ts';
 	import { loadTenantRole, resetTenantRole, tenantMatterLabels, tenantRole } from '#lib/stores/role.ts';
 	import BackupHealthBanner from '#lib/components/BackupHealthBanner.svelte';
@@ -52,6 +52,7 @@
 		addons = [];
 		aiEnabled.set(false);
 		writableModules.set(new Set());
+		readableModules.set(new Set());
 		if (!tenantId || !isAuthenticated) return;
 
 		let current = true;
@@ -67,12 +68,14 @@
 					addons = installed.filter(module => module.access.read);
 					aiEnabled.set(tenant.ai_enabled !== false);
 					writableModules.set(new Set(installed.filter(module => module.access.write).map(module => module.id)));
+					readableModules.set(new Set(addons.map(module => module.id)));
 				}
 			} catch {
 				if (current && request === sequence) {
 					addons = [];
 					aiEnabled.set(false);
 					writableModules.set(new Set());
+					readableModules.set(new Set());
 				}
 			}
 		}

@@ -53,6 +53,12 @@ type CashFlowReport struct {
 // Aging reconstructs open documents from dated allocations and credit applications.
 // A reversal only changes a period on or after its effective accounting date.
 func (r *GORMRepository) Aging(ctx context.Context, schema, tenantID, actorID, currency string, asOf time.Time, payables bool) (AgingReport, error) {
+	return r.aging(ctx, schema, tenantID, actorID, currency, "", asOf, payables)
+}
+
+// aging limits the report to one contact when contactID is set; restricted activity of other
+// contacts then does not refuse it.
+func (r *GORMRepository) aging(ctx context.Context, schema, tenantID, actorID, currency, contactID string, asOf time.Time, payables bool) (AgingReport, error) {
 	report := AgingReport{AsOfDate: asOf.Format(time.DateOnly), Currency: currency, Rows: []AgingRow{}}
 	scope, err := r.scopeFor(ctx, schema, tenantID, actorID)
 	if err != nil {
@@ -100,6 +106,7 @@ open_docs AS (
       AND ca.applied_at < @next_day AND (ca.reversed_at IS NULL OR ca.reversed_at >= @next_day)
   ) credits
   WHERE i.tenant_id = @tenant AND i.invoice_type IN (@kind, @credit)
+    AND (@contact = '' OR i.contact_id = CAST(NULLIF(@contact, '') AS uuid))
     AND i.issue_date <= @cutoff AND i.status <> 'DRAFT'
     AND (i.status <> 'VOIDED' OR EXISTS (SELECT 1 FROM %.journal_entries j
       WHERE j.tenant_id = i.tenant_id AND j.source_type = 'VOID' AND j.source_id = i.journal_entry_id
@@ -121,7 +128,7 @@ FROM open_docs WHERE outstanding <> 0 OR restricted_settlement GROUP BY contact_
 	// Named arguments can coexist with a positional GORM subquery.
 	err = r.db.WithContext(ctx).Raw(query, scope.matters,
 		sql.Named("tenant", tenantID), sql.Named("kind", kind), sql.Named("credit", credit),
-		sql.Named("cutoff", asOf), sql.Named("next_day", asOf.AddDate(0, 0, 1))).Scan(&rows).Error
+		sql.Named("contact", contactID), sql.Named("cutoff", asOf), sql.Named("next_day", asOf.AddDate(0, 0, 1))).Scan(&rows).Error
 	if err != nil {
 		return report, err
 	}

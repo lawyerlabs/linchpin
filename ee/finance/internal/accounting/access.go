@@ -103,7 +103,12 @@ func (a *actorScope) entries(db *gorm.DB) *gorm.DB {
 // restrictedExpr is true for a report group containing any entry that is not ledger-owned or not
 // visible to the actor. Reports refuse the whole result instead of leaking its totals.
 func (a *actorScope) restrictedExpr() string {
-	return "COALESCE(BOOL_OR(COALESCE(je.source_type, '') NOT IN ('" + strings.Join(ledgerOwnedSources, "', '") + "') OR " + a.hiddenSQL("je") + "), FALSE)"
+	return "COALESCE(BOOL_OR(" + a.hiddenEntryExpr("je") + "), FALSE)"
+}
+
+// hiddenEntryExpr is true for one entry that is not ledger-owned or not visible to the actor.
+func (a *actorScope) hiddenEntryExpr(alias string) string {
+	return "(COALESCE(" + alias + ".source_type, '') NOT IN ('" + strings.Join(ledgerOwnedSources, "', '") + "') OR " + a.hiddenSQL(alias) + ")"
 }
 
 // lockEntryMatters takes the core write lock on every matter linked to the entry (or, for a

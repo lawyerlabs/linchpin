@@ -72,6 +72,30 @@ export interface AccountBalance {
 	net_balance: Decimal;
 }
 
+// The client parses only some money keys to Decimal (e.g. not "cash" or "sales"); format via String().
+export type Money = Decimal | string;
+
+export interface DashboardMonth {
+	month: string;
+	start_date: string;
+	end_date: string;
+	partial: boolean;
+	revenue: Money;
+	expenses: Money;
+	net_income: Money;
+	net_cash: Money;
+}
+
+export interface FinanceDashboard {
+	as_of_date: string;
+	start_date: string;
+	currency: string;
+	cards: { cash: Money; receivables: Money; payables: Money; overdue_receivables: Money; net_income_mtd: Money };
+	months: DashboardMonth[];
+	top_customers: { contact_id: string; contact_name: string; sales: Money }[];
+	recent_activity: { entry_id: string; entry_number: string; entry_date: string; description: string; source_type: string; status: JournalEntryStatus; amount: Money }[];
+}
+
 export interface TrialBalance {
 	as_of_date: string;
 	accounts: AccountBalance[];
@@ -462,6 +486,8 @@ export const financeApi = {
 	voidJournalEntry: (tenantId: string, id: string, reason: string) =>
 		api.requestModule<JournalEntry>('POST', `${base(tenantId)}/journal-entries/${encodeURIComponent(id)}/void`, { reason }),
 
+	dashboard: (tenantId: string) =>
+		api.requestModule<FinanceDashboard>('GET', `${base(tenantId)}/dashboard`),
 	trialBalance: (tenantId: string, asOfDate: string) =>
 		api.requestModule<TrialBalance>('GET', `${base(tenantId)}/reports/trial-balance?as_of_date=${encodeURIComponent(asOfDate)}`),
 
