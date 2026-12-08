@@ -233,3 +233,11 @@ func TestQuoteRejectAndSendWorkflow(t *testing.T) {
 	status, _ := e.do(http.MethodPost, "/quotes/"+q.ID+"/convert", "")
 	require.Equal(t, http.StatusConflict, status)
 }
+
+func TestQuoteConvertRejectsMalformedBody(t *testing.T) {
+	e := newLedgerEnv(t)
+	contactID, _ := e.seedClient(t, "CUSTOMER", nil)
+	q := e.createQuote(t, contactID, "", "100")
+	status, body := e.do(http.MethodPost, "/quotes/"+q.ID+"/convert", `{"issue_date":123}`)
+	require.Equal(t, http.StatusBadRequest, status, string(body))
+}

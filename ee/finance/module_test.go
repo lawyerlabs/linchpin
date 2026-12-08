@@ -2,6 +2,7 @@ package finance
 
 import (
 	"io/fs"
+	"net/http"
 	"slices"
 	"testing"
 
@@ -37,6 +38,15 @@ func TestModuleRoutesUsePermittedValues(t *testing.T) {
 		}
 		if r.Handler == nil {
 			t.Errorf("route %s %s has no handler", r.Method, r.Path)
+		}
+	}
+}
+
+// The host enforces route permissions; every finance write must demand more than report access.
+func TestWriteRoutesNeedWritePermission(t *testing.T) {
+	for _, r := range Module().Routes {
+		if r.Method != http.MethodGet && r.Permission == moduleapi.PermViewReports {
+			t.Errorf("%s %s is a write guarded only by %s", r.Method, r.Path, r.Permission)
 		}
 	}
 }

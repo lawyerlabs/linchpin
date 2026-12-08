@@ -201,19 +201,19 @@
 					<div class="flex gap-2 items-end">
 						<Field.Field class="flex-1">
 							{#if i === 0}<Field.Label for={`q-line-desc-${i}`}>Description</Field.Label>{/if}
-							<Input id={`q-line-desc-${i}`} placeholder="Description" bind:value={line.description} />
+							<Input id={`q-line-desc-${i}`} aria-label={`Description, line ${i + 1}`} placeholder="Description" bind:value={line.description} />
 						</Field.Field>
 						<Field.Field class="w-20">
 							{#if i === 0}<Field.Label for={`q-line-qty-${i}`}>Qty</Field.Label>{/if}
-							<Input id={`q-line-qty-${i}`} placeholder="1" bind:value={line.quantity} />
+							<Input id={`q-line-qty-${i}`} aria-label={`Qty, line ${i + 1}`} placeholder="1" bind:value={line.quantity} />
 						</Field.Field>
 						<Field.Field class="w-28">
 							{#if i === 0}<Field.Label for={`q-line-price-${i}`}>Unit price</Field.Label>{/if}
-							<Input id={`q-line-price-${i}`} placeholder="0.00" bind:value={line.unit_price} />
+							<Input id={`q-line-price-${i}`} aria-label={`Unit price, line ${i + 1}`} placeholder="0.00" bind:value={line.unit_price} />
 						</Field.Field>
 						<Field.Field class="w-28">
 							{#if i === 0}<Field.Label for={`q-line-tax-${i}`}>Tax code</Field.Label>{/if}
-							<NativeSelect.Root id={`q-line-tax-${i}`} bind:value={line.tax_code}>
+							<NativeSelect.Root id={`q-line-tax-${i}`} aria-label={`Tax code, line ${i + 1}`} bind:value={line.tax_code}>
 								{#each taxCodes as tc (tc.code)}
 									<NativeSelect.Option value={tc.code}>{tc.code}</NativeSelect.Option>
 								{/each}

@@ -139,8 +139,12 @@ func convertQuote(c *call, w http.ResponseWriter, r *http.Request) (int, any, er
 		DueDate   string `json:"due_date,omitempty"`
 		Notes     string `json:"notes,omitempty"`
 	}
-	// ignore decode error — body is optional
-	_ = decodeBody(w, r, &body)
+	// The body is optional; when present it must be valid.
+	if r.ContentLength != 0 {
+		if err := decodeBody(w, r, &body); err != nil {
+			return 0, nil, err
+		}
+	}
 
 	req := invoicing.CreateInvoiceRequest{Notes: body.Notes}
 	if body.IssueDate != "" {
