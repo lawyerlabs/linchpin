@@ -204,6 +204,47 @@ export interface InvoiceFilter {
 	search?: string;
 }
 
+// --- expenses ---
+export type ExpenseStatus = 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'POSTED';
+
+export interface Expense {
+	id: string;
+	expense_number: string;
+	expense_date: string;
+	merchant: string;
+	description: string;
+	employee_id?: string;
+	contact_id?: string;
+	expense_account_id: string;
+	payment_account_id: string;
+	amount: Decimal;
+	currency: string;
+	exchange_rate: Decimal;
+	base_amount: Decimal;
+	requires_receipt: boolean;
+	status: ExpenseStatus;
+	journal_entry_id?: string;
+	rejection_reason?: string;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface CreateExpenseInput {
+	expense_date: string;
+	merchant: string;
+	description?: string;
+	expense_account_id: string;
+	payment_account_id: string;
+	amount: string;
+	currency?: string;
+	requires_receipt?: boolean;
+}
+
+export interface ExpenseFilter {
+	status?: ExpenseStatus;
+	limit?: number;
+}
+
 // --- quotes ---
 export type QuoteStatus = 'DRAFT' | 'SENT' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED' | 'CONVERTED';
 
@@ -491,7 +532,27 @@ export const financeApi = {
 	getAssetCategory: (tenantId: string, id: string) =>
 		api.requestModule<AssetCategory>('GET', `${base(tenantId)}/asset-categories/${encodeURIComponent(id)}`),
 	deleteAssetCategory: (tenantId: string, id: string) =>
-		api.requestModule<void>('DELETE', `${base(tenantId)}/asset-categories/${encodeURIComponent(id)}`)
+		api.requestModule<void>('DELETE', `${base(tenantId)}/asset-categories/${encodeURIComponent(id)}`),
+	// --- expenses ---
+	listExpenses: (tenantId: string, filter?: ExpenseFilter) => {
+		const params = new URLSearchParams();
+		if (filter?.status) params.set('status', filter.status);
+		if (filter?.limit) params.set('limit', String(filter.limit));
+		const qs = params.toString();
+		return api.requestModule<Expense[]>('GET', `${base(tenantId)}/expenses${qs ? '?' + qs : ''}`);
+	},
+	getExpense: (tenantId: string, id: string) =>
+		api.requestModule<Expense>('GET', `${base(tenantId)}/expenses/${encodeURIComponent(id)}`),
+	createExpense: (tenantId: string, input: CreateExpenseInput) =>
+		api.requestModule<Expense>('POST', `${base(tenantId)}/expenses`, input),
+	submitExpense: (tenantId: string, id: string) =>
+		api.requestModule<Expense>('POST', `${base(tenantId)}/expenses/${encodeURIComponent(id)}/submit`, {}),
+	approveExpense: (tenantId: string, id: string) =>
+		api.requestModule<Expense>('POST', `${base(tenantId)}/expenses/${encodeURIComponent(id)}/approve`, {}),
+	rejectExpense: (tenantId: string, id: string, reason: string) =>
+		api.requestModule<Expense>('POST', `${base(tenantId)}/expenses/${encodeURIComponent(id)}/reject`, { reason }),
+	postExpense: (tenantId: string, id: string) =>
+		api.requestModule<Expense>('POST', `${base(tenantId)}/expenses/${encodeURIComponent(id)}/post`, {})
 };
 
 // --- assets types ---
