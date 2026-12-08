@@ -4,11 +4,6 @@ This guide sets up Linchpin on a private server that your firm rents. Only
 people you invite can reach it. No technical background is needed: you will
 copy and paste one command and click through a few web pages.
 
-> **Maintainer note — draft.** The install and update commands download the
-> newest full GitHub release. Pre-releases such as `v0.1.0-rc.1` don't count,
-> so the commands work only once `v0.1.0` is published. The Tailscale join has
-> not been tested on a real server yet. Remove this note once both are done.
-
 > **Important:** Linchpin is still in development and has not been reviewed for
 > live client records. Use it to evaluate the software, and keep your current
 > system until you are confident. See
@@ -407,10 +402,19 @@ so pick a quiet time.
 |---------|----------|
 | The address won't open | Make sure Tailscale is on (its icon shows **Connected**) on the device you are using. |
 | It worked before but now won't open | In DigitalOcean, check the droplet has a green dot. If not, click **Power on**. |
-| Still not opening | Open the droplet **Console** and paste `cd /opt/linchpin && docker compose ps`. Send a screenshot to your support contact. |
+| Still not opening | Open the droplet **Console** and paste `cd /opt/linchpin && docker compose ps`. [Ask for help](#getting-help) and include a screenshot. |
 | A staff member can't open it | Check they accepted the Tailscale invite and their device shows in the Tailscale **Machines** list. |
-| Forgot your Linchpin password | Ask another owner or admin to reset it. If you are the only owner, contact your support contact. |
-| Installer stopped with an error | Take a screenshot and send it to your support contact. Running the install command again is safe. |
+| Forgot your Linchpin password | Ask another owner or admin to reset it. If you are the only owner, [ask for help](#getting-help). |
+| Installer stopped with an error | Running the install command again is safe. If it fails again, [ask for help](#getting-help) and include a screenshot. |
+
+### Getting help
+
+If someone set up Linchpin for you, ask them first. Otherwise, open an issue at
+[github.com/lawyerlabs/linchpin/issues](https://github.com/lawyerlabs/linchpin/issues).
+When the installer or updater says to send a screenshot to your support contact,
+this is where it goes. Issues are public, so never include passwords, keys
+(`tskey-auth-…`, access keys, tokens), your backup password or client
+information. Cover them in screenshots before you post.
 
 ## Removing Linchpin
 
