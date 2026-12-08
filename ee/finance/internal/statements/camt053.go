@@ -77,7 +77,7 @@ func camtRowsFromEntry(statement camtStatement, entry camtEntry, entryNum int) (
 		if detailAmt.Value == "" {
 			detailAmt = detail.AmountDetails.InstructedAmount.Amount
 		}
-		if detailAmt.Currency != "" && entry.Amount.Currency != "" && detailAmt.Currency != entry.Amount.Currency {
+		if detailAmt.Currency != firstNonEmpty(entry.Amount.Currency, statement.Account.Currency, detailAmt.Currency) {
 			return aggregate, nil
 		}
 		detailAmount, err := camtParseAmount(detailAmt.Value, entry.CreditDebitIndicator)
