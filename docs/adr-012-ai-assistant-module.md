@@ -198,6 +198,15 @@ both. The installation ID is generated and bound in the database on first start,
 is optional: without it the email unlock still works and the install never calls `/v1/check`. Every installed
 licensed module (assistant and finance) needs a verified receipt; there is no bypass, so finance needs a token.
 
+### Official release builds (2026-12-07)
+
+Release images and binaries build with `-tags "official assistant"`. `official` pins the licensing authority:
+setting `LINCHPIN_LICENSING_URL` or `LINCHPIN_LICENSING_PUBLIC_KEY` stops startup, so the override exists only for
+test and developer builds. `assistant` registers only `ee/assistant` (`internal/modules/imports_assistant.go`), so
+release images ship the assistant locked until email unlock and do not include Finance; `ee` builds still register
+both. The migrator carries the same tags so the assistant's migrations run. Use of the shipped assistant is licensed
+by ee/LICENSE section 6; bypassing the licence check voids that grant (section 7).
+
 ### Unlock ownership (2026-12-06)
 
 - The email unlock handlers (`cmd/api/handlers_unlock.go`) and the licensing authority (`cmd/licensing`) stay in core.

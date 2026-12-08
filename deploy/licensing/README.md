@@ -73,8 +73,10 @@ the service answers and its database is up.
 
 ## Installs
 
-Installs use the official authority (`https://licensing.lawyerxlabs.com`) and its public key built into the API by
-default. Set both values only to point an install at another authority; setting just one stops startup:
+Official release images (built with `-tags "official assistant"`) always use the official authority
+(`https://licensing.lawyerxlabs.com`) and its public key built into the API, and refuse to start if either value below
+is set. They include the assistant, locked until email unlock, and not Finance. Only test and developer builds (without
+the `official` tag) may point at another authority, by setting both values; setting just one stops startup:
 
 ```text
 LINCHPIN_LICENSING_URL=https://<licensing hostname>
