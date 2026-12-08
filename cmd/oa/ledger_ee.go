@@ -97,7 +97,7 @@ func (a *cliApp) runLedger(ctx context.Context, args []string) error {
 	case "backfill":
 		fs := flag.NewFlagSet("ledger backfill", flag.ContinueOnError)
 		fs.SetOutput(a.stderr)
-		apply := fs.Bool("apply", false, "Post the entries. Omit to preview the backfill.")
+		apply := fs.Bool("apply", false, "Post the entries (owner or admin token: needs approve_entries). Omit to preview the backfill.")
 		asJSON := fs.Bool("json", false, "Output JSON")
 		if err := fs.Parse(args[1:]); err != nil {
 			return err

@@ -1,0 +1,21 @@
+import { describe, expect, it } from 'vitest';
+import { canApproveFinance, canWriteFinance } from './access.ts';
+
+const on = new Set(['finance']);
+
+describe('finance access', () => {
+	it('lets accountants write but not approve', () => {
+		expect(canWriteFinance('accountant', on)).toBe(true);
+		expect(canApproveFinance('accountant', on)).toBe(false);
+	});
+
+	it('lets owners and admins approve', () => {
+		for (const role of ['owner', 'admin']) expect(canApproveFinance(role, on)).toBe(true);
+	});
+
+	it('refuses viewers, unknown roles and a read-only module', () => {
+		expect(canApproveFinance('viewer', on)).toBe(false);
+		expect(canApproveFinance(null, on)).toBe(false);
+		expect(canApproveFinance('owner', new Set())).toBe(false);
+	});
+});

@@ -43,6 +43,7 @@ describe('Finance journal page', () => {
 	});
 
 	it('requires a reason before posting an entry', async () => {
+		tenantRole.set('admin');
 		render(JournalPage);
 		await fireEvent.click(await screen.findByRole('button', { name: 'Post JE-1' }));
 
@@ -51,6 +52,7 @@ describe('Finance journal page', () => {
 	});
 
 	it('posts with the entered reason', async () => {
+		tenantRole.set('admin');
 		render(JournalPage);
 		await fireEvent.input(await screen.findByLabelText('Reason'), { target: { value: 'Approved by partner' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Post JE-1' }));
@@ -59,6 +61,7 @@ describe('Finance journal page', () => {
 	});
 
 	it('shows a server refusal as written instead of swallowing it', async () => {
+		tenantRole.set('admin');
 		financeMock.postJournalEntry.mockRejectedValue(
 			Object.assign(new Error('accounting period is closed'), { status: 409 })
 		);
@@ -67,6 +70,14 @@ describe('Finance journal page', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Post JE-1' }));
 
 		expect(await screen.findByText('accounting period is closed')).toBeVisible();
+	});
+
+	it('tells an accountant that posting needs an owner or admin', async () => {
+		render(JournalPage);
+
+		expect(await screen.findByText(/Only an owner or admin can post/)).toBeVisible();
+		expect(screen.queryByRole('button', { name: 'Post JE-1' })).toBeNull();
+		expect(screen.getByRole('button', { name: 'Save entry' })).toBeVisible();
 	});
 
 	it('hides write controls when the receipt is expired (readable, not writable)', async () => {

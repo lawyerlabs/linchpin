@@ -143,6 +143,15 @@ func createTemplate(c *call, w http.ResponseWriter, r *http.Request) (int, any, 
 	return http.StatusCreated, template, err
 }
 
+// requirePostApproval demands approve_entries when a template request also posts its entry.
+// Creating drafts from a template needs only the route's create_entries.
+func (c *call) requirePostApproval(r *http.Request, post bool) error {
+	if !post {
+		return nil
+	}
+	return c.svc.RequireApprovePermission(r.Context(), c.schema, c.tenantID, c.userID)
+}
+
 func applyTemplate(c *call, w http.ResponseWriter, r *http.Request) (int, any, error) {
 	id, err := pathUUID(r, "templateID")
 	if err != nil {
@@ -161,6 +170,9 @@ func applyTemplate(c *call, w http.ResponseWriter, r *http.Request) (int, any, e
 	}
 	req := body.ApplyJournalEntryTemplateRequest
 	req.UserID = c.userID
+	if err := c.requirePostApproval(r, req.Post); err != nil {
+		return 0, nil, err
+	}
 	req.EntryDate = time.Now()
 	if date != nil {
 		req.EntryDate = *date
@@ -183,6 +195,9 @@ func generateTemplate(c *call, w http.ResponseWriter, r *http.Request) (int, any
 	}
 	req := body.GenerateJournalEntryTemplateRequest
 	req.UserID = c.userID
+	if err := c.requirePostApproval(r, req.Post); err != nil {
+		return 0, nil, err
+	}
 	if req.EntryDate, err = parseDate("entry_date", body.EntryDate); err != nil {
 		return 0, nil, err
 	}
@@ -200,6 +215,9 @@ func generateDueTemplates(c *call, w http.ResponseWriter, r *http.Request) (int,
 	}
 	req := body.GenerateDueJournalEntryTemplatesRequest
 	req.UserID = c.userID
+	if err := c.requirePostApproval(r, req.Post); err != nil {
+		return 0, nil, err
+	}
 	var err error
 	if req.AsOfDate, err = parseDate("as_of_date", body.AsOfDate); err != nil {
 		return 0, nil, err

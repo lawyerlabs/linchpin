@@ -4,7 +4,7 @@
 	import { parseApiError } from '#lib/utils/tenant.ts';
 	import { tenantRole } from '#lib/stores/role.ts';
 	import { writableModules } from '#lib/stores/moduleWrite.ts';
-	import { canWriteFinance } from '../access.ts';
+	import { canApproveFinance, canWriteFinance } from '../access.ts';
 	import { bankingApi, type BankAccount } from './api.ts';
 	import AccountBanking from './AccountBanking.svelte';
  import { Button } from '#lib/components/ui/button/index.ts';
@@ -17,6 +17,7 @@
 	let loading = $state(true);
 	let error = $state('');
 	let writable = $derived(canWriteFinance($tenantRole, $writableModules));
+	let approvable = $derived(canApproveFinance($tenantRole, $writableModules));
  let adding = $state(false);
  let saving = $state(false);
  let name = $state('');
@@ -123,7 +124,7 @@
 		</label>
 		{#if account}
 			{#key account.id}
-				<AccountBanking {tenant} {account} {writable} />
+				<AccountBanking {tenant} {account} {writable} {approvable} />
 			{/key}
 		{/if}
 	{/if}
