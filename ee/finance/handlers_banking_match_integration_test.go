@@ -62,6 +62,14 @@ func (e *ledgerEnv) bankAcctWithGL(t *testing.T) bankAccountDoc {
 	return e.createBankAcct(t, "Test Bank", "123-TEST", "CAD", &glID)
 }
 
+func (e *ledgerEnv) defaultPaymentBank(t *testing.T) bankAccountDoc {
+	t.Helper()
+	var cash string
+	require.NoError(t, e.db.Raw("SELECT id FROM "+e.schema+".accounts WHERE tenant_id = ? AND code = '1100'", e.tenant.ID).Scan(&cash).Error)
+	require.NotEmpty(t, cash)
+	return e.createBankAcct(t, "Cash and Bank", "CASH-MATCH", "CAD", &cash)
+}
+
 // unalloctedPayment creates a bare (no allocation) RECEIVED payment for use in matching tests.
 func (e *ledgerEnv) unallocatedPayment(t *testing.T, amount, date string) paymentDoc {
 	t.Helper()
@@ -145,7 +153,7 @@ func TestBankMatchRuleNotFound(t *testing.T) {
 
 func TestMatchUnmatchBankTransaction(t *testing.T) {
 	e := newLedgerEnv(t)
-	acct := e.bankAcctWithGL(t)
+	acct := e.defaultPaymentBank(t)
 	txns := importTxns(e, t, acct.ID, []map[string]any{
 		txnRow("2026-11-01", "200.00", "CAD", "ext-match-1"),
 	})
@@ -238,7 +246,7 @@ func TestMatchTransferErrors(t *testing.T) {
 
 func TestGetMatchSuggestions(t *testing.T) {
 	e := newLedgerEnv(t)
-	acct := e.bankAcctWithGL(t)
+	acct := e.defaultPaymentBank(t)
 	txns := importTxns(e, t, acct.ID, []map[string]any{
 		txnRow("2026-11-15", "250.00", "CAD", "sugg-1"),
 	})
@@ -265,7 +273,7 @@ func TestGetMatchSuggestions(t *testing.T) {
 
 func TestAutoMatchTransactions(t *testing.T) {
 	e := newLedgerEnv(t)
-	acct := e.bankAcctWithGL(t)
+	acct := e.defaultPaymentBank(t)
 	txns := importTxns(e, t, acct.ID, []map[string]any{
 		txnRow("2026-11-20", "300.00", "CAD", "auto-1"),
 	})
@@ -444,7 +452,7 @@ func TestMatchTransactionHiddenMatterNotFound(t *testing.T) {
 // must not drop unallocated payments).
 func TestMatchUnallocatedPaymentSucceeds(t *testing.T) {
 	e := newLedgerEnv(t)
-	acct := e.bankAcctWithGL(t)
+	acct := e.defaultPaymentBank(t)
 	txns := importTxns(e, t, acct.ID, []map[string]any{
 		txnRow("2026-11-05", "300.00", "CAD", "ext-unalloc-1"),
 	})
