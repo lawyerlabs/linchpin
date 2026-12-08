@@ -102,14 +102,17 @@ type line struct {
 type rowError struct {
 	row int
 	msg string
+	err error // cause, kept so isFatal still sees database errors
 }
 
 func (e rowError) Error() string { return e.msg }
 
+func (e rowError) Unwrap() error { return e.err }
+
 func invalid(format string, args ...any) error { return rowError{msg: fmt.Sprintf(format, args...)} }
 
 // atLine attaches the physical line number n to err.
-func atLine(n int, err error) error { return rowError{row: n, msg: rowMessage(err)} }
+func atLine(n int, err error) error { return rowError{row: n, msg: rowMessage(err), err: err} }
 
 // parseCSV checks size and header and returns the data lines. Blank lines and short or long
 // lines are errors, so the reported line numbers are exact.
@@ -602,6 +605,11 @@ func (s *Service) importTemplate(ctx context.Context, schema, tenantID, userID, 
 	}
 	t, err := s.recur.Create(ctx, schema, tenantID, userID, req)
 	if err != nil {
+		// req.Lines is built from g.lines in order, so a 1-based line index maps to its CSV row.
+		var le *recurring.LineError
+		if errors.As(err, &le) && le.Line >= 1 && le.Line <= len(g.lines) {
+			return atLine(g.lines[le.Line-1].n, le.Err)
+		}
 		return err
 	}
 	if err := s.remember(ctx, schema, tenantID, userID, kindRecurring, key, hash, t.ID); err != nil {

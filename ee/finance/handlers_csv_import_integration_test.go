@@ -315,3 +315,159 @@ func TestCSVAssetRejectsPartialNumbers(t *testing.T) {
 	require.Contains(t, string(body), "useful_life_months must be a positive integer")
 	require.Equal(t, 0, e.countRows("fixed_assets"))
 }
+
+const assetHeader = "import_key,name,purchase_date,purchase_cost,useful_life_months,residual_value\n"
+
+// Assets have no matter reference (only supplier_id and category_id), so there is no restricted-matter case.
+func TestCSVAssetImportPreviewAndCommit(t *testing.T) {
+	e := newLedgerEnv(t)
+	csv := assetHeader + "a-1,Laptop,2026-01-01,1200.00,36,0\n"
+
+	status, body := e.uploadCSV("/assets/import?preview=true", csv)
+	require.Equal(t, http.StatusOK, status, string(body))
+	require.Contains(t, string(body), `"preview":true`)
+	require.Equal(t, 0, e.countRows("fixed_assets"), "preview must not write")
+
+	status, body = e.uploadCSV("/assets/import", csv)
+	require.Equal(t, http.StatusOK, status, string(body))
+	require.Contains(t, string(body), `"imported":1`)
+	require.Equal(t, 1, e.countRows("fixed_assets"))
+}
+
+func TestCSVAssetImportBadRowRollsBackAll(t *testing.T) {
+	e := newLedgerEnv(t)
+	csv := assetHeader +
+		"a-1,Laptop,2026-01-01,1200.00,36,0\n" +
+		"a-2,Desk,not-a-date,300.00,60,0\n"
+
+	status, body := e.uploadCSV("/assets/import", csv)
+	require.Equal(t, http.StatusUnprocessableEntity, status, string(body))
+	require.Contains(t, string(body), `"row":3`)
+	require.Equal(t, 0, e.countRows("fixed_assets"), "a bad row must leave no partial records")
+	require.Equal(t, 0, e.countRows("finance_import_records"))
+}
+
+func TestCSVAssetImportReplayIsDuplicate(t *testing.T) {
+	e := newLedgerEnv(t)
+	csv := assetHeader + "a-1,Laptop,2026-01-01,1200.00,36,0\n"
+
+	status, body := e.uploadCSV("/assets/import", csv)
+	require.Equal(t, http.StatusOK, status, string(body))
+	status, body = e.uploadCSV("/assets/import", csv)
+	require.Equal(t, http.StatusOK, status, string(body))
+	require.Contains(t, string(body), `"duplicates":1`)
+	require.Equal(t, 1, e.countRows("fixed_assets"))
+}
+
+func TestCSVAssetImportChangedContentConflicts(t *testing.T) {
+	e := newLedgerEnv(t)
+	first := assetHeader + "a-1,Laptop,2026-01-01,1200.00,36,0\n"
+	changed := assetHeader + "a-1,Laptop,2026-01-01,1300.00,36,0\n"
+
+	status, body := e.uploadCSV("/assets/import", first)
+	require.Equal(t, http.StatusOK, status, string(body))
+	status, body = e.uploadCSV("/assets/import", changed)
+	require.Equal(t, http.StatusConflict, status, string(body))
+	require.Contains(t, string(body), "conflicts with different content")
+	require.Equal(t, 1, e.countRows("fixed_assets"))
+}
+
+const recurringHeader = "import_key,name,contact_id,frequency,start_date,line_description,quantity,unit_price\n"
+
+func TestCSVRecurringImportPreviewAndCommit(t *testing.T) {
+	e := newLedgerEnv(t)
+	contactID, _ := e.seedClient(t, "CUSTOMER", nil)
+	csv := recurringHeader + fmt.Sprintf("tmpl-1,Retainer,%s,MONTHLY,2026-01-01,Fee,1,100.00\n", contactID)
+
+	status, body := e.uploadCSV("/recurring-invoices/import?preview=true", csv)
+	require.Equal(t, http.StatusOK, status, string(body))
+	require.Contains(t, string(body), `"preview":true`)
+	require.Equal(t, 0, e.countRows("recurring_invoices"), "preview must not write")
+
+	status, body = e.uploadCSV("/recurring-invoices/import", csv)
+	require.Equal(t, http.StatusOK, status, string(body))
+	require.Contains(t, string(body), `"imported":1`)
+	require.Equal(t, 1, e.countRows("recurring_invoices"))
+}
+
+// A valid template and a bad template in one commit: neither is stored.
+func TestCSVRecurringBadRowRollsBackAll(t *testing.T) {
+	e := newLedgerEnv(t)
+	contactID, _ := e.seedClient(t, "CUSTOMER", nil)
+	csv := recurringHeader +
+		fmt.Sprintf("tmpl-a,Retainer,%s,MONTHLY,2026-01-01,Fee,1,100.00\n", contactID) +
+		fmt.Sprintf("tmpl-b,Other,%s,MONTHLY,not-a-date,Fee,1,50.00\n", contactID)
+
+	status, body := e.uploadCSV("/recurring-invoices/import", csv)
+	require.Equal(t, http.StatusUnprocessableEntity, status, string(body))
+	require.Contains(t, string(body), `"template_key":"tmpl-b"`)
+	require.Equal(t, 0, e.countRows("recurring_invoices"), "a bad group must leave no partial records")
+	require.Equal(t, 0, e.countRows("finance_import_records"))
+}
+
+func TestCSVRecurringImportReplayIsDuplicate(t *testing.T) {
+	e := newLedgerEnv(t)
+	contactID, _ := e.seedClient(t, "CUSTOMER", nil)
+	csv := recurringHeader + fmt.Sprintf("tmpl-1,Retainer,%s,MONTHLY,2026-01-01,Fee,1,100.00\n", contactID)
+
+	status, body := e.uploadCSV("/recurring-invoices/import", csv)
+	require.Equal(t, http.StatusOK, status, string(body))
+	status, body = e.uploadCSV("/recurring-invoices/import", csv)
+	require.Equal(t, http.StatusOK, status, string(body))
+	require.Contains(t, string(body), `"duplicates":1`)
+	require.Equal(t, 1, e.countRows("recurring_invoices"))
+}
+
+func TestCSVRecurringImportChangedContentConflicts(t *testing.T) {
+	e := newLedgerEnv(t)
+	contactID, _ := e.seedClient(t, "CUSTOMER", nil)
+	first := recurringHeader + fmt.Sprintf("tmpl-1,Retainer,%s,MONTHLY,2026-01-01,Fee,1,100.00\n", contactID)
+	changed := recurringHeader + fmt.Sprintf("tmpl-1,Retainer,%s,MONTHLY,2026-01-01,Fee,1,200.00\n", contactID)
+
+	status, body := e.uploadCSV("/recurring-invoices/import", first)
+	require.Equal(t, http.StatusOK, status, string(body))
+	status, body = e.uploadCSV("/recurring-invoices/import", changed)
+	require.Equal(t, http.StatusConflict, status, string(body))
+	require.Contains(t, string(body), "conflicts with different content")
+	require.Equal(t, 1, e.countRows("recurring_invoices"))
+}
+
+// A member without a grant to a restricted matter cannot attach it through CSV. Preview and commit
+// both report the row without echoing the hidden matter ID, and nothing is written.
+func TestCSVRecurringRestrictedMatterHiddenFromMember(t *testing.T) {
+	e := newLedgerEnv(t)
+	restricted := true
+	contactID, matterID := e.seedClient(t, "CUSTOMER", &restricted)
+	csv := "import_key,name,contact_id,matter_id,frequency,start_date,line_description,quantity,unit_price\n" +
+		fmt.Sprintf("tmpl-1,Retainer,%s,%s,MONTHLY,2026-01-01,Fee,1,100.00\n", contactID, matterID)
+	member := e.as("accountant")
+
+	status, body := member.uploadCSV("/recurring-invoices/import?preview=true", csv)
+	require.Equal(t, http.StatusOK, status, string(body))
+	require.Contains(t, string(body), `"row":2`)
+	require.NotContains(t, string(body), matterID)
+
+	status, body = member.uploadCSV("/recurring-invoices/import", csv)
+	require.Equal(t, http.StatusUnprocessableEntity, status, string(body))
+	require.Contains(t, string(body), `"row":2`)
+	require.NotContains(t, string(body), matterID)
+	require.Equal(t, 0, e.countRows("recurring_invoices"))
+	require.Equal(t, 0, e.countRows("finance_import_records"))
+}
+
+// A bad second line of a template is reported on its own physical row, not the template's first row.
+func TestCSVRecurringSecondLineErrorNamesItsRow(t *testing.T) {
+	e := newLedgerEnv(t)
+	contact, _ := e.seedClient(t, "CUSTOMER", nil)
+	header := "import_key,name,contact_id,frequency,start_date,line_description,quantity,unit_price,account_id\n"
+	csv := header +
+		fmt.Sprintf("tmpl-a,Retainer,%s,MONTHLY,2026-01-01,Fee,1,100.00,%s\n", contact, e.rev) +
+		fmt.Sprintf("tmpl-a,Retainer,%s,MONTHLY,2026-01-01,Extra,1,50.00,%s\n", contact, "not-a-uuid")
+
+	status, body := e.uploadCSV("/recurring-invoices/import", csv)
+	require.Equal(t, http.StatusUnprocessableEntity, status, string(body))
+	require.Contains(t, string(body), `"row":3`)
+	require.Contains(t, string(body), `"template_key":"tmpl-a"`)
+	require.NotContains(t, string(body), `"row":2`)
+	require.Equal(t, 0, e.countRows("recurring_invoices"))
+}
