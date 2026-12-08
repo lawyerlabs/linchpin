@@ -1,6 +1,8 @@
 package finance
 
 import (
+	"bytes"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -139,8 +141,13 @@ func convertQuote(c *call, w http.ResponseWriter, r *http.Request) (int, any, er
 		DueDate   string `json:"due_date,omitempty"`
 		Notes     string `json:"notes,omitempty"`
 	}
-	// The body is optional; when present it must be valid.
-	if r.ContentLength != 0 {
+	// The body is optional (absent, empty or chunked-empty); when present it must be valid.
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	if err != nil {
+		return 0, nil, badRequest("Invalid request body")
+	}
+	if len(bytes.TrimSpace(raw)) > 0 {
+		r.Body = io.NopCloser(bytes.NewReader(raw))
 		if err := decodeBody(w, r, &body); err != nil {
 			return 0, nil, err
 		}
