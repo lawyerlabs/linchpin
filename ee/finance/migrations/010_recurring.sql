@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS recurring_invoices (
 );
 
 CREATE INDEX IF NOT EXISTS idx_recurring_tenant ON recurring_invoices(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_recurring_matter ON recurring_invoices(tenant_id, matter_id) WHERE matter_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_recurring_next_date ON recurring_invoices(next_generation_date)
   WHERE is_active = TRUE;
 
