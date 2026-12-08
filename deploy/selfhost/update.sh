@@ -81,6 +81,8 @@ fetch_release_files() { # fetch_release_files TAG: download, check against SHA25
 # --- end shared ---
 
 [ "$(id -u)" -eq 0 ] || fail "Please run as root."
+# Resolve the caller's relative pin path before changing into the installation.
+pins=${2:+$(realpath "$2")}
 cd "$DIR"
 umask 077
 # Keep this descriptor open through the EXIT receipt, including failed deployments.
@@ -143,7 +145,6 @@ step=preflight-database
 docker compose exec -T db pg_isready -U linchpin -d linchpin >/dev/null 2>&1 || fail "Database is not reachable."
 
 step=preflight-release
-pins=${2:+$(realpath "$2")}
 if [ -n "${1:-}" ]; then
   release="v${1#v}"
 else
@@ -238,7 +239,8 @@ fi
 step=api-stop
 say "Restarting (Linchpin is unavailable for a minute or two)"
 docker compose stop api || fail "Could not stop the old API. Migration was not run."
-[ -z "$(docker compose ps --status running -q api)" ] || fail "Old API is still running. Migration was not run."
+running=$(docker compose ps --status running -q api) || fail "Could not check the old API state. Migration was not run."
+[ -z "$running" ] || fail "Old API is still running. Migration was not run."
 step=migration
 migration=0
 candidate run --rm --no-deps -T migrate > "$receipt.migration.log" 2>&1 || migration=$?
@@ -251,7 +253,7 @@ step=startup
 docker compose up -d --no-deps --wait --wait-timeout 600 api frontend backup \
   || { docker compose ps >&2; fail "Linchpin did not come back up. Your pre-update backup is $DIR/$f. Send a screenshot to your support contact."; }
 step=scheduler-verification
-running=$(docker compose ps --status running -q api)
+running=$(docker compose ps --status running -q api) || fail "Could not count running API containers."
 [ "$(printf '%s\n' "$running" | awk 'NF {n++} END {print n+0}')" -eq 1 ] || fail "Expected exactly one running API container after deployment."
 
 step=document-restore

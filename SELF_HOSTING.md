@@ -396,6 +396,32 @@ command, for example `bash /opt/linchpin/update.sh 0.2.0`.
 Linchpin is unavailable for a minute or two. Updates never install themselves,
 so pick a quiet time.
 
+The updater locks this installation until it exits. It checks Docker/Compose,
+required secrets, database readiness and at least 1 GiB free disk before downloading
+and pulling a staged release. Allow additional space for your database dump and
+images. A preflight or pull failure leaves the installed release and settings alone.
+Missing secrets now block updates: restore the original values, especially the
+credential-encryption and backup keys; do not generate replacements for lost keys.
+
+The old API stops before a separate migration runs. Only a successful migration
+permits API/frontend startup; exactly one running API container is required.
+Receipts live in `/opt/linchpin/receipts/` (owner-only), with migration output in
+separate `.migration.log` files. Logs can contain sensitive details; do not share
+those files as sanitized receipts.
+
+- **Preflight/pull failure:** fix the reported cause, then retry the same release.
+- **Migration failure:** the API stays stopped and installed release settings stay
+  unchanged. Keep the receipt, migration log and pre-update dump. Review migration
+  state with your operator before retrying the same release; a failed migration
+  may have applied some changes. Do not start old code or downgrade automatically.
+- **Startup failure:** migration may already have succeeded. Keep the new settings
+  and inspect health/logs before retrying. Restore or downgrade only after an
+  operator establishes schema compatibility and approves any potential data loss.
+- **Encrypted backup failure:** the existing warning-and-continue policy remains;
+  the receipt records the failure and the database dump remains available. Firm
+  approval of a blocking policy is still needed. Backup freshness enforcement is
+  explicitly pending a firm-approved threshold, recorded as TODO in each receipt.
+
 ## If something goes wrong
 
 | Problem | Try this |
@@ -439,9 +465,9 @@ tailnet, with no host ports exposed. Uploaded files live in the
   compose file. To check the installer itself before running it, download
   `install.sh` and `SHA256SUMS` from the release page and run
   `sha256sum -c --ignore-missing SHA256SUMS`.
-- **Secrets:** the scripts generate `DB_PASSWORD`, `JWT_SECRET`,
+- **Secrets:** the installer generates `DB_PASSWORD`, `JWT_SECRET`,
   `CREDENTIALS_MASTER_KEY` and `RESTIC_PASSWORD` in `.env` when missing and never
-  replace an existing value. `RESTIC_PASSWORD` is printed once, in the run that
+  replaces an existing value. The updater requires all four to exist. `RESTIC_PASSWORD` is printed once, in the run that
   creates it. `CREDENTIALS_MASTER_KEY` encrypts saved provider keys; the backups
   include `.env` for that reason.
 - **Backups:** the `backup` service runs the
