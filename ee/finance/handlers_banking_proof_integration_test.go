@@ -236,6 +236,51 @@ func TestCompletedReconciliationServesFrozenProof(t *testing.T) {
 		require.Equal(t, http.StatusForbidden, status, string(body))
 	})
 
+	// A deleted source can no longer be authorized, even if its matter link went with it.
+	t.Run("missing frozen source fails closed", func(t *testing.T) {
+		var late string
+		p := completedStatementWith(t, func(p completedProof) []string {
+			late = p.postBankEntry(t, "2026-11-15")
+			return []string{p.bankLine(t, late)}
+		})
+		p.restrict(t, late)
+		for _, stmt := range []string{
+			"DELETE FROM " + p.e.schema + ".finance_journal_evidence WHERE journal_entry_id = ?",
+			"DELETE FROM " + p.e.schema + ".journal_entry_lines WHERE journal_entry_id = ?",
+			"DELETE FROM " + p.e.schema + ".journal_entries WHERE id = ?",
+		} {
+			require.NoError(t, p.e.db.Exec(stmt, late).Error)
+		}
+		status, body := p.e.do(http.MethodGet, "/bank-reconciliations/"+p.recID, "")
+		require.Equal(t, http.StatusOK, status, "a viewer who sees every matter keeps the record: %s", body)
+		require.Contains(t, string(body), `"proof_review":"CHANGED"`)
+		status, body = p.e.as("accountant").do(http.MethodGet, "/bank-reconciliations/"+p.recID, "")
+		require.Equal(t, http.StatusForbidden, status, string(body))
+		require.NotContains(t, string(body), "late deposit")
+	})
+
+	t.Run("moved GL account on an empty statement is a change", func(t *testing.T) {
+		e := newLedgerEnv(t)
+		gl := e.account("1997", "ASSET")
+		bank := e.createBankAcct(t, "Empty", "EMPTY-1", "CAD", &gl)
+		rec := e.createReconciliation(t, fmt.Sprintf(`{"bank_account_id":%q,"statement_date":"2026-11-30","opening_balance":"0","closing_balance":"0"}`, bank.ID), http.StatusCreated)
+		status, body := e.do(http.MethodPost, "/bank-reconciliations/"+rec.ID+"/complete", "{}")
+		require.Equal(t, http.StatusOK, status, string(body))
+		review := func() string {
+			t.Helper()
+			status, body := e.do(http.MethodGet, "/bank-reconciliations/"+rec.ID, "")
+			require.Equal(t, http.StatusOK, status, string(body))
+			var v struct {
+				ProofReview string `json:"proof_review"`
+			}
+			require.NoError(t, json.Unmarshal(body, &v))
+			return v.ProofReview
+		}
+		require.Equal(t, "CURRENT", review())
+		require.NoError(t, e.db.Exec("UPDATE "+e.schema+".bank_accounts SET gl_account_id = ? WHERE id = ?", e.account("1996", "ASSET"), bank.ID).Error)
+		require.Equal(t, "CHANGED", review())
+	})
+
 	t.Run("legacy proof fails closed for a viewer with hidden matters", func(t *testing.T) {
 		p := completedStatement(t)
 		require.NoError(t, p.e.db.Exec("UPDATE "+p.e.schema+".bank_reconciliations SET statement_proof = statement_proof - 'ledger_fingerprint' - 'gl_account_id' - 'source_line_ids' WHERE id = ?", p.recID).Error)

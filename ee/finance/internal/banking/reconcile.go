@@ -182,6 +182,10 @@ func (s *Service) checkArchivedProof(ctx context.Context, schema, tenantID, user
 }
 
 func sameProof(frozen, live *StatementProof, id string) (bool, error) {
+	// Proofs frozen before the GL account was recorded can only be compared by fingerprint.
+	if frozen.GLAccountID != "" && live.GLAccountID != frozen.GLAccountID {
+		return false, nil
+	}
 	if live.LedgerFingerprint != frozen.LedgerFingerprint || len(live.Transactions) != len(frozen.Transactions) {
 		return false, nil
 	}
@@ -244,11 +248,16 @@ func (s *Service) hiddenProofSource(ctx context.Context, schema, tenantID, userI
 		return hidden, err
 	}
 
-	if row.StatementProof != nil && row.StatementProof.GLAccountID != "" {
+	missing, err := s.missingFrozenSource(ctx, schema, tenantID, row.StatementProof)
+	if err != nil {
+		return false, err
+	}
+	if !missing && row.StatementProof != nil && row.StatementProof.GLAccountID != "" {
 		return false, nil // every summed line was authorized by ID above
 	}
 	// Older proofs did not record which lines were summed, and dates or the GL account may have
-	// changed since. Fail closed: serve them only to viewers who can see every matter.
+	// changed since. A source that no longer exists cannot be authorized either. Fail closed:
+	// serve these only to viewers who can see every matter.
 	visibleMatters, err := contacts.NewGORMRepository(db).VisibleMatterIDs(ctx, schema, tenantID, userID)
 	if err != nil {
 		return false, err
@@ -262,6 +271,58 @@ func (s *Service) hiddenProofSource(ctx context.Context, schema, tenantID, userI
 		return false, fmt.Errorf("check legacy proof access: %w", err)
 	}
 	return hiddenMatters > 0, nil
+}
+
+// missingFrozenSource reports whether a statement row, journal entry, journal line or payment
+// named in the frozen proof no longer exists. hiddenFrozenSource can only authorize rows it finds.
+func (s *Service) missingFrozenSource(ctx context.Context, schema, tenantID string, proof *StatementProof) (bool, error) {
+	if proof == nil {
+		return false, nil
+	}
+	named := map[string]map[string]struct{}{}
+	add := func(table, id string) {
+		if id == "" {
+			return
+		}
+		if named[table] == nil {
+			named[table] = map[string]struct{}{}
+		}
+		named[table][id] = struct{}{}
+	}
+	for _, id := range proof.SourceLineIDs {
+		add("journal_entry_lines", id)
+	}
+	for _, line := range proof.OutstandingLines {
+		add("journal_entry_lines", line.ID)
+	}
+	for _, txn := range proof.Transactions {
+		add("bank_transactions", txn.ID)
+		if txn.MatchedPaymentID != nil {
+			add("payments", *txn.MatchedPaymentID)
+		}
+		if txn.JournalEntryID != nil {
+			add("journal_entries", *txn.JournalEntryID)
+		}
+	}
+	db := s.db.WithContext(ctx)
+	for table, set := range named {
+		tbl, err := database.QualifiedTable(schema, table)
+		if err != nil {
+			return false, err
+		}
+		ids := make([]string, 0, len(set))
+		for id := range set {
+			ids = append(ids, id)
+		}
+		var found int64
+		if err := db.Table(tbl).Where("tenant_id = ? AND id IN ?", tenantID, ids).Count(&found).Error; err != nil {
+			return false, fmt.Errorf("check frozen proof %s: %w", table, err)
+		}
+		if found != int64(len(ids)) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // hiddenFrozenSource authorizes the sources named in the frozen proof by ID, so re-dating an
