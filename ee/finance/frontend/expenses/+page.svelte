@@ -5,7 +5,7 @@
 	import { parseApiError } from '#lib/utils/tenant.ts';
 	import { tenantRole } from '#lib/stores/role.ts';
 	import { writableModules } from '#lib/stores/moduleWrite.ts';
-	import { canWriteFinance, parseAmount } from '../access.ts';
+	import { approvalNeeded, canApproveFinance, canWriteFinance, parseAmount } from '../access.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
@@ -19,6 +19,7 @@
 	let error = $state('');
 	let isLoading = $state(true);
 	let canEdit = $derived(canWriteFinance($tenantRole, $writableModules));
+	let canApprove = $derived(canApproveFinance($tenantRole, $writableModules));
 
 	// Create form
 	let showCreateForm = $state(false);
@@ -259,7 +260,10 @@
 										onclick={() => doAction(exp.id, 'submit')}
 										aria-label="Submit {exp.expense_number}">Submit</Button>
 								{/if}
-								{#if exp.status === 'SUBMITTED'}
+								{#if !canApprove && (exp.status === 'SUBMITTED' || exp.status === 'APPROVED')}
+									<p class="text-sm text-muted-foreground">{approvalNeeded}</p>
+								{/if}
+								{#if exp.status === 'SUBMITTED' && canApprove}
 									<Button size="sm" variant="outline"
 										onclick={() => doAction(exp.id, 'approve')}
 										aria-label="Approve {exp.expense_number}">Approve</Button>
@@ -267,7 +271,7 @@
 										onclick={() => openAction(exp.id, 'reject')}
 										aria-label="Reject {exp.expense_number}">Reject</Button>
 								{/if}
-								{#if exp.status === 'APPROVED'}
+								{#if exp.status === 'APPROVED' && canApprove}
 									<Button size="sm"
 										onclick={() => doAction(exp.id, 'post')}
 										aria-label="Post {exp.expense_number}">Post</Button>

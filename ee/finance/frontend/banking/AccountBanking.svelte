@@ -8,8 +8,8 @@
 	import { bankingApi, type BankAccount, type ImportResult, type PaymentSuggestion, type Transaction } from './api.ts';
 	import Reconcile from './Reconcile.svelte';
 
-	let { tenant, account, writable }: {
-		tenant: string; account: BankAccount; writable: boolean;
+	let { tenant, account, writable, approvable = false }: {
+		tenant: string; account: BankAccount; writable: boolean; approvable?: boolean;
 	} = $props();
 
 	let canWrite = $derived(writable && account.is_active);
@@ -337,4 +337,4 @@
  </form>
 {/if}
 
-<Reconcile {tenant} {account} {writable} {revision} oncomplete={loadRows} />
+<Reconcile {tenant} {account} {writable} {approvable} {revision} oncomplete={loadRows} />

@@ -44,7 +44,8 @@ Build the EE CLI with `make build-ee-cli` and put `bin/ee` on your PATH.
 
 These commands require the Finance module in the configured workspace. Ledger
 checks require report access. Backfill requires permission to manage Finance
-settings, and statement import requires permission to create entries.
+settings; `--apply` also needs `approve_entries`, so use an owner's or admin's
+token. Statement import requires permission to create entries.
 
 <!-- Begin EE CLI examples -->
 

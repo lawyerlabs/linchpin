@@ -41,6 +41,17 @@ Email unlock for the AI assistant. Owners and administrators only, interactive s
 
 The routes below use the workspace's finance entitlement and the signed-in member's live permissions.
 
+Finance writes need `create_entries` (owner, admin, accountant). Ledger-final actions need `approve_entries` (owner and admin only), so an accountant can prepare work but an owner or admin finalizes it:
+
+- `POST .../journal-entries/{id}/post` and `.../void`
+- `POST .../journal-entry-templates/{id}/apply`, `.../{id}/generate` and `.../generate-due` when the body sets `"post":true` (drafts need only `create_entries`)
+- `POST .../expenses/{id}/approve` and `.../post`
+- `POST .../bank-reconciliations/{id}/complete`
+- `POST .../periods/close` and `.../periods/reopen`
+- `POST .../ledger/backfill` with `{"apply":true}`
+
+A member without `approve_entries` gets 403. Drafts, invoices, payments, quotes, imports, matching, categorization and asset depreciation keep `create_entries`.
+
 ```http
 GET /tenants/{tenantID}/modules/finance/ledger-checks
 POST /tenants/{tenantID}/modules/finance/ledger/backfill
@@ -49,7 +60,7 @@ POST /tenants/{tenantID}/modules/finance/bank-accounts/{accountID}/import
 
 Ledger checks require report access. The response includes reconciled totals and findings. A report containing restricted financial data returns 403.
 
-Owners and administrators can preview historical postings with `{"apply":false}` and apply them with `{"apply":true}`. The response gives invoice and payment counts (`would_post`, `posted`, `skipped`). A preview counts eligible visible records. Applying posts on the original dates and enforces ordinary ledger validation. Closed periods and documents with an existing unlinked journal entry are skipped. A posting failure rolls back the entire request. Repeating a successful request skips documents that already have linked entries.
+Owners and administrators can preview historical postings with `{"apply":false}` (manage settings) and apply them with `{"apply":true}` (manage settings and `approve_entries`). The response gives invoice and payment counts (`would_post`, `posted`, `skipped`). A preview counts eligible visible records. Applying posts on the original dates and enforces ordinary ledger validation. Closed periods and documents with an existing unlinked journal entry are skipped. A posting failure rolls back the entire request. Repeating a successful request skips documents that already have linked entries.
 
 Bank import accepts the existing JSON row request or one multipart file named `file` of up to 10 MiB. Multipart supports generic CSV, OFX/QFX and camt.053. Optional query parameters are `format` (default `auto`), `dry_run` (default `false`), `skip_duplicates` (default `true`) and `all_or_nothing` (default `true`). The response includes row errors and a `committed` flag. A preview returns row outcomes without inserting transactions.
 
@@ -219,7 +230,7 @@ An owner or admin can set `{"finance_assistant_provider":true}` or `false` in a 
 
 Send `{"agent":"matter","finance_context":true,"message":"…","history":[]}` to `POST /tenants/{tenantId}/modules/assistant/chat`. Finance turns reject attachments, page context, prior history and conversation IDs. The reply has `Cache-Control: private, no-store` and the assistant never saves the turn. With SSE, only the final `done` event carries the answer. The host requires live workspace membership, report access, assistant and finance module access, and finance provider opt-in. The read-only `get_invoice` tool requires an invoice UUID supplied in the current message and returns invoice number, status, due date, currency and total for a visible invoice. Hidden and missing invoices produce the same tool result. Revocation takes effect before subsequent model calls. The provider may already have received data from calls sent before revocation.
 
-A reply may include a `journal_proposal` with `entry_date`, `description`, `reference` and proposed `lines` (each with `account_code`, `debit`, and `credit`). The journal editor lets the user review and edit these fields. Saving uses the standard journal create endpoint and produces a draft. Posting uses the separate standard post endpoint.
+A reply may include a `journal_proposal` with `entry_date`, `description`, `reference` and proposed `lines` (each with `account_code`, `debit`, and `credit`). The journal editor lets the user review and edit these fields. Saving uses the standard journal create endpoint and produces a draft. Posting uses the separate standard post endpoint, which needs `approve_entries`; the assistant never posts.
 
 
 

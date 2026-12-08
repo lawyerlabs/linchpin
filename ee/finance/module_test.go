@@ -32,7 +32,7 @@ func TestModuleDescriptorMigrations(t *testing.T) {
 func TestModuleRoutesUsePermittedValues(t *testing.T) {
 	for _, r := range Module().Routes {
 		switch r.Permission {
-		case moduleapi.PermViewReports, moduleapi.PermCreateEntries, moduleapi.PermManageSettings:
+		case moduleapi.PermViewReports, moduleapi.PermCreateEntries, moduleapi.PermApproveEntries, moduleapi.PermManageSettings:
 		default:
 			t.Errorf("route %s %s has permission %q", r.Method, r.Path, r.Permission)
 		}

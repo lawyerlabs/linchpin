@@ -117,6 +117,7 @@ var modulePermissions = map[moduleapi.Permission]func(tenant.RolePermissions) bo
 	moduleapi.PermManageUsers:    func(p tenant.RolePermissions) bool { return p.CanManageUsers },
 	moduleapi.PermManageSettings: canManageSettings,
 	moduleapi.PermCreateEntries:  canCreateEntriesRule,
+	moduleapi.PermApproveEntries: canApproveEntriesRule,
 	moduleapi.PermViewReports:    canViewReportsRule,
 	moduleapi.PermManageContacts: func(p tenant.RolePermissions) bool { return p.CanManageContacts },
 }

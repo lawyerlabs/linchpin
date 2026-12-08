@@ -144,6 +144,17 @@ describe('Finance expenses page', () => {
 		await waitFor(() => expect(screen.getByText('Posted')).toBeVisible());
 	});
 
+	it('does not offer an accountant approve, reject or post', async () => {
+		tenantRole.set('accountant');
+		financeMock.listExpenses.mockResolvedValue([makeExpense({ status: 'SUBMITTED' }), makeExpense({ id: 'e2', expense_number: 'EXP-00002', status: 'APPROVED' })]);
+		render(ExpensesPage);
+		await screen.findByText('EXP-00001');
+		expect(screen.queryByRole('button', { name: 'Approve EXP-00001' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Post EXP-00002' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Reject EXP-00001' })).toBeNull();
+		expect(screen.getAllByText(/Only an owner or admin can post/)).toHaveLength(2);
+	});
+
 	it('shows empty state when no expenses', async () => {
 		financeMock.listExpenses.mockResolvedValue([]);
 		render(ExpensesPage);
