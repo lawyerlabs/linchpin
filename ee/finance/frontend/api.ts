@@ -351,6 +351,51 @@ export interface PaymentFilter {
 	to_date?: string;
 }
 
+// --- recurring types ---
+export type RecurringFrequency = 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY' | 'QUARTERLY' | 'YEARLY';
+
+export interface RecurringInvoiceLine {
+	id: string;
+	recurring_invoice_id: string;
+	line_number: number;
+	description: string;
+	quantity: Decimal;
+	unit: string;
+	unit_price: Decimal;
+	discount_percent: Decimal;
+	tax_rate: Decimal;
+	account_id?: string;
+	tax_code_id?: string;
+}
+
+export interface RecurringInvoice {
+	id: string;
+	tenant_id: string;
+	name: string;
+	contact_id: string;
+	contact_name?: string;
+	matter_id?: string;
+	invoice_type: string;
+	currency: string;
+	frequency: RecurringFrequency;
+	start_date: string;
+	next_generation_date: string;
+	payment_terms_days: number;
+	is_active: boolean;
+	last_generated_at?: string;
+	generated_count: number;
+	lines: RecurringInvoiceLine[];
+}
+
+export interface RecurringGenerationResult {
+	recurring_invoice_id: string;
+	generated_invoice_id?: string;
+	generated_invoice_number?: string;
+	status: string;
+	email_status?: string;
+	error?: string;
+}
+
 const base = (tenantId: string) => `/api/v1/tenants/${encodeURIComponent(tenantId)}/modules/finance`;
 
 export const financeApi = {
@@ -463,5 +508,17 @@ export const financeApi = {
 	rejectQuote: (tenantId: string, id: string) =>
 		api.requestModule<Quote>('POST', `${base(tenantId)}/quotes/${encodeURIComponent(id)}/reject`, {}),
 	convertQuote: (tenantId: string, id: string, input?: { issue_date?: string; due_date?: string; notes?: string }) =>
-		api.requestModule<{ quote: Quote; invoice: Invoice }>('POST', `${base(tenantId)}/quotes/${encodeURIComponent(id)}/convert`, input ?? {})
+		api.requestModule<{ quote: Quote; invoice: Invoice }>('POST', `${base(tenantId)}/quotes/${encodeURIComponent(id)}/convert`, input ?? {}),
+
+	// --- recurring ---
+	listRecurring: (tenantId: string, activeOnly = false) =>
+		api.requestModule<RecurringInvoice[]>('GET', `${base(tenantId)}/recurring-invoices${activeOnly ? '?active_only=true' : ''}`),
+	getRecurring: (tenantId: string, id: string) =>
+		api.requestModule<RecurringInvoice>('GET', `${base(tenantId)}/recurring-invoices/${encodeURIComponent(id)}`),
+	pauseRecurring: (tenantId: string, id: string) =>
+		api.requestModule<void>('POST', `${base(tenantId)}/recurring-invoices/${encodeURIComponent(id)}/pause`, {}),
+	resumeRecurring: (tenantId: string, id: string) =>
+		api.requestModule<void>('POST', `${base(tenantId)}/recurring-invoices/${encodeURIComponent(id)}/resume`, {}),
+	generateRecurring: (tenantId: string, id: string) =>
+		api.requestModule<RecurringGenerationResult>('POST', `${base(tenantId)}/recurring-invoices/${encodeURIComponent(id)}/generate`, {})
 };
