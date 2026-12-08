@@ -226,6 +226,46 @@ func collectAPIRoutesFromSource(t *testing.T) []apiRoute {
 		}
 	}
 
+	// Finance exposes a separate registration table. Check the commands ported to
+	// oli against it while the rest of the module is migrated.
+	finance, err := parser.ParseFile(fileSet, filepath.Join("..", "..", "ee", "finance", "module.go"), nil, 0)
+	require.NoError(t, err)
+	matched := map[apiRoute]bool{}
+	ast.Inspect(finance, func(node ast.Node) bool {
+		entry, ok := node.(*ast.CompositeLit)
+		if !ok || len(entry.Elts) == 0 {
+			return true
+		}
+		var route apiRoute
+		for _, element := range entry.Elts {
+			field, ok := element.(*ast.KeyValueExpr)
+			if !ok {
+				continue
+			}
+			name, ok := field.Key.(*ast.Ident)
+			if !ok {
+				continue
+			}
+			switch name.Name {
+			case "Method":
+				method, ok := field.Value.(*ast.SelectorExpr)
+				if ok {
+					route.Method = strings.ToUpper(strings.TrimPrefix(method.Sel.Name, "Method"))
+				}
+			case "Path":
+				route.Path = mustStringArg(t, field.Value)
+			}
+		}
+		if _, ok := financeCLICommands[route]; ok {
+			matched[route] = true
+			routes = append(routes, apiRoute{Method: route.Method, Path: "/api/v1/tenants/{tenantID}/modules/finance" + route.Path})
+		}
+		return true
+	})
+	for route := range financeCLICommands {
+		require.Truef(t, matched[route], "Finance route missing from module: %s", route)
+	}
+
 	sort.Slice(routes, func(i, j int) bool {
 		return routes[i].String() < routes[j].String()
 	})
@@ -772,6 +812,15 @@ func resolveKnownCLICommandPath(knownCommands map[string]bool, rawCommand string
 	return "", false
 }
 
+var financeCLICommands = map[apiRoute]string{
+	{"GET", "/tax-codes"}:                     "tax-codes list",
+	{"GET", "/tax-codes/defaults"}:            "tax-codes defaults",
+	{"POST", "/tax-codes"}:                    "tax-codes create",
+	{"PUT", "/tax-codes/{taxCodeID}"}:         "tax-codes update",
+	{"PUT", "/accounts/{accountID}/tax-code"}: "tax-codes set-account-default",
+	{"PUT", "/contacts/{contactID}/tax-code"}: "tax-codes set-contact-default",
+}
+
 func cliCommandForRoute(route apiRoute) (string, bool) {
 	switch route {
 	case apiRoute{Method: "GET", Path: "/health"}:
@@ -787,6 +836,11 @@ func cliCommandForRoute(route apiRoute) (string, bool) {
 	apiPath, ok := strings.CutPrefix(route.Path, "/api/v1")
 	if !ok {
 		return "", false
+	}
+
+	if financePath, ok := strings.CutPrefix(apiPath, "/tenants/{tenantID}/modules/finance"); ok {
+		command, found := financeCLICommands[apiRoute{Method: route.Method, Path: financePath}]
+		return command, found
 	}
 
 	switch {
