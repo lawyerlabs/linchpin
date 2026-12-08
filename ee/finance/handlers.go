@@ -18,6 +18,7 @@ import (
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/invoicing"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/payments"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/quotes"
+	"github.com/lawyerlabs/linchpin/ee/finance/internal/recurring"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/taxcodes"
 	"github.com/lawyerlabs/linchpin/internal/auth"
 	"github.com/lawyerlabs/linchpin/internal/contacts"
@@ -118,6 +119,12 @@ func mapError(err error) (int, string) {
 		return http.StatusConflict, "The record was changed by another request or is in a state that forbids this action"
 	case errors.As(err, &pgErr) && pgErr.Code == "23505":
 		return http.StatusConflict, "A record with the same unique value already exists"
+	case errors.Is(err, recurring.ErrNotFound):
+		return http.StatusNotFound, "Recurring invoice not found"
+	case errors.Is(err, recurring.ErrInvalid):
+		return http.StatusBadRequest, err.Error()
+	case errors.Is(err, recurring.ErrSourceManager):
+		return http.StatusForbidden, "An active tenant owner or admin is required"
 	case errors.Is(err, contacts.ErrMatterNotFound):
 		// Same answer for invisible and read-only matters, so restricted matters are not revealed.
 		return http.StatusNotFound, "Record not found"

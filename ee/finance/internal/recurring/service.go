@@ -1,0 +1,372 @@
+package recurring
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
+	"gorm.io/gorm"
+
+	"github.com/lawyerlabs/linchpin/ee/finance/internal/invoicing"
+	"github.com/lawyerlabs/linchpin/ee/finance/internal/taxcodes"
+)
+
+// Service manages recurring invoice templates within a host ledger transaction.
+// Follows the ee/finance pattern: takes tx, builds repository on it, never opens its own transactions.
+type Service struct {
+	tx   *gorm.DB
+	repo *repository
+	inv  *invoicing.Service
+	tax  taxcodes.LineResolver
+}
+
+// NewService builds a Service on the host ledger transaction.
+func NewService(tx *gorm.DB, inv *invoicing.Service, tax taxcodes.LineResolver) *Service {
+	return &Service{tx: tx, repo: newRepository(tx), inv: inv, tax: tax}
+}
+
+// Create saves a new template with its lines.
+func (s *Service) Create(ctx context.Context, schema, tenantID, userID string, req *CreateRecurringInvoiceRequest) (*RecurringInvoice, error) {
+	attachPDF := true
+	if req.AttachPDFToEmail != nil {
+		attachPDF = *req.AttachPDFToEmail
+	}
+	emailTpl := req.EmailTemplateType
+	if emailTpl == "" {
+		emailTpl = "INVOICE_SEND"
+	}
+	ri := &RecurringInvoice{
+		ID: uuid.NewString(), TenantID: tenantID,
+		MatterID: req.matterID, SourceInvoiceID: req.sourceInvoiceID, SourceState: "independent",
+		Name:                   req.Name,
+		ContactID:              req.ContactID,
+		InvoiceType:            req.InvoiceType,
+		Currency:               req.Currency,
+		Frequency:              req.Frequency,
+		StartDate:              req.StartDate,
+		EndDate:                req.EndDate,
+		NextGenerationDate:     req.StartDate,
+		PaymentTermsDays:       req.PaymentTermsDays,
+		Reference:              req.Reference,
+		Notes:                  req.Notes,
+		IsActive:               true,
+		CreatedAt:              time.Now(),
+		CreatedBy:              userID,
+		UpdatedAt:              time.Now(),
+		SendEmailOnGeneration:  req.SendEmailOnGeneration,
+		EmailTemplateType:      emailTpl,
+		RecipientEmailOverride: req.RecipientEmailOverride,
+		AttachPDFToEmail:       attachPDF,
+		EmailSubjectOverride:   req.EmailSubjectOverride,
+		EmailMessage:           req.EmailMessage,
+	}
+	if req.sourceInvoiceID != nil {
+		ri.SourceState = "invoice"
+	}
+	if ri.InvoiceType == "" {
+		ri.InvoiceType = "SALES"
+	}
+	if ri.PaymentTermsDays == 0 {
+		ri.PaymentTermsDays = 14
+	}
+
+	lines, err := s.buildLines(ctx, schema, tenantID, ri, req.Lines)
+	if err != nil {
+		return nil, err
+	}
+	ri.Lines = lines
+
+	if err := ri.Validate(); err != nil {
+		return nil, err
+	}
+
+	if err := s.repo.insert(ctx, schema, ri); err != nil {
+		return nil, err
+	}
+	for i := range ri.Lines {
+		if err := s.repo.insertLine(ctx, schema, &ri.Lines[i]); err != nil {
+			return nil, err
+		}
+	}
+	ri.Lines = nil // create response omits lines; use GET to retrieve them
+	return ri, nil
+}
+
+// CreateFromInvoice builds a template copying lines from an existing invoice.
+func (s *Service) CreateFromInvoice(ctx context.Context, schema, tenantID, userID string, req *CreateFromInvoiceRequest) (*RecurringInvoice, error) {
+	inv, err := s.inv.Get(ctx, schema, tenantID, userID, req.InvoiceID)
+	if err != nil {
+		return nil, fmt.Errorf("get invoice: %w", err)
+	}
+
+	lineReqs := make([]CreateRecurringInvoiceLineRequest, len(inv.Lines))
+	for i, l := range inv.Lines {
+		lineReqs[i] = CreateRecurringInvoiceLineRequest{
+			Description: l.Description, Quantity: l.Quantity, Unit: l.Unit,
+			UnitPrice: l.UnitPrice, DiscountPercent: l.DiscountPercent, TaxRate: l.TaxRate,
+			AccountID: l.AccountID, TaxCodeID: l.TaxCodeID,
+		}
+	}
+
+	createReq := &CreateRecurringInvoiceRequest{
+		sourceInvoiceID: &inv.ID, matterID: inv.MatterID,
+		Name: req.Name, ContactID: inv.ContactID, InvoiceType: string(inv.InvoiceType),
+		Currency: inv.Currency, Frequency: req.Frequency, StartDate: req.StartDate,
+		EndDate: req.EndDate, PaymentTermsDays: req.PaymentTermsDays,
+		Reference: inv.Reference, Notes: inv.Notes, Lines: lineReqs, UserID: userID,
+	}
+	return s.Create(ctx, schema, tenantID, userID, createReq)
+}
+
+// Get returns a template with lines, or ErrNotFound when missing or hidden.
+func (s *Service) Get(ctx context.Context, schema, tenantID, userID, id string) (*RecurringInvoice, error) {
+	ri, err := s.repo.getByID(ctx, schema, tenantID, userID, id)
+	if err != nil {
+		return nil, err
+	}
+	ri.Lines, err = s.repo.getLines(ctx, schema, id)
+	return ri, err
+}
+
+// List returns templates visible to userID, ordered by next_generation_date.
+func (s *Service) List(ctx context.Context, schema, tenantID, userID string, activeOnly bool) ([]RecurringInvoice, error) {
+	return s.repo.list(ctx, schema, tenantID, userID, activeOnly)
+}
+
+// Update applies a partial update to a template.
+func (s *Service) Update(ctx context.Context, schema, tenantID, userID, id string, req *UpdateRecurringInvoiceRequest) (*RecurringInvoice, error) {
+	ri, err := s.Get(ctx, schema, tenantID, userID, id)
+	if err != nil {
+		return nil, err
+	}
+	if req.Name != nil {
+		ri.Name = *req.Name
+	}
+	if req.ContactID != nil {
+		ri.ContactID = *req.ContactID
+	}
+	if req.Frequency != nil {
+		ri.Frequency = *req.Frequency
+	}
+	if req.EndDate != nil {
+		ri.EndDate = req.EndDate
+	}
+	if req.PaymentTermsDays != nil {
+		ri.PaymentTermsDays = *req.PaymentTermsDays
+	}
+	if req.Reference != nil {
+		ri.Reference = *req.Reference
+	}
+	if req.Notes != nil {
+		ri.Notes = *req.Notes
+	}
+	if req.SendEmailOnGeneration != nil {
+		ri.SendEmailOnGeneration = *req.SendEmailOnGeneration
+	}
+	if req.EmailTemplateType != nil {
+		ri.EmailTemplateType = *req.EmailTemplateType
+	}
+	if req.RecipientEmailOverride != nil {
+		ri.RecipientEmailOverride = *req.RecipientEmailOverride
+	}
+	if req.AttachPDFToEmail != nil {
+		ri.AttachPDFToEmail = *req.AttachPDFToEmail
+	}
+	if req.EmailSubjectOverride != nil {
+		ri.EmailSubjectOverride = *req.EmailSubjectOverride
+	}
+	if req.EmailMessage != nil {
+		ri.EmailMessage = *req.EmailMessage
+	}
+	ri.UpdatedAt = time.Now()
+
+	var newLines []RecurringInvoiceLine
+	if len(req.Lines) > 0 {
+		if newLines, err = s.buildLines(ctx, schema, tenantID, ri, req.Lines); err != nil {
+			return nil, err
+		}
+	}
+
+	if err := ri.Validate(); err != nil {
+		return nil, err
+	}
+	if err := s.repo.update(ctx, schema, ri); err != nil {
+		return nil, err
+	}
+	if len(newLines) > 0 {
+		if err := s.repo.deleteLines(ctx, schema, id); err != nil {
+			return nil, err
+		}
+		for i := range newLines {
+			if err := s.repo.insertLine(ctx, schema, &newLines[i]); err != nil {
+				return nil, err
+			}
+		}
+		ri.Lines = newLines
+	}
+	return ri, nil
+}
+
+// Delete removes a template.
+func (s *Service) Delete(ctx context.Context, schema, tenantID, userID, id string) error {
+	return s.repo.delete(ctx, schema, tenantID, userID, id)
+}
+
+// Pause deactivates a template.
+func (s *Service) Pause(ctx context.Context, schema, tenantID, id string) error {
+	return s.repo.setActive(ctx, schema, tenantID, id, false)
+}
+
+// Resume reactivates a template.
+func (s *Service) Resume(ctx context.Context, schema, tenantID, id string) error {
+	return s.repo.setActive(ctx, schema, tenantID, id, true)
+}
+
+// Generate creates one invoice from the template whether or not it is due.
+func (s *Service) Generate(ctx context.Context, schema, tenantID, userID, id string) (*GenerationResult, error) {
+	return s.generate(ctx, schema, tenantID, userID, id, nil)
+}
+
+// GenerateDue generates invoices for all due templates of one tenant in one go.
+// The scheduler calls this; it is idempotent on the same day because we lock the template
+// and check the due date again under the lock.
+func (s *Service) GenerateDue(ctx context.Context, tx *gorm.DB, schema, tenantID, userID string, asOf time.Time) ([]GenerationResult, error) {
+	// Use provided tx (scheduler passes its own), rebuild repo on it.
+	repo := newRepository(tx)
+	ids, err := repo.dueIDs(ctx, schema, tenantID, asOf)
+	if err != nil {
+		return nil, fmt.Errorf("list due recurring invoices: %w", err)
+	}
+
+	results := make([]GenerationResult, 0, len(ids))
+	for _, id := range ids {
+		result, err := s.generate(ctx, schema, tenantID, userID, id, &asOf)
+		if errors.Is(err, errNotDue) {
+			continue
+		}
+		if err != nil {
+			results = append(results, GenerationResult{RecurringInvoiceID: id, Status: GenerationStatusError, Error: err.Error()})
+			continue
+		}
+		results = append(results, *result)
+	}
+	return results, nil
+}
+
+// errNotDue means the template was updated between listing and locking.
+var errNotDue = errors.New("recurring invoice is no longer due")
+
+// generate creates one invoice and advances the schedule atomically under the row lock.
+func (s *Service) generate(ctx context.Context, schema, tenantID, userID, id string, dueBy *time.Time) (*GenerationResult, error) {
+	// Lock the template, check due date, create invoice, advance schedule — all in the same tx.
+	ri, err := s.repo.lockByID(ctx, schema, tenantID, userID, id)
+	if err != nil {
+		return nil, err
+	}
+	if !ri.IsActive {
+		return nil, fmt.Errorf("recurring invoice is not active")
+	}
+	if dueBy != nil && !ri.IsDue(*dueBy) {
+		return nil, errNotDue
+	}
+
+	ri.Lines, err = s.repo.getLines(ctx, schema, id)
+	if err != nil {
+		return nil, fmt.Errorf("get recurring invoice lines: %w", err)
+	}
+
+	now := time.Now()
+	lineReqs := make([]invoicing.CreateInvoiceLineRequest, len(ri.Lines))
+	for i, l := range ri.Lines {
+		lineReqs[i] = invoicing.CreateInvoiceLineRequest{
+			Description: l.Description, Quantity: l.Quantity, Unit: l.Unit,
+			UnitPrice: l.UnitPrice, DiscountPercent: l.DiscountPercent, TaxRate: l.TaxRate,
+			AccountID: l.AccountID, TaxCodeID: l.TaxCodeID,
+		}
+	}
+
+	inv, err := s.inv.Create(ctx, schema, tenantID, userID, &invoicing.CreateInvoiceRequest{
+		InvoiceType:  invoicing.InvoiceType(ri.InvoiceType),
+		MatterID:     ri.MatterID,
+		ContactID:    ri.ContactID,
+		IssueDate:    now,
+		DueDate:      now.AddDate(0, 0, ri.PaymentTermsDays),
+		Currency:     ri.Currency,
+		ExchangeRate: decimal.NewFromInt(1),
+		Reference:    ri.Reference,
+		Notes:        ri.Notes,
+		Lines:        lineReqs,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("create invoice: %w", err)
+	}
+
+	// Advance one period, as legacy does: an overdue template catches up one missed invoice per run
+	// instead of silently skipping periods.
+	nextDate := ri.CalculateNextDate(ri.NextGenerationDate)
+	if err := s.repo.advanceAfterGeneration(ctx, schema, tenantID, id, nextDate, now); err != nil {
+		return nil, fmt.Errorf("advance schedule: %w", err)
+	}
+	// best-effort link; not fatal if it fails (invoice is already committed when caller is scheduler)
+	_ = s.repo.linkInvoice(ctx, schema, inv.ID, id)
+
+	return &GenerationResult{
+		RecurringInvoiceID:     id,
+		GeneratedInvoiceID:     inv.ID,
+		GeneratedInvoiceNumber: inv.InvoiceNumber,
+		Status:                 GenerationStatusGenerated,
+		EmailSent:              false,
+		EmailStatus:            "SKIPPED", // email sending skipped in this release
+	}, nil
+}
+
+// ListHeld returns held templates the actor can review.
+func (s *Service) ListHeld(ctx context.Context, schema, tenantID, actorID string) ([]HeldTemplate, error) {
+	return s.repo.listHeld(ctx, schema, tenantID, actorID)
+}
+
+// VerifySource promotes a held template to independent (or links it to an invoice).
+func (s *Service) VerifySource(ctx context.Context, schema, tenantID, id, actorID string, invoiceID *string) error {
+	return s.repo.verifySource(ctx, schema, tenantID, id, actorID, invoiceID)
+}
+
+// buildLines resolves tax codes for the given line requests.
+func (s *Service) buildLines(ctx context.Context, schema, tenantID string, ri *RecurringInvoice, reqs []CreateRecurringInvoiceLineRequest) ([]RecurringInvoiceLine, error) {
+	lines := make([]RecurringInvoiceLine, 0, len(reqs))
+	for i, req := range reqs {
+		line := RecurringInvoiceLine{
+			ID: uuid.NewString(), RecurringInvoiceID: ri.ID, LineNumber: i + 1,
+			Description: req.Description, Quantity: req.Quantity, Unit: req.Unit,
+			UnitPrice: req.UnitPrice, DiscountPercent: req.DiscountPercent,
+			TaxRate: req.TaxRate, AccountID: req.AccountID,
+		}
+		if line.Quantity.IsZero() {
+			line.Quantity = decimal.NewFromInt(1)
+		}
+		if s.tax != nil {
+			q := taxcodes.Requested(req.TaxCodeID, req.TaxCode, req.TaxRate)
+			// Skip resolver when no code requested and rate is explicitly zero.
+			if q.CodeID != "" || q.Code != "" || q.Rate != nil {
+				q.ContactID = ri.ContactID
+				q.Date = ri.NextGenerationDate
+				if q.Date.IsZero() {
+					q.Date = ri.StartDate
+				}
+				q.Purchase = invoicing.InvoiceType(ri.InvoiceType).IsPayablesSide()
+				if req.AccountID != nil {
+					q.AccountID = *req.AccountID
+				}
+				tax, err := s.tax.ResolveLine(ctx, schema, tenantID, q)
+				if err != nil {
+					return nil, fmt.Errorf("line %d: %w", i+1, err)
+				}
+				line.TaxRate, line.TaxCodeID = tax.Rate, &tax.Code.ID
+			}
+		}
+		lines = append(lines, line)
+	}
+	return lines, nil
+}
