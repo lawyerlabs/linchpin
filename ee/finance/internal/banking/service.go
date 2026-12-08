@@ -418,6 +418,13 @@ func (s *Service) UpdateBankAccount(ctx context.Context, schema, tenantID, id st
 		return nil, err
 	}
 	var existing BankAccount
+	// The tenant lock comes before the row lock, in the same order as create, so default
+	// changes cannot deadlock.
+	if req.IsDefault != nil && *req.IsDefault {
+		if err := s.lockDefault(ctx, tenantID); err != nil {
+			return nil, err
+		}
+	}
 	if err := t.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND tenant_id = ?", id, tenantID).Take(&existing).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrNotFound
@@ -447,9 +454,6 @@ func (s *Service) UpdateBankAccount(ctx context.Context, schema, tenantID, id st
 		}
 	}
 	if req.IsDefault != nil && *req.IsDefault && !existing.IsDefault {
-		if err := s.lockDefault(ctx, tenantID); err != nil {
-			return nil, err
-		}
 		if err := t.Where("tenant_id = ? AND id != ?", tenantID, id).Updates(map[string]any{"is_default": false}).Error; err != nil {
 			return nil, fmt.Errorf("unset default: %w", err)
 		}
