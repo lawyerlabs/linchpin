@@ -226,9 +226,59 @@ func collectAPIRoutesFromSource(t *testing.T) []apiRoute {
 		}
 	}
 
+	if cliFinanceEdition {
+		routes = append(routes, collectFinanceCLIRoutes(t, fileSet)...)
+	}
+
 	sort.Slice(routes, func(i, j int) bool {
 		return routes[i].String() < routes[j].String()
 	})
+	return routes
+}
+
+func collectFinanceCLIRoutes(t *testing.T, fileSet *token.FileSet) []apiRoute {
+	t.Helper()
+	var routes []apiRoute
+	// Finance exposes a separate registration table. Check the commands ported to
+	// oli against it while the rest of the module is migrated.
+	finance, err := parser.ParseFile(fileSet, filepath.Join("..", "..", "ee", "finance", "module.go"), nil, 0)
+	require.NoError(t, err)
+	matched := map[apiRoute]bool{}
+	ast.Inspect(finance, func(node ast.Node) bool {
+		entry, ok := node.(*ast.CompositeLit)
+		if !ok || len(entry.Elts) == 0 {
+			return true
+		}
+		var route apiRoute
+		for _, element := range entry.Elts {
+			field, ok := element.(*ast.KeyValueExpr)
+			if !ok {
+				continue
+			}
+			name, ok := field.Key.(*ast.Ident)
+			if !ok {
+				continue
+			}
+			switch name.Name {
+			case "Method":
+				method, ok := field.Value.(*ast.SelectorExpr)
+				if ok {
+					route.Method = strings.ToUpper(strings.TrimPrefix(method.Sel.Name, "Method"))
+				}
+			case "Path":
+				route.Path = mustStringArg(t, field.Value)
+			}
+		}
+		if _, ok := financeCLICommands[route]; ok {
+			matched[route] = true
+			routes = append(routes, apiRoute{Method: route.Method, Path: "/api/v1/tenants/{tenantID}/modules/finance" + route.Path})
+		}
+		return true
+	})
+	for route := range financeCLICommands {
+		require.Truef(t, matched[route], "Finance route missing from module: %s", route)
+	}
+
 	return routes
 }
 
@@ -242,7 +292,7 @@ func collectImplementedCLIFlagSetCommands(t *testing.T) map[string]bool {
 
 	commands := map[string]bool{}
 	for _, path := range files {
-		if strings.HasSuffix(path, "_test.go") {
+		if strings.HasSuffix(path, "_test.go") || (!cliFinanceEdition && strings.HasSuffix(path, "_ee.go")) {
 			continue
 		}
 		file, err := parser.ParseFile(fileSet, path, nil, 0)
@@ -276,7 +326,13 @@ func collectImplementedCLIFlagSetCommands(t *testing.T) map[string]bool {
 
 func visitCLIContractTests(t *testing.T, visit func(ast.Node) bool) {
 	t.Helper()
-	for _, path := range []string{"cli_commands_test.go", "agent_runner_test.go"} {
+	paths := []string{"cli_commands_test.go", "agent_runner_test.go"}
+	if cliFinanceEdition {
+		editionTests, err := filepath.Glob("*_ee_test.go")
+		require.NoError(t, err)
+		paths = append(paths, editionTests...)
+	}
+	for _, path := range paths {
 		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
 		require.NoError(t, err)
 		ast.Inspect(file, visit)
@@ -655,7 +711,17 @@ func collectCLIReferenceExampleCommands(reference string) []string {
 	const marker = "go run ./cmd/oa "
 
 	var commands []string
+	inEE := false
 	for _, line := range strings.Split(reference, "\n") {
+		if line == "<!-- Begin EE CLI examples -->" {
+			inEE = true
+		}
+		if line == "<!-- End EE CLI examples -->" {
+			inEE = false
+		}
+		if inEE && !cliFinanceEdition {
+			continue
+		}
 		_, rawCommand, ok := strings.Cut(line, marker)
 		if !ok {
 			rawCommand, ok = strings.CutPrefix(strings.TrimSpace(line), "oli ")
@@ -772,6 +838,12 @@ func resolveKnownCLICommandPath(knownCommands map[string]bool, rawCommand string
 	return "", false
 }
 
+var financeCLICommands = map[apiRoute]string{
+	{"GET", "/ledger-checks"}:                     "ledger check",
+	{"POST", "/ledger/backfill"}:                  "ledger backfill",
+	{"POST", "/bank-accounts/{accountID}/import"}: "banking transactions import",
+}
+
 func cliCommandForRoute(route apiRoute) (string, bool) {
 	switch route {
 	case apiRoute{Method: "GET", Path: "/health"}:
@@ -787,6 +859,11 @@ func cliCommandForRoute(route apiRoute) (string, bool) {
 	apiPath, ok := strings.CutPrefix(route.Path, "/api/v1")
 	if !ok {
 		return "", false
+	}
+
+	if financePath, ok := strings.CutPrefix(apiPath, "/tenants/{tenantID}/modules/finance"); ok {
+		command, found := financeCLICommands[apiRoute{Method: route.Method, Path: financePath}]
+		return command, found
 	}
 
 	switch {

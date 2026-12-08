@@ -65,7 +65,7 @@ func (s *Service) UpdateDefaultCurrency(ctx context.Context, schemaName, tenantI
 	}
 	var out *Settings
 	err := s.repo.WithTransaction(ctx, func(ctx context.Context) error {
-		if err := s.requireSettingsPermission(ctx, schemaName, tenantID, userID); err != nil {
+		if err := s.RequireSettingsPermission(ctx, schemaName, tenantID, userID); err != nil {
 			return err
 		}
 		if err := s.repo.WriteDefaultCurrency(ctx, schemaName, tenantID, currency); err != nil {
@@ -112,7 +112,7 @@ func (s *Service) writePeriodLock(ctx context.Context, schemaName, tenantID, use
 	note = strings.TrimSpace(note)
 	var out *Settings
 	err := s.repo.WithTransaction(ctx, func(ctx context.Context) error {
-		if err := s.requireSettingsPermission(ctx, schemaName, tenantID, userID); err != nil {
+		if err := s.RequireSettingsPermission(ctx, schemaName, tenantID, userID); err != nil {
 			return err
 		}
 		if err := s.repo.WritePeriodLock(ctx, schemaName, tenantID, userID, action, lockDate, note); err != nil {
@@ -125,9 +125,9 @@ func (s *Service) writePeriodLock(ctx context.Context, schemaName, tenantID, use
 	return out, err
 }
 
-// requireSettingsPermission checks manage_settings against the actor's live role. It runs in the
+// RequireSettingsPermission checks manage_settings against the actor's live role. It runs in the
 // caller's transaction, so the membership lock it takes holds until the write commits.
-func (s *Service) requireSettingsPermission(ctx context.Context, schemaName, tenantID, userID string) error {
+func (s *Service) RequireSettingsPermission(ctx context.Context, schemaName, tenantID, userID string) error {
 	role, err := s.repo.ActorRole(ctx, schemaName, tenantID, userID)
 	if err != nil {
 		return err

@@ -37,6 +37,22 @@ POST /tenants/{tenantId}/modules/assistant/unlock/confirm
 
 Email unlock for the AI assistant. Owners and administrators only, interactive sessions only (API tokens get 403). Self-hosted installs only; hosted and public demo installs get 404. `start` takes `{"email":"..."}` and returns 202 `{"status":"code_sent"}`. `confirm` takes `{"email":"...","code":"123456"}`, verifies the receipt, stores it and enables the module, returning 204. Codes are single-use and enforced by the licensing authority. Status mapping: 400 bad input, 403 bad or used code, 429 rate limited, 502 send failed, 503 email not configured on the authority. The server never logs the email address.
 
+### Finance operator routes (EE)
+
+The routes below use the workspace's finance entitlement and the signed-in member's live permissions.
+
+```http
+GET /tenants/{tenantID}/modules/finance/ledger-checks
+POST /tenants/{tenantID}/modules/finance/ledger/backfill
+POST /tenants/{tenantID}/modules/finance/bank-accounts/{accountID}/import
+```
+
+Ledger checks require report access. The response includes reconciled totals and findings. A report containing restricted financial data returns 403.
+
+Owners and administrators can preview historical postings with `{"apply":false}` and apply them with `{"apply":true}`. The response gives invoice and payment counts (`would_post`, `posted`, `skipped`). A preview counts eligible visible records. Applying posts on the original dates and enforces ordinary ledger validation. Closed periods and documents with an existing unlinked journal entry are skipped. A posting failure rolls back the entire request. Repeating a successful request skips documents that already have linked entries.
+
+Bank import accepts the existing JSON row request or one multipart file named `file` of up to 10 MiB. Multipart supports generic CSV, OFX/QFX and camt.053. Optional query parameters are `format` (default `auto`), `dry_run` (default `false`), `skip_duplicates` (default `true`) and `all_or_nothing` (default `true`). The response includes row errors and a `committed` flag. A preview returns row outcomes without inserting transactions.
+
 ## Workspace agent members
 
 ```http

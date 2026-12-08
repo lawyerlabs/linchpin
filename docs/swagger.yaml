@@ -179,6 +179,22 @@ definitions:
       email:
         type: string
     type: object
+  finance.ledgerBackfillRequest:
+    properties:
+      apply:
+        type: boolean
+    type: object
+  github_com_lawyerlabs_linchpin_ee_finance_internal_accounting.BackfillResult:
+    properties:
+      apply:
+        type: boolean
+      posted:
+        type: integer
+      skipped:
+        type: integer
+      would_post:
+        type: integer
+    type: object
   github_com_lawyerlabs_linchpin_internal_ai.Attachment:
     properties:
       id:
@@ -6060,6 +6076,36 @@ paths:
       summary: Email a code to unlock the AI assistant
       tags:
       - Modules
+  /tenants/{tenantID}/modules/finance/ledger/backfill:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Set apply to true to post
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/finance.ledgerBackfillRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Invoice and payment counts
+          schema:
+            additionalProperties:
+              $ref: '#/definitions/github_com_lawyerlabs_linchpin_ee_finance_internal_accounting.BackfillResult'
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Preview or apply missing historical postings (EE finance)
+      tags:
+      - Finance
   /tenants/{tenantID}/plugins:
     get:
       description: Get all plugins available for a tenant with their enablement status

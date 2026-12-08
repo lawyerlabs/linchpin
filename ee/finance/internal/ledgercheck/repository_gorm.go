@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/lawyerlabs/linchpin/ee/finance/internal/accounting"
+	"github.com/lawyerlabs/linchpin/internal/contacts"
 	"github.com/lawyerlabs/linchpin/internal/database"
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
@@ -36,6 +38,33 @@ func (r *GORMRepository) tables(schemaName string, names ...string) (map[string]
 }
 
 func (r *GORMRepository) db_(ctx context.Context) *gorm.DB { return r.db.WithContext(ctx) }
+
+// RequireVisibility checks unposted documents too: a restricted invoice may have no ledger entry yet.
+func (r *GORMRepository) RequireVisibility(ctx context.Context, schema, tenantID, userID string) error {
+	visible, err := contacts.NewGORMRepository(r.db).VisibleMatterIDs(ctx, schema, tenantID, userID)
+	if err != nil {
+		return err
+	}
+	invoices, err := database.TenantTable(r.db.WithContext(ctx), schema, "invoices")
+	if err != nil {
+		return err
+	}
+	allocations, err := database.TenantTable(r.db.WithContext(ctx), schema, "payment_allocations")
+	if err != nil {
+		return err
+	}
+	allocated := allocations.Select("1").Where("payment_allocations.tenant_id = invoices.tenant_id AND payment_allocations.invoice_id = invoices.id")
+	var hidden bool
+	q := invoices.Select("1").Where("tenant_id = ? AND matter_id IS NOT NULL AND matter_id NOT IN (?)", tenantID, visible).
+		Where("status IN "+documentStatuses+" OR EXISTS (?)", allocated)
+	if err = r.db.WithContext(ctx).Raw("SELECT EXISTS (?)", q).Scan(&hidden).Error; err != nil {
+		return err
+	}
+	if hidden {
+		return accounting.ErrReportAccess
+	}
+	return nil
+}
 
 // SubLedgerBalances adds up what is still owed on open documents.
 func (r *GORMRepository) SubLedgerBalances(ctx context.Context, schemaName, tenantID string) (Balances, error) {
