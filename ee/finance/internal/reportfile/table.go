@@ -85,8 +85,43 @@ func ReportTable(name, period, currency string, report any) Table {
 		t.row([]string{"", "Period total"}, inflows, outflows, r.NetChange)
 		t.row([]string{"", "Opening cash", "", ""}, r.OpeningCash)
 		t.row([]string{"", "Closing cash", "", ""}, r.ClosingCash)
+	case accounting.ContactStatement:
+		t.Title = "Statement: " + r.ContactName
+		t.Columns, t.moneyFrom = []string{"Section", "Date", "Type", "Reference", "Amount", "Balance"}, 4
+		for _, section := range r.Sections {
+			label := statementSides[section.Side]
+			t.row([]string{label, r.StartDate, "Opening balance", "", ""}, section.Opening)
+			for _, line := range section.Lines {
+				t.row([]string{label, line.Date, statementKinds[line.Kind], line.Reference}, line.Amount, line.Balance)
+			}
+			t.row([]string{label, r.EndDate, "Closing balance", "", ""}, section.Closing)
+		}
+	case accounting.BalanceConfirmation:
+		t.Title = "Balance confirmation: " + r.ContactName
+		t.Columns, t.moneyFrom = []string{"Balance", "Current", "1–30 days", "31–60 days", "61–90 days", "Over 90 days", "Total"}, 1
+		t.ageRow("Receivable", r.Receivables)
+		t.ageRow("Payable", r.Payables)
+	case accounting.ContactBalancesReport:
+		t.Title = "Contact balances"
+		t.Columns, t.moneyFrom = []string{"Contact", "Receivable", "Payable"}, 1
+		for _, row := range r.Rows {
+			t.row([]string{row.ContactName}, row.Receivable, row.Payable)
+		}
+		t.row([]string{"Total"}, r.TotalReceivable, r.TotalPayable)
 	}
 	return t
+}
+
+var statementSides = map[string]string{"receivables": "Receivables", "payables": "Payables"}
+
+var statementKinds = map[string]string{
+	"invoice":                     "Invoice",
+	"credit_note":                 "Credit note",
+	"payment":                     "Payment",
+	"payment_reversal":            "Payment reversal",
+	"credit_application":          "Credit applied",
+	"credit_application_reversal": "Credit unapplied",
+	"void":                        "Void",
 }
 
 func (t *Table) row(labels []string, amounts ...decimal.Decimal) {

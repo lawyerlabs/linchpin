@@ -63,6 +63,14 @@ The default response is structured JSON. Use `format=table` for the display rows
 
 Aging groups outstanding balances by contact and days since the due date, in the firm's base currency. Cash flow shows opening cash, inflows, outflows and closing cash by cash account using posted ledger movements. Transfers between cash accounts appear on both accounts and net to zero across the firm.
 
+### Contact statements and balance confirmations (EE)
+
+With report permission, `GET /tenants/{tenantID}/modules/finance/contacts/{contactID}/statement?start_date=&end_date=` returns a contact's opening balance, dated invoices, credit notes, payments, payment reversals, credit applications and voids, running balances and closing balance, in the firm's base currency. Receivables and payables are separate sections; a contact of type `BOTH` gets both. Payables are positive when the firm owes the contact, as in aged payables. Same-day lines are ordered: documents, payments, credit applications, reversals, voids, then reference. A credit applied between two documents of the same contact nets to zero and is omitted.
+
+`GET .../contacts/{contactID}/balance-confirmation?as_of_date=` returns the contact's receivable and payable aging buckets on that date. `GET .../reports/contact-balances?as_of_date=` lists contacts with a non-zero receivable or payable.
+
+Opening balances use the aging on the day before `start_date`; closing balances and confirmations use the aging on `end_date` or `as_of_date`, so they equal the aging reports. Each endpoint accepts the same `format` values as the financial reports. A statement or confirmation is refused with 403 if activity on a matter the caller cannot see contributes to its opening balance, period lines or closing balance; the firm-wide list is refused if either aging report would be.
+
 ### Bank reconciliation drafts (EE)
 
 Use `GET /tenants/{tenantID}/modules/finance/bank-reconciliations/{id}?preview=true` to review an open statement and its outstanding ledger lines. Use `PUT` on the same resource to correct its statement date, opening balance and closing balance before completion. Supply the original `bank_account_id`. A later statement starts after the last completed statement and uses its closing balance as the opening balance.

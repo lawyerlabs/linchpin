@@ -5,7 +5,7 @@ import { api } from '#lib/api.ts';
 import { saveBlob } from '#lib/utils/saveBlob.ts';
 import ReportsPage from './+page.svelte';
 
-vi.mock('#lib/api.ts', () => ({ api: { requestModule: vi.fn(), fetchModuleFile: vi.fn() } }));
+vi.mock('#lib/api.ts', () => ({ api: { requestModule: vi.fn(), fetchModuleFile: vi.fn(), listContacts: vi.fn() } }));
 vi.mock('#lib/utils/saveBlob.ts', () => ({ saveBlob: vi.fn() }));
 
 const sample = { currency: 'CAD', columns: ['Contact', 'Total'], rows: [['Sample client', '123.45']] };
@@ -13,6 +13,7 @@ describe('Financial reports', () => {
 	beforeEach(() => {
 		page.url = new URL('http://localhost/finance/reports?tenant=firm1');
 		vi.mocked(api.requestModule).mockResolvedValue(sample);
+		vi.mocked(api.listContacts).mockResolvedValue([{ id: 'c1', name: 'Acme' }, { id: 'c2', name: 'Beta' }] as never);
 	});
 	afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
@@ -45,5 +46,22 @@ describe('Financial reports', () => {
 		resolve(new Blob());
 		await Promise.resolve();
 		expect(saveBlob).not.toHaveBeenCalled();
+	});
+
+	it('opens a contact statement from the link and downloads the same statement', async () => {
+		page.url = new URL('http://localhost/finance/reports?tenant=firm1&report=contact-statement&contact=c1');
+		vi.mocked(api.requestModule).mockResolvedValue({ ...sample, title: 'Statement: Acme' });
+		render(ReportsPage);
+		expect(await screen.findByRole('heading', { name: 'Statement: Acme' })).toBeVisible();
+		const path = '/api/v1/tenants/firm1/modules/finance/contacts/c1/statement?start_date=';
+		expect(api.requestModule).toHaveBeenCalledWith('GET', expect.stringContaining(path));
+		await fireEvent.change(screen.getByLabelText('Report'), { target: { value: 'balance-confirmation' } });
+		await waitFor(() => expect(api.requestModule).toHaveBeenCalledWith('GET', expect.stringMatching(/\/contacts\/c1\/balance-confirmation\?as_of_date=.*&format=table$/)));
+		await fireEvent.change(screen.getByLabelText('Contact'), { target: { value: '' } });
+		expect(await screen.findByRole('status')).toHaveTextContent('Choose a contact.');
+		vi.mocked(api.fetchModuleFile).mockResolvedValue(new Blob());
+		await fireEvent.change(screen.getByLabelText('Contact'), { target: { value: 'c2' } });
+		await fireEvent.click(await screen.findByRole('button', { name: 'Export CSV' }));
+		await waitFor(() => expect(api.fetchModuleFile).toHaveBeenCalledWith(expect.stringMatching(/\/contacts\/c2\/balance-confirmation\?as_of_date=.*&format=csv$/)));
 	});
 });
