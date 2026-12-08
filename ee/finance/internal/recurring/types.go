@@ -100,7 +100,18 @@ type RecurringInvoiceLine struct {
 	TaxCodeID          *string                `json:"tax_code_id,omitempty"`
 }
 
-// Validate returns a validation error or nil.
+// LineError reports a failure on one template line. Line is 1-based, in request order.
+// Err is the underlying cause and stays matchable with errors.Is.
+type LineError struct {
+	Line int
+	Err  error
+}
+
+func (e *LineError) Error() string { return fmt.Sprintf("line %d: %v", e.Line, e.Err) }
+
+func (e *LineError) Unwrap() error { return e.Err }
+
+// Validate returns a validation error or nil. A line failure is a *LineError.
 func (r *RecurringInvoice) Validate() error {
 	if r.Name == "" {
 		return fmt.Errorf("%w: name is required", ErrInvalid)
@@ -123,19 +134,26 @@ func (r *RecurringInvoice) Validate() error {
 	if len(r.Lines) == 0 {
 		return fmt.Errorf("%w: at least one line item is required", ErrInvalid)
 	}
-	for _, line := range r.Lines {
-		if line.Description == "" {
-			return fmt.Errorf("%w: line description is required", ErrInvalid)
+	for i, line := range r.Lines {
+		if err := line.validate(); err != nil {
+			return &LineError{Line: i + 1, Err: err}
 		}
-		if line.Quantity.LessThanOrEqual(decimal.Zero) {
-			return fmt.Errorf("%w: line quantity must be positive", ErrInvalid)
-		}
-		if line.DiscountPercent.IsNegative() || line.DiscountPercent.GreaterThan(decimal.NewFromInt(100)) {
-			return fmt.Errorf("%w: line discount must be between 0 and 100", ErrInvalid)
-		}
-		if line.UnitPrice.LessThan(decimal.Zero) {
-			return fmt.Errorf("%w: line unit price cannot be negative", ErrInvalid)
-		}
+	}
+	return nil
+}
+
+func (l RecurringInvoiceLine) validate() error {
+	if l.Description == "" {
+		return fmt.Errorf("%w: line description is required", ErrInvalid)
+	}
+	if l.Quantity.LessThanOrEqual(decimal.Zero) {
+		return fmt.Errorf("%w: line quantity must be positive", ErrInvalid)
+	}
+	if l.DiscountPercent.IsNegative() || l.DiscountPercent.GreaterThan(decimal.NewFromInt(100)) {
+		return fmt.Errorf("%w: line discount must be between 0 and 100", ErrInvalid)
+	}
+	if l.UnitPrice.LessThan(decimal.Zero) {
+		return fmt.Errorf("%w: line unit price cannot be negative", ErrInvalid)
 	}
 	return nil
 }
