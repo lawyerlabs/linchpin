@@ -196,8 +196,44 @@ func (r *GORMRepository) SetAIEnabled(ctx context.Context, tenantID string, enab
 	return r.setBooleanSetting(ctx, tenantID, "ai_enabled", enabled)
 }
 
-func (r *GORMRepository) SetFinanceAssistantProvider(ctx context.Context, tenantID string, enabled bool) error {
-	return r.setBooleanSetting(ctx, tenantID, "finance_assistant_provider", enabled)
+func (r *GORMRepository) SetFinanceAssistantProvider(ctx context.Context, enabled bool, event *TenantAuditEvent) (*Tenant, error) {
+	db, err := r.dbWithContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var updated *Tenant
+	err = db.Transaction(func(tx *gorm.DB) error {
+		var firm models.Tenant
+		err := tx.Select("id").Where("id = ? AND is_active", event.TenantID).
+			Clauses(clause.Locking{Strength: "UPDATE"}).Take(&firm).Error
+		if err == gorm.ErrRecordNotFound {
+			return ErrTenantNotFound
+		}
+		if err != nil {
+			return err
+		}
+		member, err := database.LockMemberAccess(tx, event.TenantID, event.ActorUserID, true)
+		if err != nil {
+			return err
+		}
+		if !member.IsActive || !GetRolePermissions(member.Role).CanManageSettings {
+			return ErrUserNotInTenant
+		}
+		repo := NewGORMRepository(tx)
+		if err := repo.setBooleanSetting(ctx, event.TenantID, "finance_assistant_provider", enabled); err != nil {
+			return err
+		}
+		event.Metadata["role"] = member.Role
+		if err := repo.CreateTenantAuditEvent(ctx, event); err != nil {
+			return err
+		}
+		updated, err = repo.GetTenant(ctx, event.TenantID)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
 }
 
 func (r *GORMRepository) setBooleanSetting(ctx context.Context, tenantID, key string, enabled bool) error {
@@ -208,7 +244,7 @@ func (r *GORMRepository) setBooleanSetting(ctx context.Context, tenantID, key st
 	result := db.Model(&models.Tenant{}).Where("id = ?", tenantID).Update("settings", gorm.Expr(
 		`jsonb_set(COALESCE(settings, '{}'::jsonb), ARRAY[?]::text[], to_jsonb(?::boolean))`, key, enabled))
 	if result.Error != nil {
-		return fmt.Errorf("update AI switch: %w", result.Error)
+		return fmt.Errorf("update %s: %w", key, result.Error)
 	}
 	if result.RowsAffected == 0 {
 		return ErrTenantNotFound

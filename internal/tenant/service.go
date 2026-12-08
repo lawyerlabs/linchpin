@@ -205,11 +205,13 @@ func (s *Service) SetAIEnabled(ctx context.Context, tenantID string, enabled boo
 	return s.GetTenant(ctx, tenantID)
 }
 
-func (s *Service) SetFinanceAssistantProvider(ctx context.Context, tenantID string, enabled bool) (*Tenant, error) {
-	if err := s.repo.SetFinanceAssistantProvider(ctx, tenantID, enabled); err != nil {
-		return nil, err
-	}
-	return s.GetTenant(ctx, tenantID)
+// SetFinanceAssistantProvider records the change and consent audit as one operation.
+func (s *Service) SetFinanceAssistantProvider(ctx context.Context, tenantID, actorID string, enabled bool) (*Tenant, error) {
+	return s.repo.SetFinanceAssistantProvider(ctx, enabled, &TenantAuditEvent{
+		ID: uuid.NewString(), TenantID: tenantID, ActorUserID: actorID,
+		Action: AuditActionTenantUpdated, TargetType: AuditTargetTenant, TargetID: tenantID,
+		Metadata: map[string]string{"finance_assistant_provider": fmt.Sprint(enabled)}, CreatedAt: time.Now(),
+	})
 }
 
 // UpdatePracticeProfile applies a partial update to the firm name, vertical and settings.

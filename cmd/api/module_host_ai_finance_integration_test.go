@@ -43,7 +43,7 @@ func TestAssistantInvoiceToolRechecksLiveAccess(t *testing.T) {
 
 	_, err = host.ReadTools(ctx)
 	require.ErrorIs(t, err, moduleapi.ErrFinanceSharingOff)
-	_, err = env.host.h.tenantService.SetFinanceAssistantProvider(ctx, env.tenant.ID, true)
+	_, err = env.host.h.tenantService.SetFinanceAssistantProvider(ctx, env.tenant.ID, env.user, true)
 	require.NoError(t, err)
 	tools, err := host.ReadTools(ctx)
 	require.NoError(t, err)
@@ -99,7 +99,7 @@ func TestAssistantInvoiceToolRechecksLiveAccess(t *testing.T) {
 	// A revoked opt-in during provider resolution must stop before any provider transmission.
 	model := &countingChatter{}
 	env.host.h.chatLLM = func(context.Context, string, string, string) (ai.Chatter, string, error) {
-		_, err := env.host.h.tenantService.SetFinanceAssistantProvider(ctx, env.tenant.ID, false)
+		_, err := env.host.h.tenantService.SetFinanceAssistantProvider(ctx, env.tenant.ID, env.user, false)
 		return model, "recording-test", err
 	}
 	_, err = host.FinanceChatModel(nil).ChatStream(ctx, ai.MatterAssistant, nil, nil, func(string) error { return nil })

@@ -66,6 +66,8 @@
 		currentPage,
 		readOnly = false,
 		financeSharing = false,
+		checkingFinanceSharing = false,
+		onfinancerefused,
 		onclose,
 		onroster
 	}: {
@@ -76,6 +78,8 @@
 		/** Module access is read-only: history is visible, sending is disabled. */
 		readOnly?: boolean;
 		financeSharing?: boolean;
+		checkingFinanceSharing?: boolean;
+		onfinancerefused: () => void;
 		onclose: () => void;
 		onroster: () => void;
 	} = $props();
@@ -138,19 +142,36 @@
 
 	async function reviewJournal(msg: Turn) {
 		const proposal = msg.journalProposal;
-		if (!proposal || reviewing || !$writableModules.has('finance')) return;
+		if (!proposal || reviewing || checkingFinanceSharing || !financeSharing || !$writableModules.has('finance')) return;
 		const firm = tenantID;
 		const version = ++reviewVersion;
 		reviewing = true;
+		let authorized = false;
 		try {
+			const [workspace, modules] = await Promise.all([api.getTenant(firm), api.listModules(firm)]);
+			if (version !== reviewVersion || tenantID !== firm || msg.journalProposal !== proposal) return;
+			if (workspace.finance_assistant_provider !== true || workspace.ai_enabled === false ||
+				!workspace.chat_agents?.some((item) => item.id === 'matter' && item.enabled && item.available) ||
+				!modules.some((item) => item.id === 'finance' && item.access.write) ||
+				!modules.some((item) => item.id === 'assistant' && item.access.write)) {
+				onfinancerefused();
+				return;
+			}
+			if (!financeSharing || checkingFinanceSharing) return;
+			authorized = true;
 			await goto(`/finance/journal?tenant=${encodeURIComponent(firm)}`);
-			if (version !== reviewVersion || tenantID !== firm || !financeSharing || msg.journalProposal !== proposal ||
+			if (version !== reviewVersion || tenantID !== firm || !financeSharing || checkingFinanceSharing || msg.journalProposal !== proposal ||
 				page.url.pathname !== '/finance/journal' || page.url.searchParams.get('tenant') !== firm) return;
 			journalProposalHandoff.set({ tenantID: firm, proposal });
 			msg.journalProposal = undefined;
 			onclose();
 		} catch (err) {
-			if (version === reviewVersion) msg.error = parseApiError(err);
+			if (version === reviewVersion) {
+				msg.journalProposal = undefined;
+				journalProposalHandoff.set(null);
+				if (authorized) msg.error = parseApiError(err);
+				else onfinancerefused();
+			}
 		} finally {
 			if (version === reviewVersion) reviewing = false;
 		}
@@ -252,7 +273,7 @@
 	async function send(retry = false) {
 		const command = !retry && !financeMode && COMMANDS.find((c) => c.name === input.trim());
 		if (command) return runCommand(command);
-		if (readOnly) return;
+		if (readOnly || (financeMode && (checkingFinanceSharing || !financeSharing))) return;
 		const msg = retry ? history.at(-2)?.content : input.trim();
 		const sentAttachments = retry ? (history.at(-2)?.attachments ?? []) : attachments;
 		if (!msg || !agent || loading) return;
@@ -317,6 +338,10 @@
 			}
 		} catch (err) {
 			if (controller !== ctrl) return;
+			if (financeMode && err instanceof HttpError && [401, 403, 404].includes(err.status)) {
+				onfinancerefused();
+				return;
+			}
 			if (ctrl.signal.aborted) {
 				reply.state = 'stopped';
 			} else {
@@ -503,7 +528,7 @@
 			<section class="chat-proposal grid gap-2" aria-label={m.assist_journalProposal()}>
 				<strong>{msg.journalProposal.description}</strong>
 				<div class="flex flex-wrap gap-2">
-					<Button size="sm" onclick={() => reviewJournal(msg)} disabled={reviewing || readOnly || !$writableModules.has('finance')}>
+					<Button size="sm" onclick={() => reviewJournal(msg)} disabled={reviewing || checkingFinanceSharing || !financeSharing || readOnly || !$writableModules.has('finance')}>
 						{m.assist_journalReview()}
 					</Button>
 					<Button size="sm" variant="ghost" onclick={() => (msg.journalProposal = undefined)}>
@@ -548,7 +573,7 @@
 
 <div class="chat-input-row">
 	{#if agent?.id === 'matter' && financeSharing && !readOnly}
-		<Button variant="outline" size="sm" class="mb-1 w-fit" onclick={toggleFinanceMode} aria-pressed={financeMode}>
+		<Button variant="outline" size="sm" class="mb-1 w-fit" onclick={toggleFinanceMode} disabled={checkingFinanceSharing} aria-pressed={financeMode}>
 			{m.assist_financeMode()}
 		</Button>
 	{/if}

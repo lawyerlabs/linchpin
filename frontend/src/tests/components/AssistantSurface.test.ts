@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { HttpError } from '#lib/errors.ts';
+import { goto } from '$app/navigation';
+import { get } from 'svelte/store';
+import { writableModules } from '#lib/stores/moduleWrite.ts';
+import { journalProposalHandoff } from '#lib/stores/journalProposal.ts';
 
 const mockApi = vi.hoisted(() => ({
 	getTenant: vi.fn(),
+	listModules: vi.fn(),
 	streamAIChat: vi.fn(),
 	streamAssistantChat: vi.fn(),
 	listAssistantConversations: vi.fn(),
@@ -40,6 +45,8 @@ async function openModule({ readOnly = false, agents = [matter, feedback, guide]
 beforeEach(() => {
 	vi.clearAllMocks();
 	localStorage.clear();
+	writableModules.set(new Set());
+	journalProposalHandoff.set(null);
 });
 afterEach(cleanup);
 
@@ -210,5 +217,38 @@ describe('assistant Finance mode', () => {
 			expect.objectContaining({ history: [], save_conversation: true })
 		]);
 		expect(JSON.stringify(payloads.slice(1))).not.toContain('Sensitive invoice');
+	});
+});
+
+
+describe('finance consent changes by another administrator', () => {
+	async function propose() {
+		writableModules.set(new Set(['finance']));
+		await openModule({ financeSharing: true });
+		mockApi.listModules.mockResolvedValue(['assistant', 'finance'].map((id) => ({ id, access: { write: true } })));
+		mockApi.streamAssistantChat.mockResolvedValueOnce({
+			text: 'Review the proposed entry.',
+			journal_proposal: { description: 'Private proposal', lines: [] }
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Finance mode' }));
+		await fireEvent.input(screen.getByRole('textbox'), { target: { value: 'Suggest a journal draft' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+		await screen.findByText('Private proposal');
+		mockApi.getTenant.mockResolvedValue({ chat_agents: [matter], finance_assistant_provider: false });
+	}
+
+	it('clears a previously visible proposal after the browser regains focus', async () => {
+		await propose();
+		await fireEvent(window, new Event('focus'));
+		await waitFor(() => expect(screen.queryByText('Private proposal')).not.toBeInTheDocument());
+		expect(screen.queryByRole('button', { name: 'Finance mode' })).not.toBeInTheDocument();
+	});
+
+	it('rechecks live consent before navigating to the journal even without a focus event', async () => {
+		await propose();
+		await fireEvent.click(screen.getByRole('button', { name: 'Review in Journal' }));
+		await waitFor(() => expect(screen.queryByText('Private proposal')).not.toBeInTheDocument());
+		expect(goto).not.toHaveBeenCalled();
+		expect(get(journalProposalHandoff)).toBeNull();
 	});
 });

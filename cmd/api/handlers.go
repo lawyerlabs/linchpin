@@ -1405,6 +1405,7 @@ func (h *Handlers) GetTenant(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	w.Header().Set("Cache-Control", "private, no-store")
 	respondJSON(w, http.StatusOK, tenantDetails{Tenant: visible, ChatAgents: h.chatAgents(r.Context(), tenantID, t.Settings, assigned), AIEnabled: t.Settings.AIOn(), FinanceAssistantProvider: t.Settings.FinanceAssistantProvider})
 }
 
@@ -1464,9 +1465,20 @@ func (h *Handlers) UpdateTenant(w http.ResponseWriter, r *http.Request) {
 			respondError(w, http.StatusForbidden, "Sign in to change finance provider sharing")
 			return
 		}
-		t, err = h.tenantService.SetFinanceAssistantProvider(r.Context(), tenantID, *on)
-		auditMetadata["finance_assistant_provider"] = fmt.Sprint(*on)
-	} else if on := req.AIEnabled; on != nil {
+		t, err := h.tenantService.SetFinanceAssistantProvider(r.Context(), tenantID, claims.UserID, *on)
+		switch {
+		case errors.Is(err, tenant.ErrUserNotInTenant):
+			respondError(w, http.StatusForbidden, "Insufficient permissions")
+		case errors.Is(err, tenant.ErrTenantNotFound):
+			respondError(w, http.StatusNotFound, "Tenant not found")
+		case err != nil:
+			respondError(w, http.StatusInternalServerError, "Failed to update finance provider sharing")
+		default:
+			respondJSON(w, http.StatusOK, visibleTenant(t))
+		}
+		return
+	}
+	if on := req.AIEnabled; on != nil {
 		if req.ChatAgent != nil || req.ChatRetentionDays != nil || req.Name != nil || req.Settings != nil || req.Vertical != nil {
 			respondError(w, http.StatusBadRequest, "Change the AI switch as a standalone update")
 			return

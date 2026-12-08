@@ -19,6 +19,7 @@
 	import { renderMarkdown } from '#lib/utils/markdown.ts';
 	import ChatStrip from '#lib/components/shell/ChatStrip.svelte';
 	import AssistantSurface from '#lib/components/AssistantSurface.svelte';
+	import { journalProposalHandoff } from '#lib/stores/journalProposal.ts';
 
 	interface HistoryMessage {
 		role: 'user' | 'assistant';
@@ -35,6 +36,7 @@
 	let { open = $bindable(false), assistant = null }: { open?: boolean; assistant?: { readOnly: boolean } | null } = $props();
 	let roster = $state<ChatAgent[]>([]);
 	let financeSharingTenant = $state<string>();
+	let checkingFinanceSharing = $state(false);
 	let input = $state('');
 	let loading = $state(false);
 	let history = $state<HistoryMessage[]>([]);
@@ -89,8 +91,15 @@
 		const update = (event: Event) => {
 			if ((event as CustomEvent<string>).detail === tenantID && open) void loadRoster();
 		};
+		const refocus = () => {
+			if (open && tenantID) void loadRoster();
+		};
 		window.addEventListener('chat-agents-updated', update);
-		return () => window.removeEventListener('chat-agents-updated', update);
+		window.addEventListener('focus', refocus);
+		return () => {
+			window.removeEventListener('chat-agents-updated', update);
+			window.removeEventListener('focus', refocus);
+		};
 	});
 
 	// Matches ai.MaxHistoryMessages on the server.
@@ -104,21 +113,41 @@
 	const sharedPage = $derived(followPage && guide ? currentPage : null);
 
 	$effect(() => {
-		if (open && tenantID) void loadRoster();
+		tenantID;
+		clearFinanceSharing();
 	});
 
+	$effect(() => {
+		if (open && tenantID) {
+			financeSharingTenant = undefined;
+			journalProposalHandoff.set(null);
+			void loadRoster();
+		}
+	});
+
+	function clearFinanceSharing() {
+		financeSharingTenant = undefined;
+		journalProposalHandoff.set(null);
+	}
+
 	async function loadRoster() {
+		const firm = tenantID;
 		const version = ++rosterLoad;
+		checkingFinanceSharing = true;
 		try {
-			const workspace = await api.getTenant(tenantID);
-			if (version !== rosterLoad) return;
+			const workspace = await api.getTenant(firm);
+			if (version !== rosterLoad || firm !== tenantID) return;
 			roster = workspace.chat_agents ?? [];
-			financeSharingTenant = workspace.finance_assistant_provider === true ? tenantID : undefined;
+			if (workspace.finance_assistant_provider === true) financeSharingTenant = firm;
+			else clearFinanceSharing();
 			guide = roster.find((item) => item.id === GUIDE && item.enabled && item.available);
 			rosterState = 'ready';
 		} catch {
-			if (version !== rosterLoad) return;
+			if (version !== rosterLoad || firm !== tenantID) return;
+			clearFinanceSharing();
 			rosterState = 'error';
+		} finally {
+			if (version === rosterLoad && firm === tenantID) checkingFinanceSharing = false;
 		}
 	}
 
@@ -240,7 +269,7 @@
 {#snippet panel()}
 		{#if assistant}
 			{#key tenantID}
-			<AssistantSurface tenantID={tenantID} financeSharing={financeSharingTenant === tenantID} agents={roster} pageContext={pageContext} currentPage={currentPage}
+			<AssistantSurface tenantID={tenantID} financeSharing={financeSharingTenant === tenantID} {checkingFinanceSharing} onfinancerefused={clearFinanceSharing} agents={roster} pageContext={pageContext} currentPage={currentPage}
 				readOnly={assistant.readOnly} onclose={() => (open = false)} onroster={loadRoster} />
 			{/key}
 		{:else}
