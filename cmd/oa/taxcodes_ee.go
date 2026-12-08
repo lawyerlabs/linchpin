@@ -1,3 +1,5 @@
+//go:build ee
+
 package main
 
 import (
@@ -97,7 +99,7 @@ func (c *apiClient) setDefaultTaxCode(ctx context.Context, tenantID, collection,
 
 func (a *cliApp) runTaxCodes(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New("tax-codes subcommand required")
+		return errors.New("taxcodes subcommand required")
 	}
 	cfg, client, err := a.loadAuthenticatedClient()
 	if err != nil {
@@ -106,7 +108,7 @@ func (a *cliApp) runTaxCodes(ctx context.Context, args []string) error {
 
 	switch args[0] {
 	case "list":
-		fs := flag.NewFlagSet("tax-codes list", flag.ContinueOnError)
+		fs := flag.NewFlagSet("taxcodes list", flag.ContinueOnError)
 		fs.SetOutput(a.stderr)
 		includeInactive := fs.Bool("include-inactive", false, "Include inactive tax codes")
 		asJSON := fs.Bool("json", false, "Output JSON")
@@ -124,7 +126,7 @@ func (a *cliApp) runTaxCodes(ctx context.Context, args []string) error {
 		return nil
 
 	case "defaults":
-		fs := flag.NewFlagSet("tax-codes defaults", flag.ContinueOnError)
+		fs := flag.NewFlagSet("taxcodes defaults", flag.ContinueOnError)
 		fs.SetOutput(a.stderr)
 		asJSON := fs.Bool("json", false, "Output JSON")
 		if err := fs.Parse(args[1:]); err != nil {
@@ -143,7 +145,7 @@ func (a *cliApp) runTaxCodes(ctx context.Context, args []string) error {
 		return nil
 
 	case "create":
-		fs := flag.NewFlagSet("tax-codes create", flag.ContinueOnError)
+		fs := flag.NewFlagSet("taxcodes create", flag.ContinueOnError)
 		fs.SetOutput(a.stderr)
 		code := fs.String("code", "", "Short code, for example HST13")
 		name := fs.String("name", "", "Display name")
@@ -182,7 +184,7 @@ func (a *cliApp) runTaxCodes(ctx context.Context, args []string) error {
 		return nil
 
 	case "update":
-		fs := flag.NewFlagSet("tax-codes update", flag.ContinueOnError)
+		fs := flag.NewFlagSet("taxcodes update", flag.ContinueOnError)
 		fs.SetOutput(a.stderr)
 		id := fs.String("id", "", "Tax code id")
 		name := fs.String("name", "", "New display name")
@@ -245,11 +247,11 @@ func (a *cliApp) runTaxCodes(ctx context.Context, args []string) error {
 		return nil
 
 	case "set-account-default":
-		return a.runSetDefaultTaxCode(ctx, cfg, client, "tax-codes set-account-default", "accounts", "account-id", args[1:])
+		return a.runSetDefaultTaxCode(ctx, cfg, client, "taxcodes set-account-default", "accounts", "account-id", args[1:])
 	case "set-contact-default":
-		return a.runSetDefaultTaxCode(ctx, cfg, client, "tax-codes set-contact-default", "contacts", "contact-id", args[1:])
+		return a.runSetDefaultTaxCode(ctx, cfg, client, "taxcodes set-contact-default", "contacts", "contact-id", args[1:])
 	default:
-		return fmt.Errorf("unknown tax-codes subcommand %q", args[0])
+		return fmt.Errorf("unknown taxcodes subcommand %q", args[0])
 	}
 }
 
@@ -319,4 +321,17 @@ func printTaxCodesTable(w io.Writer, codes []financeTaxCode) {
 		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%t\n", c.ID, c.Code, c.Name, c.Kind, c.Rate.String(), c.AppliesTo, c.ITCPercent.String(), c.IsActive)
 	}
 	_ = tw.Flush()
+}
+
+func init() {
+	editionCLICommands = append(editionCLICommands, editionCLICommand{
+		names: []string{"taxcodes", "tax-codes"}, run: (*cliApp).runTaxCodes, help: []string{
+			"  taxcodes list    List tax codes",
+			"  taxcodes defaults    List account and contact defaults",
+			"  taxcodes create    Create a tax code",
+			"  taxcodes update    Update a tax code",
+			"  taxcodes set-account-default    Set or clear an account default",
+			"  taxcodes set-contact-default    Set or clear a contact default",
+		},
+	})
 }

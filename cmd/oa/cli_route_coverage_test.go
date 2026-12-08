@@ -226,6 +226,19 @@ func collectAPIRoutesFromSource(t *testing.T) []apiRoute {
 		}
 	}
 
+	if cliFinanceEdition {
+		routes = append(routes, collectFinanceCLIRoutes(t, fileSet)...)
+	}
+
+	sort.Slice(routes, func(i, j int) bool {
+		return routes[i].String() < routes[j].String()
+	})
+	return routes
+}
+
+func collectFinanceCLIRoutes(t *testing.T, fileSet *token.FileSet) []apiRoute {
+	t.Helper()
+	var routes []apiRoute
 	// Finance exposes a separate registration table. Check the commands ported to
 	// oli against it while the rest of the module is migrated.
 	finance, err := parser.ParseFile(fileSet, filepath.Join("..", "..", "ee", "finance", "module.go"), nil, 0)
@@ -266,9 +279,6 @@ func collectAPIRoutesFromSource(t *testing.T) []apiRoute {
 		require.Truef(t, matched[route], "Finance route missing from module: %s", route)
 	}
 
-	sort.Slice(routes, func(i, j int) bool {
-		return routes[i].String() < routes[j].String()
-	})
 	return routes
 }
 
@@ -282,7 +292,7 @@ func collectImplementedCLIFlagSetCommands(t *testing.T) map[string]bool {
 
 	commands := map[string]bool{}
 	for _, path := range files {
-		if strings.HasSuffix(path, "_test.go") {
+		if strings.HasSuffix(path, "_test.go") || (!cliFinanceEdition && strings.HasSuffix(path, "_ee.go")) {
 			continue
 		}
 		file, err := parser.ParseFile(fileSet, path, nil, 0)
@@ -316,7 +326,13 @@ func collectImplementedCLIFlagSetCommands(t *testing.T) map[string]bool {
 
 func visitCLIContractTests(t *testing.T, visit func(ast.Node) bool) {
 	t.Helper()
-	for _, path := range []string{"cli_commands_test.go", "agent_runner_test.go"} {
+	paths := []string{"cli_commands_test.go", "agent_runner_test.go"}
+	if cliFinanceEdition {
+		editionTests, err := filepath.Glob("*_ee_test.go")
+		require.NoError(t, err)
+		paths = append(paths, editionTests...)
+	}
+	for _, path := range paths {
 		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
 		require.NoError(t, err)
 		ast.Inspect(file, visit)
@@ -695,7 +711,17 @@ func collectCLIReferenceExampleCommands(reference string) []string {
 	const marker = "go run ./cmd/oa "
 
 	var commands []string
+	inEE := false
 	for _, line := range strings.Split(reference, "\n") {
+		if line == "<!-- Begin EE CLI examples -->" {
+			inEE = true
+		}
+		if line == "<!-- End EE CLI examples -->" {
+			inEE = false
+		}
+		if inEE && !cliFinanceEdition {
+			continue
+		}
 		_, rawCommand, ok := strings.Cut(line, marker)
 		if !ok {
 			rawCommand, ok = strings.CutPrefix(strings.TrimSpace(line), "oli ")
@@ -813,12 +839,12 @@ func resolveKnownCLICommandPath(knownCommands map[string]bool, rawCommand string
 }
 
 var financeCLICommands = map[apiRoute]string{
-	{"GET", "/tax-codes"}:                     "tax-codes list",
-	{"GET", "/tax-codes/defaults"}:            "tax-codes defaults",
-	{"POST", "/tax-codes"}:                    "tax-codes create",
-	{"PUT", "/tax-codes/{taxCodeID}"}:         "tax-codes update",
-	{"PUT", "/accounts/{accountID}/tax-code"}: "tax-codes set-account-default",
-	{"PUT", "/contacts/{contactID}/tax-code"}: "tax-codes set-contact-default",
+	{"GET", "/tax-codes"}:                     "taxcodes list",
+	{"GET", "/tax-codes/defaults"}:            "taxcodes defaults",
+	{"POST", "/tax-codes"}:                    "taxcodes create",
+	{"PUT", "/tax-codes/{taxCodeID}"}:         "taxcodes update",
+	{"PUT", "/accounts/{accountID}/tax-code"}: "taxcodes set-account-default",
+	{"PUT", "/contacts/{contactID}/tax-code"}: "taxcodes set-contact-default",
 }
 
 func cliCommandForRoute(route apiRoute) (string, bool) {

@@ -85,15 +85,13 @@ func (a *cliApp) run(ctx context.Context, args []string) error {
 		return a.runContacts(ctx, args[1:])
 	case "email":
 		return a.runEmail(ctx, args[1:])
-	case "tax-codes":
-		return a.runTaxCodes(ctx, args[1:])
 	case "files":
 		return a.runFiles(ctx, args[1:])
 	case "help", "--help", "-h":
 		a.printUsage()
 		return nil
 	default:
-		return fmt.Errorf("unknown command %q", args[0])
+		return a.runEditionCommand(ctx, args[0], args[1:])
 	}
 }
 
@@ -205,12 +203,7 @@ func (a *cliApp) printUsage() {
 	_, _ = fmt.Fprintln(a.stdout, "  files download            Write file bytes to standard output")
 	_, _ = fmt.Fprintln(a.stdout, "  files unshare             Remove an additional destination")
 	_, _ = fmt.Fprintln(a.stdout, "  files share               Confirm an additional destination for a file")
-	_, _ = fmt.Fprintln(a.stdout, "  tax-codes list    List tax codes")
-	_, _ = fmt.Fprintln(a.stdout, "  tax-codes defaults    List account and contact defaults")
-	_, _ = fmt.Fprintln(a.stdout, "  tax-codes create    Create a tax code")
-	_, _ = fmt.Fprintln(a.stdout, "  tax-codes update    Update a tax code")
-	_, _ = fmt.Fprintln(a.stdout, "  tax-codes set-account-default    Set or clear an account default")
-	_, _ = fmt.Fprintln(a.stdout, "  tax-codes set-contact-default    Set or clear a contact default")
+	a.printEditionUsage()
 	_, _ = fmt.Fprintln(a.stdout, "")
 	_, _ = fmt.Fprintln(a.stdout, "Environment overrides:")
 	_, _ = fmt.Fprintln(a.stdout, "  OA_BASE_URL, OA_API_TOKEN, OA_TENANT_ID")

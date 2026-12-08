@@ -415,14 +415,20 @@ Stop with Ctrl+C or SIGTERM. The runner cancels its in-flight HTTP request and a
 
 ## Finance tax codes
 
+Build the EE CLI with `make build-ee-cli` and put `bin/ee` on your PATH.
+
 These commands require the Finance module in the configured workspace.
 Listing requires report access. Creating, updating and setting defaults require permission to manage Finance settings.
 
+<!-- Begin EE CLI examples -->
+
 ```bash
-oli tax-codes list --include-inactive --json
-oli tax-codes defaults
-oli tax-codes create --code HST13 --name "HST 13%" --kind TAXABLE --rate 13
-oli tax-codes update --id <tax-code-id> --rate 13.5 --rate-effective-from 2027-01-01
-oli tax-codes set-account-default --account-id <account-id> --tax-code-id <tax-code-id>
-oli tax-codes set-contact-default --contact-id <contact-id> --clear
+oli taxcodes list --include-inactive --json
+oli taxcodes defaults
+oli taxcodes create --code HST13 --name "HST 13%" --kind TAXABLE --rate 13
+oli taxcodes update --id <tax-code-id> --rate 13.5 --rate-effective-from 2027-01-01
+oli taxcodes set-account-default --account-id <account-id> --tax-code-id <tax-code-id>
+oli taxcodes set-contact-default --contact-id <contact-id> --clear
 ```
+
+<!-- End EE CLI examples -->
