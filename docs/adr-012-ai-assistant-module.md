@@ -198,9 +198,26 @@ both. The installation ID is generated and bound in the database on first start,
 is optional: without it the email unlock still works and the install never calls `/v1/check`. Every installed
 licensed module (assistant and finance) needs a verified receipt; there is no bypass, so finance needs a token.
 
+### Official release builds (2026-12-07)
+
+Release images and binaries build with `-tags "official assistant"`. `official` pins the licensing authority:
+setting `LINCHPIN_LICENSING_URL` or `LINCHPIN_LICENSING_PUBLIC_KEY` stops startup, so the override exists only for
+test and developer builds. `assistant` registers only `ee/assistant` (`internal/modules/imports_assistant.go`), so
+release images ship the assistant locked until email unlock and do not include Finance; `ee` builds still register
+both. The migrator carries the same tags so the assistant's migrations run. Use of the shipped assistant is licensed
+by ee/LICENSE section 6; bypassing the licence check voids that grant (section 7).
+
 ### Unlock ownership (2026-12-06)
 
 - The email unlock handlers (`cmd/api/handlers_unlock.go`) and the licensing authority (`cmd/licensing`) stay in core.
   They are licensing plumbing, not AI logic. Any module can reuse them, and only `modules.PerpetualModule` ties them to
   the assistant.
 - The module does not implement the unlock. Core checks the receipt and gates module routes.
+
+### Shared email codes (2026-12-07)
+
+The licensing authority also serves `/v1/codes/start` and `/v1/codes/verify` for other apps that need an emailed
+one-time code (login, sign-up or feature unlock). It runs in the same binary, database and container and reuses the
+unlock code generation, hashing, attempt lock, rate limits and SMTP account. Each app is registered with its own key,
+sender, subject and optional consent label; leads are kept only for apps with a label. Codes of both kinds share one
+`email_codes` table keyed by scope. The `/v1/unlock/*` contract and receipts are unchanged.

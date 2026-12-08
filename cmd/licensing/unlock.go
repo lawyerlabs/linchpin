@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/lawyerlabs/linchpin/internal/email"
 	"github.com/lawyerlabs/linchpin/internal/modules"
 	gomail "github.com/wneessen/go-mail"
@@ -52,16 +53,32 @@ func readUnlock(w http.ResponseWriter, r *http.Request) (unlockRequest, bool) {
 	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&u)
 	installation, ierr := uuid.Parse(u.Installation)
 	workspace, werr := uuid.Parse(u.Workspace)
-	if err != nil || ierr != nil || werr != nil || len(u.Email) > maxEmailLength {
-		return u, false
-	}
-	addr, err := mail.ParseAddress(u.Email)
-	if err != nil || addr.Name != "" || addr.Address != strings.TrimSpace(u.Email) {
+	email, ok := normalizeEmail(u.Email)
+	if err != nil || ierr != nil || werr != nil || !ok {
 		return u, false
 	}
 	// Canonical forms, so {braced}, urn:uuid: and upper-case IDs name the same scope as the receipt.
-	u.Installation, u.Workspace, u.Email = installation.String(), workspace.String(), strings.ToLower(addr.Address)
+	u.Installation, u.Workspace, u.Email = installation.String(), workspace.String(), email
 	return u, true
+}
+
+// normalizeEmail accepts one bare address and lower-cases it, so limits, codes and leads match one address.
+func normalizeEmail(s string) (string, bool) {
+	if len(s) > maxEmailLength {
+		return "", false
+	}
+	addr, err := mail.ParseAddress(s)
+	if err != nil || addr.Name != "" || addr.Address != strings.TrimSpace(s) {
+		return "", false
+	}
+	return strings.ToLower(addr.Address), true
+}
+
+func unlockScope(u unlockRequest) string { return "unlock:" + u.Installation + ":" + u.Workspace }
+
+func unlockMessage(code string) email.Message {
+	return email.Message{Subject: "Your Linchpin AI unlock code",
+		Text: "Your code to unlock the Linchpin AI assistant is " + code + ". It expires in 10 minutes.\n\nIf you did not ask for this code, ignore this email."}
 }
 
 func (a *authority) unlockStart(w http.ResponseWriter, r *http.Request) {
@@ -74,11 +91,17 @@ func (a *authority) unlockStart(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "email unlock is not configured", http.StatusServiceUnavailable)
 		return
 	}
-	if !a.allowStart(r, u.Email) {
+	if !a.allowStart(r, "", u.Email) {
 		w.Header().Set("Retry-After", "600")
 		http.Error(w, "too many unlock requests", http.StatusTooManyRequests)
 		return
 	}
+	a.sendCode(w, r, "unlock", unlockScope(u), u.Email, nil, unlockMessage)
+}
+
+// sendCode stores a fresh code for (scope, to), mails it and writes the response.
+// from overrides the configured sender; nil keeps it. what names the caller in logs and must not be personal data.
+func (a *authority) sendCode(w http.ResponseWriter, r *http.Request, what, scope, to string, from *mail.Address, render func(code string) email.Message) {
 	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
 	salt := make([]byte, 16)
 	if _, serr := rand.Read(salt); err != nil || serr != nil {
@@ -86,17 +109,19 @@ func (a *authority) unlockStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	code := fmt.Sprintf("%06d", n.Int64())
-	if err := a.saveCode(r.Context(), u, salt, hashCode(a.pepper, salt, code), time.Now().Add(codeTTL)); err != nil {
+	if err := a.saveCode(r.Context(), scope, to, salt, hashCode(a.pepper, salt, code), time.Now().Add(codeTTL)); err != nil {
 		http.Error(w, "store unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	if err := a.send(r.Context(), u.Email, code); err != nil {
+	msg := render(code)
+	msg.To = to
+	if err := a.send(r.Context(), from, msg); err != nil {
 		// go-mail send errors carry the recipient address, so log only their SMTP reply code.
 		var se *gomail.SendError
 		if errors.As(err, &se) {
-			log.Printf("send unlock code failed (SMTP reply %d)", se.ErrorCode())
+			log.Printf("send %s code failed (SMTP reply %d)", what, se.ErrorCode())
 		} else {
-			log.Print("send unlock code failed before an SMTP reply")
+			log.Printf("send %s code failed before an SMTP reply", what)
 		}
 		http.Error(w, "email unavailable", http.StatusBadGateway)
 		return
@@ -114,7 +139,7 @@ func (a *authority) unlockConfirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g := modules.Grant{Scope: modules.Scope{Installation: u.Installation, Workspace: u.Workspace, Module: modules.PerpetualModule}, Active: true, Revision: 1, Issued: time.Now().Unix(), Perpetual: true}
-	err := a.confirmCode(r.Context(), u, func(salt, hash []byte) bool { return hmac.Equal(hashCode(a.pepper, salt, u.Code), hash) })
+	err := a.confirmCode(r.Context(), unlockScope(u), u.Email, u.Code, func(tx pgx.Tx) error { return recordUnlockLead(r.Context(), tx, u) })
 	if errors.Is(err, errBadCode) {
 		http.Error(w, err.Error(), http.StatusForbidden)
 		return
@@ -133,9 +158,10 @@ func (a *authority) unlockConfirm(w http.ResponseWriter, r *http.Request) {
 }
 
 // allowStart spends one token per IP (IPv6 /64), per email and from the global send cap.
-func (a *authority) allowStart(r *http.Request, email string) bool {
+// prefix separates each app's buckets from unlock's ("") and from other apps'.
+func (a *authority) allowStart(r *http.Request, prefix, email string) bool {
 	// Global cap first, so a request it refuses does not spend the victim email's token.
-	return a.sendLimit.allow("") && a.ipLimit.allow(ipKey(a.clientIP.Resolve(r))) && a.emailLimit.allow(email)
+	return a.sendLimit.allow("") && a.ipLimit.allow(prefix+ipKey(a.clientIP.Resolve(r))) && a.emailLimit.allow(prefix+email)
 }
 
 // hashCode keys the HMAC with the server pepper and the request salt, so a database copy alone cannot brute-force codes.
@@ -246,13 +272,17 @@ func (a *authority) configureUnlock(sender email.MailSender) error {
 	return nil
 }
 
-func smtpSender(c *email.SMTPConfig, sender email.MailSender) func(context.Context, string, string) error {
-	return func(_ context.Context, to, code string) error {
-		m, err := email.NewMsg(c, email.Message{To: to, Subject: "Your Linchpin AI unlock code",
-			Text: "Your code to unlock the Linchpin AI assistant is " + code + ". It expires in 10 minutes.\n\nIf you did not ask for this code, ignore this email."})
+// smtpSender sends through the authority's SMTP account; a non-nil from replaces the configured sender.
+func smtpSender(c *email.SMTPConfig, sender email.MailSender) func(context.Context, *mail.Address, email.Message) error {
+	return func(_ context.Context, from *mail.Address, msg email.Message) error {
+		cfg := *c
+		if from != nil {
+			cfg.FromEmail, cfg.FromName = from.Address, from.Name
+		}
+		m, err := email.NewMsg(&cfg, msg)
 		if err != nil {
 			return err
 		}
-		return sender.SendMail(c, m)
+		return sender.SendMail(&cfg, m)
 	}
 }

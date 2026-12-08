@@ -95,8 +95,8 @@ type Licensing struct {
 	client                    *http.Client
 }
 
-// The official authority. Installs use it unless both settings override it; rotating its signing key needs a
-// release that updates DefaultLicensingPublicKey.
+// The official authority. Official builds always use it; other builds use it unless both settings override it.
+// Rotating its signing key needs a release that updates DefaultLicensingPublicKey.
 const (
 	DefaultLicensingURL       = "https://licensing.lawyerxlabs.com"
 	DefaultLicensingPublicKey = "FcmQuM4aB7Bdsrn4fJUDeKsZWw2TS/GYDdICgvISMeY="
@@ -108,13 +108,9 @@ var ErrNoCredential = errors.New("this module needs an installation credential")
 // OpenLicensing resolves the authority, key, credential and installation ID, and binds the ID in the database.
 // Licensing is always on: an install with no settings uses the official authority and a generated ID.
 func OpenLicensing(ctx context.Context, pool *pgxpool.Pool) (*Licensing, error) {
-	base, encoded := os.Getenv("LINCHPIN_LICENSING_URL"), os.Getenv("LINCHPIN_LICENSING_PUBLIC_KEY")
-	if (base == "") != (encoded == "") {
-		// A URL with the official key, or a key with the official URL, would reject every receipt.
-		return nil, errors.New("set both LINCHPIN_LICENSING_URL and LINCHPIN_LICENSING_PUBLIC_KEY, or neither to use the official authority")
-	}
-	if base == "" {
-		base, encoded = DefaultLicensingURL, DefaultLicensingPublicKey
+	base, encoded, err := licensingAuthority()
+	if err != nil {
+		return nil, err
 	}
 	u, err := url.Parse(base)
 	key, ke := base64.StdEncoding.DecodeString(encoded)
@@ -139,6 +135,23 @@ func OpenLicensing(ctx context.Context, pool *pgxpool.Pool) (*Licensing, error) 
 		return nil, err
 	}
 	return &Licensing{pool: pool, installation: installation, base: strings.TrimRight(u.String(), "/"), key: key, token: token, client: &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+}
+
+// licensingAuthority returns the authority URL and base64 public key from the environment or the official defaults.
+func licensingAuthority() (base, encoded string, err error) {
+	base, encoded = os.Getenv("LINCHPIN_LICENSING_URL"), os.Getenv("LINCHPIN_LICENSING_PUBLIC_KEY")
+	// Disabling this check does not license ee code; see ee/LICENSE section 7.
+	if OfficialBuild && (base != "" || encoded != "") {
+		return "", "", errors.New("official Linchpin builds use only the official licensing service; unset LINCHPIN_LICENSING_URL and LINCHPIN_LICENSING_PUBLIC_KEY")
+	}
+	if (base == "") != (encoded == "") {
+		// A URL with the official key, or a key with the official URL, would reject every receipt.
+		return "", "", errors.New("set both LINCHPIN_LICENSING_URL and LINCHPIN_LICENSING_PUBLIC_KEY, or neither to use the official authority")
+	}
+	if base == "" {
+		return DefaultLicensingURL, DefaultLicensingPublicKey, nil
+	}
+	return base, encoded, nil
 }
 
 func (l *Licensing) scope(workspace, id string) Scope { return Scope{l.installation, workspace, id} }
