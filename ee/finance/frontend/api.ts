@@ -223,6 +223,74 @@ export interface ApplyCreditInput {
 	allocations: CreditAllocation[];
 }
 
+export type PaymentType = 'RECEIVED' | 'MADE';
+
+export interface PaymentAllocation {
+	id: string;
+	payment_id: string;
+	invoice_id: string;
+	amount: Decimal;
+	effective_date?: string | null;
+}
+
+export interface Payment {
+	id: string;
+	payment_number: string;
+	payment_type: PaymentType;
+	contact_id?: string | null;
+	payment_date: string;
+	amount: Decimal;
+	currency: string;
+	exchange_rate: Decimal;
+	base_amount: Decimal;
+	payment_method?: string | null;
+	bank_account?: string | null;
+	reference?: string | null;
+	notes?: string | null;
+	journal_entry_id?: string | null;
+	reversal_of_payment_id?: string | null;
+	reversed_by_payment_id?: string | null;
+	reversed_at?: string | null;
+	reversal_reason?: string | null;
+	created_at: string;
+	allocations: PaymentAllocation[];
+}
+
+export interface PaymentAllocationInput {
+	invoice_id: string;
+	amount: string;
+}
+
+export interface CreatePaymentInput {
+	request_id?: string;
+	payment_type: PaymentType;
+	contact_id?: string;
+	payment_date: string;
+	amount: string;
+	currency?: string;
+	exchange_rate?: string;
+	payment_method?: string;
+	bank_account?: string;
+	reference?: string;
+	notes?: string;
+	allocations?: PaymentAllocationInput[];
+}
+
+export interface ReversePaymentInput {
+	payment_date: string;
+	reason: string;
+	reference?: string;
+	notes?: string;
+}
+
+export interface PaymentFilter {
+	type?: PaymentType;
+	contact_id?: string;
+	invoice_id?: string;
+	from_date?: string;
+	to_date?: string;
+}
+
 const base = (tenantId: string) => `/api/v1/tenants/${encodeURIComponent(tenantId)}/modules/finance`;
 
 export const financeApi = {
@@ -286,6 +354,30 @@ export const financeApi = {
 		api.requestModule<CreditApplication[]>('POST', `${base(tenantId)}/invoices/${encodeURIComponent(creditNoteId)}/credit-applications`, input),
 	unapplyCredit: (tenantId: string, applicationId: string) =>
 		api.requestModule<void>('DELETE', `${base(tenantId)}/credit-applications/${encodeURIComponent(applicationId)}`),
+	listPayments: (tenantId: string, filter?: PaymentFilter) => {
+		const params = new URLSearchParams();
+		if (filter?.type) params.set('type', filter.type);
+		if (filter?.contact_id) params.set('contact_id', filter.contact_id);
+		if (filter?.invoice_id) params.set('invoice_id', filter.invoice_id);
+		if (filter?.from_date) params.set('from_date', filter.from_date);
+		if (filter?.to_date) params.set('to_date', filter.to_date);
+		const qs = params.toString();
+		return api.requestModule<Payment[]>('GET', `${base(tenantId)}/payments${qs ? '?' + qs : ''}`);
+	},
+	listUnallocatedPayments: (tenantId: string, type?: PaymentType) =>
+		api.requestModule<Payment[]>('GET', `${base(tenantId)}/payments/unallocated${type ? '?type=' + type : ''}`),
+	getPayment: (tenantId: string, id: string) =>
+		api.requestModule<Payment>('GET', `${base(tenantId)}/payments/${encodeURIComponent(id)}`),
+	createPayment: (tenantId: string, input: CreatePaymentInput) =>
+		api.requestModule<Payment>('POST', `${base(tenantId)}/payments`, input),
+	allocatePayment: (tenantId: string, id: string, input: PaymentAllocationInput) =>
+		api.requestModule<Payment>('POST', `${base(tenantId)}/payments/${encodeURIComponent(id)}/allocate`, input),
+	reversePayment: (tenantId: string, id: string, input: ReversePaymentInput) =>
+		api.requestModule<{ original_payment: Payment; reversal_payment: Payment }>(
+			'POST',
+			`${base(tenantId)}/payments/${encodeURIComponent(id)}/reverse`,
+			input
+		),
 	downloadInvoicePdf: (tenantId: string, id: string, invoiceNumber: string) =>
 		api.downloadModuleFile(`${base(tenantId)}/invoices/${encodeURIComponent(id)}/pdf`, `${invoiceNumber}.pdf`)
 };
