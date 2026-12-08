@@ -438,3 +438,70 @@ func TestMatchTransactionHiddenMatterNotFound(t *testing.T) {
 
 	_ = time.Now() // suppress import
 }
+
+// TestMatchUnallocatedPaymentSucceeds verifies that matching a bank transaction
+// to a payment with no invoice allocations succeeds (item 2: NOT EXISTS shape
+// must not drop unallocated payments).
+func TestMatchUnallocatedPaymentSucceeds(t *testing.T) {
+	e := newLedgerEnv(t)
+	acct := e.bankAcctWithGL(t)
+	txns := importTxns(e, t, acct.ID, []map[string]any{
+		txnRow("2026-11-05", "300.00", "CAD", "ext-unalloc-1"),
+	})
+	txID := txns[0].ID
+
+	// bare payment — zero allocations
+	pmt := e.unallocatedPayment(t, "300.00", "2026-11-05")
+
+	status, out := e.do(http.MethodPost, "/bank-transactions/"+txID+"/match",
+		fmt.Sprintf(`{"payment_id":%q}`, pmt.ID))
+	require.Equal(t, http.StatusNoContent, status, string(out))
+}
+
+// TestReconciliationHiddenMatter403 verifies that buildStatementProof returns
+// 403 when a transaction in scope belongs to a restricted matter the caller
+// cannot see (accounting.ErrReportAccess path).
+func TestReconciliationHiddenMatter403(t *testing.T) {
+	e := newLedgerEnv(t)
+	revGLID := e.account(fmt.Sprintf("4%03d", time.Now().UnixNano()%900+100), "REVENUE")
+	acct := e.bankAcctWithGL(t)
+
+	// Import and categorize a transaction so it gets a journal entry.
+	txns := importTxns(e, t, acct.ID, []map[string]any{
+		txnRow("2026-10-15", "500.00", "CAD", "recon-hidden-1"),
+	})
+	txID := txns[0].ID
+	catBody := fmt.Sprintf(`{"bank_account_id":%q,"transaction_ids":[%q],"gl_account_id":%q}`, acct.ID, txID, revGLID)
+	status, out := e.do(http.MethodPost, "/bank-transactions/categorize", catBody)
+	require.Equal(t, http.StatusOK, status, string(out))
+
+	// Retrieve the journal entry id.
+	status, out = e.do(http.MethodGet, "/bank-transactions/"+txID, "")
+	require.Equal(t, http.StatusOK, status, string(out))
+	var txDoc bankTransactionDoc
+	require.NoError(t, json.Unmarshal(out, &txDoc))
+	require.NotNil(t, txDoc.JournalEntryID)
+
+	// Seed a restricted matter and link the journal entry to it.
+	restricted := true
+	_, matterID := e.seedClient(t, "CUSTOMER", &restricted)
+	require.NoError(t, e.db.Exec(
+		fmt.Sprintf(`INSERT INTO %s.finance_journal_evidence (journal_entry_id, matter_id, tenant_id, document_id, linked_by) VALUES (?,?,?,?,?)`, e.schema),
+		*txDoc.JournalEntryID, matterID, e.tenant.ID, uuid.NewString(), e.user,
+	).Error)
+
+	// Create a reconciliation covering this transaction.
+	recBody := fmt.Sprintf(`{
+		"bank_account_id":%q,
+		"statement_date":"2026-10-31",
+		"opening_balance":"0.00",
+		"closing_balance":"500.00"
+	}`, acct.ID)
+	rec := e.createReconciliation(t, recBody, http.StatusCreated)
+
+	// An "accountant" who cannot see the restricted matter gets 403 on complete.
+	other := e.as("accountant")
+	status, out = other.do(http.MethodPost, "/bank-reconciliations/"+rec.ID+"/complete",
+		`{"outstanding_line_ids":[]}`)
+	require.Equal(t, http.StatusForbidden, status, string(out))
+}

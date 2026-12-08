@@ -11,10 +11,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"github.com/lawyerlabs/linchpin/ee/finance/internal/accounting"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/payments"
 	"github.com/lawyerlabs/linchpin/internal/contacts"
 	"github.com/lawyerlabs/linchpin/internal/database"
@@ -362,38 +364,29 @@ func (s *Service) MatchTransaction(ctx context.Context, schema, tenantID, userID
 	if err != nil {
 		return err
 	}
-	// Verify the payment is visible (not on a hidden matter).
-	payments, err := s.table(ctx, schema, "payments")
-	if err != nil {
-		return err
-	}
-	visiblePayment := s.db.WithContext(ctx).Session(&gorm.Session{NewDB: true}).
-		Table("(" + payments.Where("tenant_id = ? AND id = ?", tenantID, payStr).
-			ToSQL(func(tx *gorm.DB) *gorm.DB { return tx.Find(nil) }) + ") AS p").
-		Select("1")
-	_ = visiblePayment // used below directly
 
-	// Use an UPDATE + WHERE to atomically set the match; check rows affected.
-	bt, err := s.table(ctx, schema, "bank_transactions")
+	// Payment must exist, belong to this tenant, and not be on a hidden matter.
+	payTbl, err := database.QualifiedTable(schema, "payments")
 	if err != nil {
 		return err
 	}
-	// Payment must exist and not be hidden.
-	payTbl, _ := database.QualifiedTable(schema, "payments")
 	payAllocs, _ := database.QualifiedTable(schema, "payment_allocations")
 	payInvoices, _ := database.QualifiedTable(schema, "invoices")
-	paymentVisible := "EXISTS (SELECT 1 FROM " + payTbl + " p" +
-		" LEFT JOIN " + payAllocs + " pa ON pa.payment_id = p.id AND pa.tenant_id = p.tenant_id" +
-		" LEFT JOIN " + payInvoices + " i ON i.id = pa.invoice_id AND i.tenant_id = p.tenant_id" +
-		" WHERE p.id = ? AND p.tenant_id = ?" +
-		" GROUP BY p.id HAVING BOOL_AND(i.matter_id IS NULL OR i.matter_id IN (?)))"
 	matterIDs, err := contacts.NewGORMRepository(s.db).VisibleMatterIDs(ctx, schema, tenantID, userID)
 	if err != nil {
 		return err
 	}
+	// Same NOT EXISTS shape used in visible() and listPaymentCandidates for consistency.
+	paymentVisible := "EXISTS (SELECT 1 FROM " + payTbl + " p WHERE p.id = ? AND p.tenant_id = ?)" +
+		" AND NOT EXISTS (SELECT 1 FROM " + payAllocs + " pa" +
+		" JOIN " + payInvoices + " i ON i.id = pa.invoice_id AND i.tenant_id = pa.tenant_id" +
+		" WHERE pa.payment_id = ? AND pa.tenant_id = ?" +
+		" AND i.matter_id IS NOT NULL AND i.matter_id NOT IN (?))"
+
+	// Use an UPDATE + WHERE to atomically set the match; check rows affected.
 	res := q.Where("bank_transactions.id = ? AND bank_transactions.tenant_id = ? AND bank_transactions.status = ? AND bank_transactions.journal_entry_id IS NULL",
 		transactionID, tenantID, StatusUnmatched).
-		Where(paymentVisible, payStr, tenantID, matterIDs).
+		Where(paymentVisible, payStr, tenantID, payStr, tenantID, matterIDs).
 		Updates(map[string]any{
 			"matched_payment_id": payStr,
 			"status":             StatusMatched,
@@ -406,7 +399,6 @@ func (s *Service) MatchTransaction(ctx context.Context, schema, tenantID, userID
 	if res.RowsAffected == 0 {
 		return conflict("transaction is already matched or not found")
 	}
-	_ = bt
 	return nil
 }
 
@@ -434,7 +426,7 @@ func (s *Service) UnmatchTransaction(ctx context.Context, schema, tenantID, user
 		return conflict("reconciled transaction cannot be unmatched")
 	}
 
-	// Check for a transfer pair and lock the counterpart too.
+	// Check for a transfer pair and lock the counterpart too (must also be visible).
 	transferTbl, err := s.table(ctx, schema, "bank_transfer_matches")
 	if err != nil {
 		return err
@@ -452,6 +444,23 @@ func (s *Service) UnmatchTransaction(ctx context.Context, schema, tenantID, user
 		}
 		ids = append(ids, counterID)
 		sort.Strings(ids)
+
+		// Lock both rows through the visibility scope; if the counterparty is hidden, refuse.
+		q2, err := s.visible(ctx, schema, tenantID, userID)
+		if err != nil {
+			return err
+		}
+		var locked []BankTransaction
+		if err := q2.Clauses(clause.Locking{Strength: "UPDATE", Table: clause.Table{Name: "bank_transactions"}}).
+			Where("bank_transactions.id IN ? AND bank_transactions.tenant_id = ? AND bank_transactions.status = ? AND bank_transactions.journal_entry_id IS NULL",
+				ids, tenantID, StatusMatched).
+			Order("bank_transactions.id").Find(&locked).Error; err != nil {
+			return fmt.Errorf("lock transfer pair: %w", err)
+		}
+		if len(locked) != len(ids) {
+			// Counterparty exists but is on a hidden matter.
+			return accounting.ErrReportAccess
+		}
 	}
 
 	bt, err := s.table(ctx, schema, "bank_transactions")
@@ -516,7 +525,7 @@ func (s *Service) MatchJournal(ctx context.Context, schema, tenantID, transactio
 			tenantID, journalNumber).
 		Where("b.id = ? AND b.currency = ? AND journal_entry_lines.debit_amount - journal_entry_lines.credit_amount = ? AND journal_entry_lines.debit_amount <> journal_entry_lines.credit_amount",
 			tx.BankAccountID, tx.Currency, tx.Amount).
-		Clauses(clause.Locking{Strength: "SHARE"}).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
 		Limit(2).Find(&lines).Error; err != nil {
 		return fmt.Errorf("find journal line: %w", err)
 	}
@@ -534,6 +543,10 @@ func (s *Service) MatchJournal(ctx context.Context, schema, tenantID, transactio
 		"journal_line_id": lines[0].ID,
 		"matched_by":      actor,
 	}).Error; err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return conflict("transaction or journal line is already matched")
+		}
 		return fmt.Errorf("create bank journal match: %w", err)
 	}
 	bt, err := s.table(ctx, schema, "bank_transactions")
@@ -667,11 +680,18 @@ func (s *Service) MatchTransfer(ctx context.Context, schema, tenantID, userID, t
 	if res.RowsAffected != 2 {
 		return conflict("one or both transactions are already matched")
 	}
-	return linkTbl.Create(map[string]any{
+	if err := linkTbl.Create(map[string]any{
 		"tenant_id":                   tenantID,
 		"transaction_id":              transactionID,
 		"counterparty_transaction_id": counterpartyID,
-	}).Error
+	}).Error; err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return ErrTransferDuplicateLink
+		}
+		return fmt.Errorf("create transfer link: %w", err)
+	}
+	return nil
 }
 
 // ---- Suggestions / Auto-match ----

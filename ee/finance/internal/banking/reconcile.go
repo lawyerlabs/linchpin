@@ -446,29 +446,35 @@ func (s *Service) buildStatementProof(ctx context.Context, schema, tenantID, use
 		Cleared     bool             `gorm:"column:cleared"`
 	}
 
-	// Amount: if account currency == base, use base_debit-base_credit; else use debit-credit in account currency.
+	// Amount: if account currency == base, use base_debit-base_credit; else bind currency as arg.
 	var amountExpr string
+	var amountArgs []any
 	if strings.EqualFold(acct.Currency, baseCcy) {
 		amountExpr = "l.base_debit - l.base_credit"
 	} else {
-		amountExpr = "CASE WHEN l.currency = '" + acct.Currency + "' THEN l.debit_amount - l.credit_amount END"
+		amountExpr = "CASE WHEN l.currency = ? THEN l.debit_amount - l.credit_amount END"
+		amountArgs = []any{acct.Currency}
 	}
 
 	clearedExpr := "EXISTS(SELECT 1 FROM " + btTbl + " b" +
 		" LEFT JOIN " + payTbl + " p ON p.id = b.matched_payment_id AND p.tenant_id = b.tenant_id" +
-		" WHERE b.tenant_id = '" + tenantID + "' AND b.bank_account_id = '" + rec.BankAccountID + "'" +
-		" AND b.transaction_date <= '" + rec.StatementDate.Format("2006-01-02") + "'" +
+		" WHERE b.tenant_id = ? AND b.bank_account_id = ?" +
+		" AND b.transaction_date <= ?" +
 		" AND b.status IN ('MATCHED','RECONCILED')" +
 		" AND ((b.journal_entry_id = j.id AND b.currency = l.currency AND b.amount = l.debit_amount - l.credit_amount) OR p.journal_entry_id = j.id))"
+	clearedArgs := []any{tenantID, rec.BankAccountID, rec.StatementDate}
+
+	selectExpr := "l.id, j.entry_number, j.entry_date, j.description, " + amountExpr + " AS amount, " + clearedExpr + " AS cleared"
+	selectArgs := append(amountArgs, clearedArgs...)
 
 	var lines []ledgerLine
-	if err := db.Table(jelTbl+" AS l").
-		Select("l.id, j.entry_number, j.entry_date, j.description, "+amountExpr+" AS amount, "+clearedExpr+" AS cleared").
+	q := db.Table(jelTbl+" AS l").
+		Select(selectExpr, selectArgs...).
 		Joins("JOIN "+jeTbl+" j ON j.id = l.journal_entry_id AND j.tenant_id = l.tenant_id").
 		Where("l.account_id = ? AND l.tenant_id = ? AND j.entry_date <= ? AND j.status IN ?",
 			acct.GLAccountID, tenantID, rec.StatementDate, accounting.LedgerJournalStatuses).
-		Order("j.entry_date, j.entry_number, l.id").
-		Scan(&lines).Error; err != nil {
+		Order("j.entry_date, j.entry_number, l.id")
+	if err := q.Scan(&lines).Error; err != nil {
 		return nil, fmt.Errorf("load journal lines: %w", err)
 	}
 	for _, line := range lines {
