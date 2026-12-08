@@ -11,7 +11,7 @@ A test (`TestNoCoreInternalImports`) fails if any package depends on core `inter
   - `001_chat_history.sql`: `public.chat_conversations`, `public.chat_turns` (with `attachments`) and their indexes.
   - `002_product_feedback_receipts.sql`: `public.product_feedback_receipts`, one row per approved feedback send.
 - `Module.DraftGenerator`: writes ADR-010 agent drafts through `AIServices.DraftModel()` with core's former prompt and
-  part order (JSON metadata, then a `Source document:<id> (<name>)` label and the file for each document). The host
+  part order (JSON metadata, then a `Source document:<id> ("<name>")` label (the name Go-quoted, so it cannot inject lines) and the file for each document). The host
   keeps access checks, limits, the attempt reservation and revalidation.
 - Routes, mounted by the host at `/api/v1/tenants/{tenantID}/modules/assistant/...` behind the licensing gate (404
   when not entitled, 403 for writes when read-only):
