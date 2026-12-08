@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/accounting"
+	"github.com/lawyerlabs/linchpin/ee/finance/internal/assets"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/banking"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/hst"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/invoicing"
@@ -178,6 +179,14 @@ func mapError(err error) (int, string) {
 		return http.StatusBadRequest, err.Error()
 	case errors.Is(err, hst.ErrConflict):
 		return http.StatusConflict, err.Error()
+	case errors.Is(err, assets.ErrNotFound):
+		return http.StatusNotFound, "Asset not found"
+	case errors.Is(err, assets.ErrInvalid):
+		return http.StatusBadRequest, err.Error()
+	case errors.Is(err, assets.ErrStateConflict):
+		return http.StatusConflict, err.Error()
+	case errors.Is(err, assets.ErrAccountingInvalid):
+		return http.StatusBadRequest, err.Error()
 	case errors.Is(err, tenant.ErrUserNotInTenant), errors.Is(err, tenant.ErrTenantNotFound):
 		return http.StatusForbidden, "Finance access denied"
 	}
