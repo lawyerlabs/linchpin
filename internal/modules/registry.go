@@ -17,6 +17,13 @@ func (r Registry) Register(m moduleapi.Module) {
 	if _, ok := r[m.ID]; ok {
 		panic("duplicate module " + m.ID)
 	}
+	names := make(map[string]bool, len(m.Jobs))
+	for _, job := range m.Jobs {
+		if !moduleIDPattern.MatchString(job.Name) || job.Every <= 0 || job.Run == nil || names[job.Name] {
+			panic("invalid or duplicate job on module " + m.ID)
+		}
+		names[job.Name] = true
+	}
 	r[m.ID] = m
 }
 

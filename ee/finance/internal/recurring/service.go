@@ -82,6 +82,12 @@ func (s *Service) Create(ctx context.Context, schema, tenantID, userID string, r
 		return nil, err
 	}
 
+	if err := s.repo.requireWritableMatter(ctx, schema, tenantID, userID, ri.MatterID); err != nil {
+		return nil, err
+	}
+	if ri.MatterID != nil {
+		ri.MatterScheduleApprovedBy = &userID
+	}
 	if err := s.repo.insert(ctx, schema, ri); err != nil {
 		return nil, err
 	}
@@ -137,9 +143,15 @@ func (s *Service) List(ctx context.Context, schema, tenantID, userID string, act
 
 // Update applies a partial update to a template.
 func (s *Service) Update(ctx context.Context, schema, tenantID, userID, id string, req *UpdateRecurringInvoiceRequest) (*RecurringInvoice, error) {
+	if _, err := s.repo.lockWritable(ctx, schema, tenantID, userID, id); err != nil {
+		return nil, err
+	}
 	ri, err := s.Get(ctx, schema, tenantID, userID, id)
 	if err != nil {
 		return nil, err
+	}
+	if ri.MatterScheduleApprovedBy != nil {
+		ri.MatterScheduleApprovedBy = &userID
 	}
 	if req.Name != nil {
 		ri.Name = *req.Name
@@ -211,7 +223,10 @@ func (s *Service) Update(ctx context.Context, schema, tenantID, userID, id strin
 
 // Delete removes a template.
 func (s *Service) Delete(ctx context.Context, schema, tenantID, userID, id string) error {
-	return s.repo.delete(ctx, schema, tenantID, userID, id)
+	if _, err := s.repo.lockWritable(ctx, schema, tenantID, userID, id); err != nil {
+		return err
+	}
+	return s.repo.delete(ctx, schema, tenantID, id)
 }
 
 // Pause deactivates a template.
@@ -226,21 +241,20 @@ func (s *Service) Resume(ctx context.Context, schema, tenantID, userID, id strin
 
 // Generate creates one invoice from the template whether or not it is due.
 func (s *Service) Generate(ctx context.Context, schema, tenantID, userID, id string) (*GenerationResult, error) {
-	return s.generate(ctx, schema, tenantID, userID, id, nil)
+	return s.generate(ctx, schema, tenantID, userID, id, nil, false)
 }
 
 // GenerateDue generates invoices for all due templates of one tenant in one go.
-// The scheduler calls this; it is idempotent on the same day because we lock the template
-// and check the due date again under the lock.
+// This is an explicit operator action. Scheduled runs have their own daily limit.
 func (s *Service) GenerateDue(ctx context.Context, schema, tenantID, userID string, asOf time.Time) ([]GenerationResult, error) {
-	ids, err := s.repo.dueIDs(ctx, schema, tenantID, asOf)
+	ids, err := s.repo.dueIDs(ctx, schema, tenantID, asOf, false)
 	if err != nil {
 		return nil, fmt.Errorf("list due recurring invoices: %w", err)
 	}
 
 	results := make([]GenerationResult, 0, len(ids))
 	for _, id := range ids {
-		result, err := s.generate(ctx, schema, tenantID, userID, id, &asOf)
+		result, err := s.generate(ctx, schema, tenantID, userID, id, &asOf, false)
 		if errors.Is(err, errNotDue) {
 			continue
 		}
@@ -253,15 +267,42 @@ func (s *Service) GenerateDue(ctx context.Context, schema, tenantID, userID stri
 	return results, nil
 }
 
+// GenerateScheduled creates at most one draft per approved template and firm
+// calendar date. The host rolls back the firm run on any unexpected failure.
+func (s *Service) GenerateScheduled(ctx context.Context, schema, tenantID, actorID string, today time.Time) (bool, error) {
+	if actorID == "" {
+		return false, errors.New("scheduled generation requires an actor")
+	}
+	ids, err := s.repo.dueIDs(ctx, schema, tenantID, today, true)
+	if err != nil {
+		return false, err
+	}
+	generated := false
+	for _, id := range ids {
+		_, err := s.generate(ctx, schema, tenantID, actorID, id, &today, true)
+		if errors.Is(err, errNotDue) || errors.Is(err, ErrNotFound) || errors.Is(err, invoicing.ErrScheduledMatterMissing) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		generated = true
+	}
+	return generated, nil
+}
+
 // errNotDue means the template was updated between listing and locking.
 var errNotDue = errors.New("recurring invoice is no longer due")
 
 // generate creates one invoice and advances the schedule atomically under the row lock.
-func (s *Service) generate(ctx context.Context, schema, tenantID, userID, id string, dueBy *time.Time) (*GenerationResult, error) {
+func (s *Service) generate(ctx context.Context, schema, tenantID, userID, id string, dueBy *time.Time, scheduled bool) (*GenerationResult, error) {
 	// Lock the template, check due date, create invoice, advance schedule — all in the same tx.
-	ri, err := s.repo.lockByID(ctx, schema, tenantID, userID, id)
+	ri, err := s.repo.lockByID(ctx, schema, tenantID, userID, id, scheduled)
 	if err != nil {
 		return nil, err
+	}
+	if scheduled && (!ri.IsDue(*dueBy) || ri.LastScheduledDate != nil && !ri.LastScheduledDate.Before(*dueBy)) {
+		return nil, errNotDue
 	}
 	if !ri.IsActive {
 		return nil, ErrInactive
@@ -285,7 +326,7 @@ func (s *Service) generate(ctx context.Context, schema, tenantID, userID, id str
 		}
 	}
 
-	inv, err := s.inv.Create(ctx, schema, tenantID, userID, &invoicing.CreateInvoiceRequest{
+	req := &invoicing.CreateInvoiceRequest{
 		InvoiceType:  invoicing.InvoiceType(ri.InvoiceType),
 		MatterID:     ri.MatterID,
 		ContactID:    ri.ContactID,
@@ -296,7 +337,15 @@ func (s *Service) generate(ctx context.Context, schema, tenantID, userID, id str
 		Reference:    ri.Reference,
 		Notes:        ri.Notes,
 		Lines:        lineReqs,
-	})
+	}
+	create := s.inv.Create
+	var scheduledDay *time.Time
+	if scheduled {
+		scheduledDay = dueBy
+		req.IssueDate, req.DueDate = *dueBy, dueBy.AddDate(0, 0, ri.PaymentTermsDays)
+		create = s.inv.CreateScheduledDraft
+	}
+	inv, err := create(ctx, schema, tenantID, userID, req)
 	if err != nil {
 		return nil, fmt.Errorf("create invoice: %w", err)
 	}
@@ -304,11 +353,11 @@ func (s *Service) generate(ctx context.Context, schema, tenantID, userID, id str
 	// Advance one period, as legacy does: an overdue template catches up one missed invoice per run
 	// instead of silently skipping periods.
 	nextDate := ri.CalculateNextDate(ri.NextGenerationDate)
-	if err := s.repo.advanceAfterGeneration(ctx, schema, tenantID, id, nextDate, now); err != nil {
+	if err := s.repo.advanceAfterGeneration(ctx, schema, tenantID, id, nextDate, now, scheduledDay); err != nil {
 		return nil, fmt.Errorf("advance schedule: %w", err)
 	}
 	if err := s.repo.linkInvoice(ctx, schema, inv.ID, id); err != nil {
-		return nil, fmt.Errorf("link recurring invoice: %w", err)
+		return nil, fmt.Errorf("link generated invoice: %w", err)
 	}
 
 	return &GenerationResult{

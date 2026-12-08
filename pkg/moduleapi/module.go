@@ -4,11 +4,13 @@ package moduleapi
 import (
 	"context"
 	"io/fs"
+	"time"
 )
 
 // A migration filesystem contains ordered, immutable *.sql files relative to its root.
 type Module struct {
 	Routes       []Route
+	Jobs         []Job
 	ID           string
 	Version      string
 	Capabilities []string
@@ -34,4 +36,21 @@ type NavigationEntry struct {
 
 type Host interface {
 	Register(Module)
+}
+
+// Job runs for each active firm with current write access to the module.
+// The host starts a transaction, serializes replicas per firm and job, and rolls
+// back all callbacks when Run returns an error. Run must finish before returning.
+type Job struct {
+	Name  string
+	Every time.Duration
+	Run   func(context.Context, Services, JobRun) error
+}
+
+// JobRun describes a firm and its non-login module actor. Today represents the
+// firm's local calendar date as UTC midnight so it can be compared with SQL DATEs.
+type JobRun struct {
+	WorkspaceID string
+	ActorID     string
+	Today       time.Time
 }

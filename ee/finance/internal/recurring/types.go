@@ -69,6 +69,9 @@ type RecurringInvoice struct {
 	UpdatedAt          time.Time              `json:"updated_at"`
 	Lines              []RecurringInvoiceLine `gorm:"-" json:"lines"`
 
+	MatterScheduleApprovedBy *string    `json:"-"`
+	LastScheduledDate        *time.Time `json:"-"`
+
 	// Email fields stored but not yet sent; kept for future use.
 	SendEmailOnGeneration  bool   `json:"send_email_on_generation"`
 	EmailTemplateType      string `json:"email_template_type,omitempty"`

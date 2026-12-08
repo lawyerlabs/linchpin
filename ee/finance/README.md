@@ -79,3 +79,20 @@ env -u DATABASE_URL go test -race -tags 'ee integration' ./ee/finance/...
 env -u DATABASE_URL go test -race -tags 'ee integration' ./cmd/api -run '^TestFinance'
 go test -tags ee ./ee/finance/... ./internal/modules/...
 ```
+
+### Recurring invoice automation
+
+The API checks due schedules at startup and every five minutes for firms with
+active Finance write access. On each firm calendar date, including weekends,
+each eligible template can advance one overdue period. The date comes from the
+firm's company time zone, with UTC used for an empty setting. Invalid time zones stop that firm’s run until corrected. Each generated
+invoice is a draft linked to its template and matter. The firm audit identifies
+the firm’s non-login Finance automation actor without listing invoice or matter details.
+
+An active template is a firm-owned schedule. For a matter-linked template,
+creation, source verification against a matter-linked invoice, or an authorized
+resume checks that the person can write to the matter and records their user ID with the schedule. Older matter-linked
+templates without that approval need an authorized resume. Changes to an
+approved template record the person who made them. Held templates,
+paused templates and templates with a removed matter are skipped. Access to a
+generated draft is governed by the linked matter's current restrictions.
