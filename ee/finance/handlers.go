@@ -17,6 +17,7 @@ import (
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/banking"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/invoicing"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/payments"
+	"github.com/lawyerlabs/linchpin/ee/finance/internal/quotes"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/taxcodes"
 	"github.com/lawyerlabs/linchpin/internal/auth"
 	"github.com/lawyerlabs/linchpin/internal/contacts"
@@ -150,6 +151,12 @@ func mapError(err error) (int, string) {
 		return http.StatusConflict, err.Error()
 	case errors.Is(err, banking.ErrIdempotencyConflict):
 		return http.StatusConflict, "Idempotency key was already used with a different request payload"
+	case errors.Is(err, quotes.ErrNotFound):
+		return http.StatusNotFound, "Quote not found"
+	case errors.Is(err, quotes.ErrInvalid):
+		return http.StatusBadRequest, err.Error()
+	case errors.Is(err, quotes.ErrStateConflict), errors.Is(err, quotes.ErrAlreadyConverted), errors.Is(err, quotes.ErrNotAccepted):
+		return http.StatusConflict, err.Error()
 	case errors.Is(err, tenant.ErrUserNotInTenant), errors.Is(err, tenant.ErrTenantNotFound):
 		return http.StatusForbidden, "Finance access denied"
 	}
