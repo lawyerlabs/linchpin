@@ -49,6 +49,26 @@ func (s *Service) lockWritableMatter(ctx context.Context, schema, tenantID, user
 	return err
 }
 
+// ErrScheduledMatterMissing means a firm-owned schedule refers to a removed matter.
+var ErrScheduledMatterMissing = errors.New("scheduled invoice matter missing")
+
+func (s *Service) lockScheduledMatter(ctx context.Context, schema, tenantID string, matterID *string) error {
+	if matterID == nil {
+		return nil
+	}
+	matters, err := s.table(ctx, schema, "matters")
+	if err != nil {
+		return err
+	}
+	var id string
+	err = matters.Select("id").Where("tenant_id = ? AND id = ?", tenantID, *matterID).
+		Clauses(clause.Locking{Strength: "SHARE"}).Take(&id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrScheduledMatterMissing
+	}
+	return err
+}
+
 func (s *Service) loadLines(ctx context.Context, schema string, inv *Invoice) error {
 	lines, err := s.table(ctx, schema, "invoice_lines")
 	if err != nil {

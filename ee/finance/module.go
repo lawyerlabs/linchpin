@@ -4,6 +4,7 @@ import (
 	"embed"
 	"io/fs"
 	"net/http"
+	"time"
 
 	"github.com/lawyerlabs/linchpin/pkg/moduleapi"
 )
@@ -37,6 +38,7 @@ func Register(h moduleapi.Host) { h.Register(Module()) }
 func Module() moduleapi.Module {
 	return moduleapi.Module{
 		ID:      ID,
+		Jobs:    []moduleapi.Job{{Name: "recurring-invoices", Every: 5 * time.Minute, Run: runRecurringInvoices}},
 		Version: Version,
 		Navigation: []moduleapi.NavigationEntry{
 			{Label: "Quotes", Path: "/finance/quotes"},

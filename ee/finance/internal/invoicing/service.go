@@ -32,6 +32,21 @@ func NewService(tx *gorm.DB, ledger *accounting.Service, taxes taxcodes.LineReso
 
 // Create saves a draft document with a generated number.
 func (s *Service) Create(ctx context.Context, schema, tenantID, userID string, req *CreateInvoiceRequest) (*Invoice, error) {
+	return s.create(ctx, schema, tenantID, userID, req, false)
+}
+
+// CreateScheduledDraft is for a firm-owned schedule already approved under a
+// matter write lock. It retains the matter link and creates only a draft.
+func (s *Service) CreateScheduledDraft(ctx context.Context, schema, tenantID, actorID string, req *CreateInvoiceRequest) (*Invoice, error) {
+	return s.create(ctx, schema, tenantID, actorID, req, true)
+}
+
+func (s *Service) create(ctx context.Context, schema, tenantID, userID string, req *CreateInvoiceRequest, scheduled bool) (*Invoice, error) {
+	if scheduled {
+		if err := s.lockScheduledMatter(ctx, schema, tenantID, req.MatterID); err != nil {
+			return nil, err
+		}
+	}
 	if _, err := uuid.Parse(req.ContactID); err != nil {
 		return nil, invalid("contact_id must be a valid UUID")
 	}
@@ -112,8 +127,10 @@ func (s *Service) Create(ctx context.Context, schema, tenantID, userID string, r
 	}
 	inv.Calculate()
 
-	if err := s.lockWritableMatter(ctx, schema, tenantID, userID, inv.MatterID); err != nil {
-		return nil, err
+	if !scheduled {
+		if err := s.lockWritableMatter(ctx, schema, tenantID, userID, inv.MatterID); err != nil {
+			return nil, err
+		}
 	}
 	if err := s.insert(ctx, schema, inv); err != nil {
 		return nil, err

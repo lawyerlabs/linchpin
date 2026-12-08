@@ -21,6 +21,9 @@ type moduleHost struct {
 }
 
 func (host moduleHost) Transaction(ctx context.Context, fn func(moduleapi.Transaction) error) error {
+	if job := host.jobTransaction(ctx); job != nil {
+		return fn(job)
+	}
 	claims, ok := auth.GetClaims(ctx)
 	if !ok || claims.TenantID == "" {
 		return errors.New("authenticated workspace required")

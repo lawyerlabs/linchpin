@@ -153,12 +153,13 @@ func (r *repository) update(ctx context.Context, schema string, ri *RecurringInv
 			"name": ri.Name, "contact_id": ri.ContactID, "frequency": ri.Frequency,
 			"end_date": ri.EndDate, "payment_terms_days": ri.PaymentTermsDays,
 			"reference": ri.Reference, "notes": ri.Notes, "updated_at": ri.UpdatedAt,
-			"send_email_on_generation": ri.SendEmailOnGeneration,
-			"email_template_type":      ri.EmailTemplateType,
-			"recipient_email_override": ri.RecipientEmailOverride,
-			"attach_pdf_to_email":      ri.AttachPDFToEmail,
-			"email_subject_override":   ri.EmailSubjectOverride,
-			"email_message":            ri.EmailMessage,
+			"matter_schedule_approved_by": ri.MatterScheduleApprovedBy,
+			"send_email_on_generation":    ri.SendEmailOnGeneration,
+			"email_template_type":         ri.EmailTemplateType,
+			"recipient_email_override":    ri.RecipientEmailOverride,
+			"attach_pdf_to_email":         ri.AttachPDFToEmail,
+			"email_subject_override":      ri.EmailSubjectOverride,
+			"email_message":               ri.EmailMessage,
 		})
 	if res.Error != nil {
 		return fmt.Errorf("update recurring invoice: %w", res.Error)
@@ -182,12 +183,8 @@ func (r *repository) deleteLines(ctx context.Context, schema, id string) error {
 }
 
 // delete removes a template (and its lines via ON DELETE CASCADE).
-func (r *repository) delete(ctx context.Context, schema, tenantID, userID, id string) error {
+func (r *repository) delete(ctx context.Context, schema, tenantID, id string) error {
 	t, err := r.table(ctx, schema, "recurring_invoices")
-	if err != nil {
-		return err
-	}
-	t, err = r.visible(ctx, t, schema, tenantID, userID)
 	if err != nil {
 		return err
 	}
@@ -201,38 +198,61 @@ func (r *repository) delete(ctx context.Context, schema, tenantID, userID, id st
 	return nil
 }
 
-// setActive updates is_active on a template.
+// setActive pauses or resumes a visible schedule. An authorized resume also
+// approves matter-linked schedules that predate automated generation.
 func (r *repository) setActive(ctx context.Context, schema, tenantID, userID, id string, active bool) error {
+	ri, err := r.lockWritable(ctx, schema, tenantID, userID, id)
+	if err != nil {
+		return err
+	}
 	t, err := r.table(ctx, schema, "recurring_invoices")
 	if err != nil {
 		return err
 	}
-	t, err = r.visible(ctx, t, schema, tenantID, userID)
+	values := map[string]any{"is_active": active, "updated_at": time.Now()}
+	if active && ri.MatterID != nil {
+		values["matter_schedule_approved_by"] = userID
+	}
+	return t.Where("id = ? AND tenant_id = ?", id, tenantID).Updates(values).Error
+}
+
+func (r *repository) lockWritable(ctx context.Context, schema, tenantID, userID, id string) (*RecurringInvoice, error) {
+	ri, err := r.lockByID(ctx, schema, tenantID, userID, id, false)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	res := t.Where("id = ? AND tenant_id = ?", id, tenantID).
-		Updates(map[string]any{"is_active": active, "updated_at": time.Now()})
-	if res.Error != nil {
-		return fmt.Errorf("set active: %w", res.Error)
+	if err := r.requireWritableMatter(ctx, schema, tenantID, userID, ri.MatterID); err != nil {
+		return nil, err
 	}
-	if res.RowsAffected == 0 {
-		return ErrNotFound
+	return ri, nil
+}
+
+func (r *repository) requireWritableMatter(ctx context.Context, schema, tenantID, userID string, id *string) error {
+	if id == nil {
+		return nil
 	}
-	return nil
+	return contacts.NewGORMRepository(r.db).LockWritableMatter(ctx, schema, tenantID, *id, userID)
+}
+
+func scheduledTemplates(q *gorm.DB) *gorm.DB {
+	return q.Where("((source_state = 'independent' AND source_invoice_id IS NULL) OR (source_state = 'invoice' AND source_invoice_id IS NOT NULL))").
+		Where("matter_id IS NULL OR matter_schedule_approved_by IS NOT NULL")
 }
 
 // dueIDs returns IDs of active templates due for generation (next_generation_date <= asOf).
-func (r *repository) dueIDs(ctx context.Context, schema, tenantID string, asOf time.Time) ([]string, error) {
+func (r *repository) dueIDs(ctx context.Context, schema, tenantID string, asOf time.Time, scheduled bool) ([]string, error) {
 	t, err := r.table(ctx, schema, "recurring_invoices")
 	if err != nil {
 		return nil, err
 	}
 	var ids []string
-	err = t.Select("id").
-		Where("tenant_id = ? AND is_active = TRUE AND next_generation_date <= ? AND (end_date IS NULL OR end_date >= ?)",
-			tenantID, asOf, asOf).
-		Pluck("id", &ids).Error
+	q := t.Where("tenant_id = ? AND is_active = TRUE AND next_generation_date <= ? AND (end_date IS NULL OR end_date >= ?)",
+		tenantID, asOf, asOf)
+	if scheduled {
+		q = scheduledTemplates(q).
+			Where("last_scheduled_date IS NULL OR last_scheduled_date < ?", asOf)
+	}
+	err = q.Order("id").Pluck("id", &ids).Error
 	if err != nil {
 		return nil, fmt.Errorf("get due recurring invoice IDs: %w", err)
 	}
@@ -240,14 +260,18 @@ func (r *repository) dueIDs(ctx context.Context, schema, tenantID string, asOf t
 }
 
 // lockByID takes a FOR UPDATE row lock on a template. Used in generate to prevent double-generation.
-func (r *repository) lockByID(ctx context.Context, schema, tenantID, userID, id string) (*RecurringInvoice, error) {
+func (r *repository) lockByID(ctx context.Context, schema, tenantID, userID, id string, scheduled bool) (*RecurringInvoice, error) {
 	t, err := r.table(ctx, schema, "recurring_invoices")
 	if err != nil {
 		return nil, err
 	}
-	t, err = r.visible(ctx, t, schema, tenantID, userID)
-	if err != nil {
-		return nil, err
+	if scheduled {
+		t = scheduledTemplates(t)
+	} else {
+		t, err = r.visible(ctx, t, schema, tenantID, userID)
+		if err != nil {
+			return nil, err
+		}
 	}
 	var ri RecurringInvoice
 	err = t.Clauses(clause.Locking{Strength: "UPDATE"}).
@@ -262,18 +286,21 @@ func (r *repository) lockByID(ctx context.Context, schema, tenantID, userID, id 
 }
 
 // advanceAfterGeneration updates generation tracking fields in the same transaction as the invoice.
-func (r *repository) advanceAfterGeneration(ctx context.Context, schema, tenantID, id string, nextDate, now time.Time) error {
+func (r *repository) advanceAfterGeneration(ctx context.Context, schema, tenantID, id string, nextDate, now time.Time, scheduledDay *time.Time) error {
 	t, err := r.table(ctx, schema, "recurring_invoices")
 	if err != nil {
 		return err
 	}
-	return t.Where("id = ? AND tenant_id = ?", id, tenantID).
-		Updates(map[string]any{
-			"next_generation_date": nextDate,
-			"last_generated_at":    now,
-			"updated_at":           now,
-			"generated_count":      gorm.Expr("generated_count + 1"),
-		}).Error
+	values := map[string]any{
+		"next_generation_date": nextDate,
+		"last_generated_at":    now,
+		"updated_at":           now,
+		"generated_count":      gorm.Expr("generated_count + 1"),
+	}
+	if scheduledDay != nil {
+		values["last_scheduled_date"] = *scheduledDay
+	}
+	return t.Where("id = ? AND tenant_id = ?", id, tenantID).Updates(values).Error
 }
 
 // linkInvoice sets the recurring_invoice_id FK on a generated invoice.
@@ -335,9 +362,11 @@ func (r *repository) verifySource(ctx context.Context, schema, tenantID, id, act
 	}
 
 	values := map[string]any{
-		"source_state":       "independent",
-		"source_verified_by": actorID,
-		"source_verified_at": time.Now().UTC(),
+		"source_state":                "independent",
+		"source_invoice_id":           nil,
+		"matter_schedule_approved_by": nil,
+		"source_verified_by":          actorID,
+		"source_verified_at":          time.Now().UTC(),
 	}
 
 	if invoiceID != nil {
@@ -366,6 +395,9 @@ func (r *repository) verifySource(ctx context.Context, schema, tenantID, id, act
 			}
 		}
 		values["source_state"], values["source_invoice_id"], values["matter_id"] = "invoice", *invoiceID, row.MatterID
+		if row.MatterID != nil {
+			values["matter_schedule_approved_by"] = actorID
+		}
 	}
 
 	t2, err := r.table(ctx, schema, "recurring_invoices")

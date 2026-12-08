@@ -29,6 +29,12 @@ Finance becomes the first-party module `finance` in `ee/finance`, under `ee/LICE
 - **Screens.** Finance screens live in `ee/finance/frontend/` and are linked in only by the ee frontend build.
 - **Entitlement.** Finance is a paid module. Hosted installs use operator entitlement. Self-hosted installs use the signed licence file (ADR-005 phase 2).
 
+### Scheduled finance work
+
+The optional module job contract lets the API run module-declared jobs for active firms with current write entitlement. The host locks firm and entitlement state, uses a transaction-scoped PostgreSQL advisory lock per firm and job, and binds work to a firm-scoped, inactive actor with no memberships. The API cancels and joins its workers on shutdown.
+
+Recurring invoice runs persist the firm-local generation date per template in the same transaction as the draft, template link, schedule advance and firm audit. Matter-linked schedules require recorded authorization by a user with matter write access. Generated drafts retain the linked matter's access rules.
+
 ### Order
 
 The first plan put banking before invoicing. Invoicing and payments landed first, so banking now follows them. Each step is its own pull request into `dev` and leaves both builds green.
