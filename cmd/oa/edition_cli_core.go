@@ -13,4 +13,4 @@ func (a *cliApp) runEditionCommand(_ context.Context, command string, _ []string
 	return fmt.Errorf("unknown command %q", command)
 }
 
-func (a *cliApp) printEditionUsage() { return }
+func (a *cliApp) printEditionUsage() {}

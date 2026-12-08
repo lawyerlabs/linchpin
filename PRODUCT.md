@@ -32,7 +32,7 @@ The aha moment is seeing a first matter on a starter workflow board — tasks, c
 
 **Core (always present):** clients and matters, matter-level access for staff, task boards with columns and deadlines, reviews (draft → approve), workspace files, matter files and evidence.
 
-**Modules (optional, licensed separately):** finance/trust accounting (not built yet), AI assistant (free Workspace Guide in core; full assistant is a separate module).
+**Modules (optional, licensed separately):** finance (in progress in `ee/finance`, ee edition only, not in release images), trust accounting (not built yet), AI assistant (free Workspace Guide in core; full assistant is a separate module).
 
 **Not in scope:** invoicing, payments, billing rates, or any financial ledger — those are a separate finance module. The core never handles money.
 
