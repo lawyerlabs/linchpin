@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import Decimal from 'decimal.js';
 import { page } from '$app/state';
 
 const { mock, ledger } = vi.hoisted(() => ({
@@ -117,6 +118,19 @@ describe('finance banking page', () => {
 		await fireEvent.click(complete);
 		expect(await screen.findByText('Reconciliation completed.')).toBeInTheDocument();
 		expect(mock.completeReconciliation).toHaveBeenCalledWith('t1', 'rec', ['line']);
+	});
+
+	it('uses the previous closing balance as an editable decimal string', async () => {
+		mock.reconciliations.mockResolvedValue([{ ...open, status: 'COMPLETED', closing_balance: new Decimal('150.25') }]);
+		mock.createReconciliation.mockResolvedValue(open);
+		render(Banking);
+		await waitFor(() => expect(screen.getByLabelText('Opening balance')).toHaveValue('150.25'));
+		await fireEvent.input(screen.getByLabelText('Statement date'), { target: { value: '2026-12-31' } });
+		await fireEvent.input(screen.getByLabelText('Closing balance'), { target: { value: '155.25' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Start reconciliation' }));
+		await waitFor(() => expect(mock.createReconciliation).toHaveBeenCalledWith('t1', {
+			bank_account_id: 'bank', statement_date: '2026-12-31', opening_balance: '150.25', closing_balance: '155.25'
+		}));
 	});
 
 	it('ignores previous-account preview responses and hides writes in a read-only firm', async () => {

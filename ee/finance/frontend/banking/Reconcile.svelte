@@ -43,7 +43,7 @@
 
 	async function refresh() {
 		entries = (await bankingApi.reconciliations(tenant, account.id)) ?? [];
-		if (last && opening === '') opening = last.closing_balance;
+		if (last && opening === '') opening = String(last.closing_balance);
 	}
 
 	onMount(async () => {
@@ -115,7 +115,7 @@
 			statement = undefined;
 			outstanding = [];
 			statementDate = '';
-			opening = row.closing_balance;
+			opening = String(row.closing_balance);
 			closing = '';
 			notice = m.financeBanking_completed();
 			await oncomplete();
