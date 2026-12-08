@@ -73,7 +73,7 @@ the service answers and its database is up.
 
 ## Installs
 
-Official release images (built with `-tags "official assistant"`) always use the official authority
+Official release images (built with `-tags "official ee"`) always use the official authority
 (`https://licensing.lawyerxlabs.com`) and its public key built into the API, and refuse to start if either value below
 is set. They include the assistant, locked until email unlock, and not Finance. Only test and developer builds (without
 the `official` tag) may point at another authority, by setting both values; setting just one stops startup:

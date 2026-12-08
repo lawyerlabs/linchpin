@@ -261,7 +261,7 @@ jobs:
         id: changes
         run: |
           if [ "${{ github.event_name }}" != pull_request ] || git diff --name-only HEAD^1 HEAD |
-            grep -qE '^(Dockerfile|deploy/licensing/|frontend/(Dockerfile|\.dockerignore|package\.json|bun\.lock|bunfig\.toml|patches/)|go\.(mod|sum)$|\.github/workflows/ci\.yml$)'; then
+            grep -qE '^(Dockerfile|deploy/licensing/|frontend/(Dockerfile|\.dockerignore|package\.json|bun\.lock|bunfig\.toml|patches/)|ee/finance/frontend/|go\.(mod|sum)$|\.github/workflows/ci\.yml$)'; then
             echo build=true >> "$GITHUB_OUTPUT"
           else
             echo "No Dockerfile, dependency or workflow changes; skipping the image builds."
@@ -280,7 +280,7 @@ jobs:
 
       - name: Build frontend image
         if: steps.changes.outputs.build == 'true'
-        run: docker build -t linchpin/frontend:ci-${{ github.run_id }}-${{ github.run_attempt }} frontend
+        run: docker build -f frontend/Dockerfile.ee -t linchpin/frontend:ci-${{ github.run_id }}-${{ github.run_attempt }} .
 
       # Every self-hosted install and update downloads this image. It was 1 GB when build tools and Bun ended up in
       # it. Check what caused that, inside the image, rather than the image size: docker image inspect reports
