@@ -6,12 +6,14 @@
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import * as Table from '#lib/components/ui/table/index.ts';
 	import FinanceChart from './FinanceChart.svelte';
-	import { financeApi, type FinanceDashboard, type Money } from './api.ts';
+	import { financeApi, type CashForecast, type FinanceDashboard, type Money } from './api.ts';
 
 	let tenant = $derived(page.url.searchParams.get('tenant'));
 	let data = $state<FinanceDashboard | null>(null);
 	let loading = $state(false);
 	let error = $state('');
+	let forecast = $state<CashForecast | null>(null);
+	let forecastError = $state('');
 	let generation = 0;
 
 	$effect(() => {
@@ -19,10 +21,19 @@
 		const seq = ++generation;
 		data = null;
 		error = '';
+		forecast = null;
+		forecastError = '';
 		loading = !!current;
 		if (current) {
 			financeApi.dashboard(current)
-				.then((result) => { if (seq === generation) data = result; })
+				.then((result) => {
+					if (seq !== generation) return;
+					data = result;
+					// Same cutoff as the cards; a refusal hides only the forecast.
+					financeApi.cashForecast(current, result.as_of_date)
+						.then((f) => { if (seq === generation) forecast = f; })
+						.catch((err) => { if (seq === generation) forecastError = parseApiError(err); });
+				})
 				.catch((err) => { if (seq === generation) error = parseApiError(err); })
 				.finally(() => { if (seq === generation) loading = false; });
 		}
@@ -33,6 +44,7 @@
 	let labels = $derived(data?.months.map((month) => month.partial
 		? m.financeDashboard_partial({ month: month.month, date: month.end_date }) : month.month) ?? []);
 	let partialAt = $derived(data?.months.findIndex((month) => month.partial) ?? -1);
+	let forecastLabels = $derived(forecast ? [m.financeDashboard_forecastNow({ date: forecast.as_of_date }), ...forecast.weeks.map((w) => w.end_date)] : []);
 	let cards = $derived(data ? [
 		[m.financeDashboard_cash(), data.cards.cash],
 		[m.financeDashboard_receivables(), data.cards.receivables],
@@ -65,6 +77,13 @@
 			<FinanceChart kind="line" title={m.financeDashboard_netCash()} tableLabel={m.financeDashboard_showTable()} {labels} format={money}
 				series={[{ name: m.financeDashboard_netCashSeries(), color: 'var(--primary)', values: data.months.map((month) => Number(month.net_cash)), dashedFrom: partialAt < 0 ? undefined : partialAt }]} />
 		</div>
+		{#if forecast}
+			<FinanceChart kind="line" title={m.financeDashboard_forecast()} tableLabel={m.financeDashboard_showTable()} labels={forecastLabels} format={money}
+				series={[
+					{ name: m.financeDashboard_forecastBooked(), color: 'var(--primary)', values: [Number(forecast.opening_cash), ...forecast.weeks.map((w) => Number(w.closing_cash))], dashedFrom: 1 },
+					{ name: m.financeDashboard_forecastExpected(), color: 'var(--muted-foreground)', values: [Number(forecast.opening_cash), ...forecast.weeks.map((w) => Number(w.closing_with_expected))], dashedFrom: 1 }
+				]} />
+		{:else if forecastError}<p role="status" class="text-sm text-muted-foreground">{m.financeDashboard_forecastUnavailable({ error: forecastError })}</p>{/if}
 		<div class="grid gap-6 lg:grid-cols-2">
 			<div class="space-y-2">
 				<h2 class="text-lg font-semibold">{m.financeDashboard_topCustomers()}</h2>

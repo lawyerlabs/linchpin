@@ -109,3 +109,20 @@ func reportCurrency(c *call, r *http.Request) (string, error) {
 func reportPeriod(start, end time.Time) string {
 	return start.Format(time.DateOnly) + " to " + end.Format(time.DateOnly)
 }
+
+// cashForecast projects 13 weeks of cash from as_of_date, or today in the firm's timezone.
+//
+//	GET /reports/cash-forecast[?as_of_date=YYYY-MM-DD]
+func cashForecast(c *call, w http.ResponseWriter, r *http.Request) (int, any, error) {
+	asOf, err := dashboardCutoff(c, r)
+	if err != nil {
+		return 0, nil, err
+	}
+	currency, err := reportCurrency(c, r)
+	if err != nil {
+		return 0, nil, err
+	}
+	repo := accounting.NewGORMRepository(c.tx)
+	report, err := repo.CashForecast(r.Context(), c.schema, c.tenantID, c.userID, currency, asOf)
+	return reportResponse(c, r, "cash-forecast", asOf.Format(time.DateOnly), report, err)
+}

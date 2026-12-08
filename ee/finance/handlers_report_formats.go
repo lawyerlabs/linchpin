@@ -38,6 +38,8 @@ func reportResponse(c *call, r *http.Request, name, period string, result any, e
 		currency = report.Currency
 	case accounting.CashFlowReport:
 		currency = report.Currency
+	case accounting.CashForecast:
+		currency = report.Currency
 	case accounting.ContactStatement:
 		currency = report.Currency
 	case accounting.BalanceConfirmation:

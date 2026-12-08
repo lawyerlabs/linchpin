@@ -19,12 +19,19 @@ const sample = {
 	recent_activity: [{ entry_id: 'e1', entry_number: 'JE-00007', entry_date: '2026-12-02', description: 'Payment PMT-00001', source_type: 'PAYMENT', status: 'POSTED', amount: '60' }]
 };
 
+const forecast = {
+	as_of_date: '2026-12-15', currency: 'CAD', opening_cash: '1500',
+	weeks: Array.from({ length: 13 }, (_, i) => ({ week: i + 1, start_date: '', end_date: `w${i + 1}`, opening_cash: '0', receipts: '0', payments: '0',
+		expected_receipts: '0', expected_payments: '0', closing_cash: String(1500 + 10 * (i + 1)), closing_with_expected: String(1600 + 10 * (i + 1)) }))
+};
+const serve = (path: string) => Promise.resolve(path.includes('/cash-forecast') ? forecast : sample);
+
 describe('Finance dashboard', () => {
 	beforeEach(() => { page.url = new URL('http://localhost/finance?tenant=firm1'); });
 	afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
 	it('shows cards, both charts with data tables, top customers and recent activity', async () => {
-		vi.mocked(api.requestModule).mockResolvedValue(sample);
+		vi.mocked(api.requestModule).mockImplementation((_m, path) => serve(path) as never);
 		render(DashboardPage);
 		expect(await screen.findByText('$256.40')).toBeVisible();
 		expect(api.requestModule).toHaveBeenCalledWith('GET', '/api/v1/tenants/firm1/modules/finance/dashboard');
@@ -39,15 +46,30 @@ describe('Finance dashboard', () => {
 		const cash = screen.getByRole('table', { name: 'Net cash change by month' });
 		expect(within(cash).getByRole('rowheader', { name: '2026-01' }).nextElementSibling?.textContent).toBe('-$3.00');
 
+		const projected = await screen.findByRole('table', { name: '13-week cash forecast' });
+		expect(api.requestModule).toHaveBeenCalledWith('GET', '/api/v1/tenants/firm1/modules/finance/reports/cash-forecast?as_of_date=2026-12-15');
+		expect(within(projected).getAllByRole('row')).toHaveLength(15);
+		expect(within(within(projected).getByRole('rowheader', { name: '2026-12-15 (actual)' }).closest('tr')!).getAllByRole('cell').map((c) => c.textContent)).toEqual(['$1,500.00', '$1,500.00']);
+		expect(within(within(projected).getByRole('rowheader', { name: 'w13' }).closest('tr')!).getAllByRole('cell').map((c) => c.textContent)).toEqual(['$1,630.00', '$1,730.00']);
+
 		expect(within(screen.getByRole('table', { name: 'Top customers' })).getByText('Acme Ltd')).toBeInTheDocument();
 		expect(within(screen.getByRole('table', { name: 'Recent activity' })).getByText('JE-00007')).toBeInTheDocument();
 	});
 
 	it('shows empty states for a firm with no activity', async () => {
-		vi.mocked(api.requestModule).mockResolvedValue({ ...sample, top_customers: [], recent_activity: [] });
+		vi.mocked(api.requestModule).mockImplementation((_m, path) => (path.includes('/cash-forecast') ? Promise.resolve(forecast) : Promise.resolve({ ...sample, top_customers: [], recent_activity: [] })) as never);
 		render(DashboardPage);
 		expect(await screen.findByText('No sales in this period.')).toBeVisible();
 		expect(screen.getByText('No posted activity yet.')).toBeVisible();
+	});
+
+	it('keeps the dashboard when only the forecast is refused', async () => {
+		vi.mocked(api.requestModule).mockImplementation((_m, path) => (path.includes('/cash-forecast')
+			? Promise.reject(new HttpError('Report unavailable for your access level', 403)) : Promise.resolve(sample)) as never);
+		render(DashboardPage);
+		expect(await screen.findByText(/Cash forecast unavailable/)).toBeVisible();
+		expect(screen.getByText('$256.40')).toBeVisible();
+		expect(screen.queryByRole('img', { name: '13-week cash forecast' })).toBeNull();
 	});
 
 	it('shows only the refusal when restricted sources would contribute', async () => {
