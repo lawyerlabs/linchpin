@@ -111,3 +111,20 @@ The transfer-matching API remains separate from this workflow.
 A draft statement can be edited and its live proof reviewed before completion.
 Completed statement details require current access to their frozen sources.
 Older statements without verifiable source information remain in the summary list.
+
+### CSV imports
+
+`POST /assets/import`, `POST /expenses/import`, and `POST /recurring-invoices/import`
+accept one multipart `file` CSV part (10 MiB and 1,000 data rows maximum). Add
+`?preview=true` to validate without writing. Commits validate references and current
+matter access again, then write all rows or none.
+
+Every row needs an `import_key`. Repeating identical key and content is idempotent;
+reusing key with different content returns `409`. Recurring rows sharing an
+`import_key` form one template. Dates use `YYYY-MM-DD`; amounts use exact decimals.
+
+```sh
+oli assets import --file assets.csv --preview
+oli expenses import --file expenses.csv
+oli recurring-invoices import --file recurring.csv
+```

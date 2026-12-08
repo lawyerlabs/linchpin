@@ -1,4 +1,20 @@
 definitions:
+  finance.csvImportRowError:
+    properties:
+      message:
+        type: string
+      row:
+        type: integer
+      template_key:
+        type: string
+    type: object
+  finance.csvImportRowsErrorResponse:
+    properties:
+      errors:
+        items:
+          $ref: '#/definitions/finance.csvImportRowError'
+        type: array
+    type: object
   cmd_api.ContactSearchResult:
     properties:
       contact_type:
@@ -1848,6 +1864,150 @@ definitions:
 info:
   contact: {}
 paths:
+  /tenants/{tenantID}/modules/finance/assets/import:
+    post:
+      consumes:
+      - multipart/form-data
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Validate without writing
+        in: query
+        name: preview
+        type: boolean
+      - description: CSV file
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Malformed CSV or request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflicting import key
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "422":
+          description: Invalid CSV row data
+          schema:
+            $ref: '#/definitions/finance.csvImportRowsErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Preview or import fixed assets from CSV (EE finance)
+      tags:
+      - Finance
+  /tenants/{tenantID}/modules/finance/expenses/import:
+    post:
+      consumes:
+      - multipart/form-data
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Validate without writing
+        in: query
+        name: preview
+        type: boolean
+      - description: CSV file
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Malformed CSV or request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflicting import key
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "422":
+          description: Invalid CSV row data
+          schema:
+            $ref: '#/definitions/finance.csvImportRowsErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Preview or import expenses from CSV (EE finance)
+      tags:
+      - Finance
+  /tenants/{tenantID}/modules/finance/recurring-invoices/import:
+    post:
+      consumes:
+      - multipart/form-data
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Validate without writing
+        in: query
+        name: preview
+        type: boolean
+      - description: CSV file
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Malformed CSV or request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflicting import key
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "422":
+          description: Invalid CSV row data
+          schema:
+            $ref: '#/definitions/finance.csvImportRowsErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Preview or import recurring invoice templates from CSV (EE finance)
+      tags:
+      - Finance
   /admin/backup-status:
     get:
       description: 'Report the health of this installation''s backups: the computed

@@ -54,6 +54,9 @@ oli ledger backfill
 oli ledger backfill --apply
 oli banking transactions import --account-id <bank-account-id> --file ./statement.qfx --format qfx --dry-run
 oli banking transactions import --account-id <bank-account-id> --file ./statement.qfx --format qfx --json
+oli assets import --file ./assets.csv --preview
+oli expenses import --file ./expenses.csv
+oli recurring-invoices import --file ./recurring-invoices.csv
 ```
 
 <!-- End EE CLI examples -->
