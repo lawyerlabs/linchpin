@@ -97,7 +97,7 @@ func TestStartLimits(t *testing.T) {
 	start := func(email, ip string) bool {
 		r := httptest.NewRequest("POST", "/v1/unlock/start", nil)
 		r.RemoteAddr = net.JoinHostPort(ip, "1234")
-		return a.allowStart(r, email)
+		return a.allowStart(r, "", email)
 	}
 	// Global cap: 30 in a burst across distinct IPs and emails.
 	for i := range 30 {
