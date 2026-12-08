@@ -155,6 +155,20 @@ func mapError(err error) (int, string) {
 		return http.StatusConflict, err.Error()
 	case errors.Is(err, banking.ErrNotFound):
 		return http.StatusNotFound, "Bank record not found"
+	case errors.Is(err, banking.ErrBankMatchRuleNotFound):
+		return http.StatusNotFound, "Bank match rule not found"
+	case errors.Is(err, banking.ErrReconciliationNotFound):
+		return http.StatusNotFound, "Reconciliation not found"
+	case errors.Is(err, banking.ErrReconciliationAlreadyDone):
+		return http.StatusConflict, banking.ErrReconciliationAlreadyDone.Error()
+	case errors.Is(err, banking.ErrApprovedEvidenceRequired):
+		return http.StatusConflict, err.Error()
+	case errors.Is(err, banking.ErrTransferSameTransaction),
+		errors.Is(err, banking.ErrTransferAmountsNotEqual),
+		errors.Is(err, banking.ErrTransferCurrencyMismatch),
+		errors.Is(err, banking.ErrTransferSameAccount),
+		errors.Is(err, banking.ErrTransferDuplicateLink):
+		return http.StatusConflict, err.Error()
 	case errors.Is(err, banking.ErrInvalid):
 		return http.StatusBadRequest, err.Error()
 	case errors.Is(err, banking.ErrStateConflict):

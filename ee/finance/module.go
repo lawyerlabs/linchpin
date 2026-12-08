@@ -152,6 +152,24 @@ func Module() moduleapi.Module {
 			// approve uses PermManageSettings (admin-only): moduleapi has no dedicated approve permission.
 			{Method: http.MethodPost, Path: "/tax/hst/workpapers/{workpaperID}/approve", Handler: ledger(approveHSTWorkpaper), Permission: moduleapi.PermManageSettings},
 			{Method: http.MethodGet, Path: "/tax/hst/workpapers/{workpaperID}/export", Handler: ledger(exportHSTWorkpaper), Permission: moduleapi.PermViewReports},
+			// --- banking part 2 ---
+			{Method: http.MethodGet, Path: "/bank-match-rules", Handler: ledger(listBankMatchRules), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/bank-match-rules", Handler: ledger(createBankMatchRule), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodGet, Path: "/bank-match-rules/{ruleID}", Handler: ledger(getBankMatchRule), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPut, Path: "/bank-match-rules/{ruleID}", Handler: ledger(updateBankMatchRule), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodDelete, Path: "/bank-match-rules/{ruleID}", Handler: ledger(deleteBankMatchRule), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodPost, Path: "/bank-transactions/{transactionID}/match", Handler: ledger(matchBankTransaction), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodDelete, Path: "/bank-transactions/{transactionID}/match", Handler: ledger(unmatchBankTransaction), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodPost, Path: "/bank-transactions/{transactionID}/match-journal", Handler: ledger(matchBankJournal), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodDelete, Path: "/bank-transactions/{transactionID}/match-journal", Handler: ledger(unmatchBankJournal), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodPost, Path: "/bank-transactions/{transactionID}/match-transfer", Handler: ledger(matchBankTransfer), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodGet, Path: "/bank-transactions/{transactionID}/match-suggestions", Handler: ledger(getMatchSuggestions), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/bank-accounts/{accountID}/auto-match", Handler: ledger(autoMatchTransactions), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodPost, Path: "/bank-transactions/{transactionID}/create-payment", Handler: ledger(createPaymentFromTransaction), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodGet, Path: "/bank-reconciliations", Handler: ledger(listReconciliations), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/bank-reconciliations", Handler: ledger(createReconciliation), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodGet, Path: "/bank-reconciliations/{reconciliationID}", Handler: ledger(getReconciliation), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/bank-reconciliations/{reconciliationID}/complete", Handler: ledger(completeReconciliation), Permission: moduleapi.PermCreateEntries},
 		},
 	}
 }
