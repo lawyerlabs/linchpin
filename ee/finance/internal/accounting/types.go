@@ -47,6 +47,9 @@ const (
 	SourceTypeInvoice = "INVOICE"
 	// SourceTypePayment marks the posting of a payment. Only payments may set it.
 	SourceTypePayment = "PAYMENT"
+	// SourceTypeBankTransaction marks journal entries created by bank transaction categorization.
+	// Only the banking service may set it.
+	SourceTypeBankTransaction = "BANK_TRANSACTION"
 	// sourceTypeVoid marks the reversal that voiding creates. Clients may not set it.
 	sourceTypeVoid = "VOID"
 )

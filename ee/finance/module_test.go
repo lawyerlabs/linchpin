@@ -22,7 +22,7 @@ func TestModuleDescriptorMigrations(t *testing.T) {
 		t.Fatalf("shared SQL = %v, %v; want none", shared, err)
 	}
 	tenant, err := fs.Glob(m.TenantMigrations, "*.sql")
-	want := []string{"001_ledger.sql", "002_tax_codes.sql", "003_invoices.sql", "004_payments.sql"}
+	want := []string{"001_ledger.sql", "002_tax_codes.sql", "003_invoices.sql", "004_payments.sql", "005_banking.sql"}
 	if err != nil || !slices.Equal(tenant, want) {
 		t.Fatalf("tenant SQL = %v, %v; want %v", tenant, err, want)
 	}
