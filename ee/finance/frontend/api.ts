@@ -204,6 +204,47 @@ export interface InvoiceFilter {
 	search?: string;
 }
 
+// --- expenses ---
+export type ExpenseStatus = 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'POSTED';
+
+export interface Expense {
+	id: string;
+	expense_number: string;
+	expense_date: string;
+	merchant: string;
+	description: string;
+	employee_id?: string;
+	contact_id?: string;
+	expense_account_id: string;
+	payment_account_id: string;
+	amount: Decimal;
+	currency: string;
+	exchange_rate: Decimal;
+	base_amount: Decimal;
+	requires_receipt: boolean;
+	status: ExpenseStatus;
+	journal_entry_id?: string;
+	rejection_reason?: string;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface CreateExpenseInput {
+	expense_date: string;
+	merchant: string;
+	description?: string;
+	expense_account_id: string;
+	payment_account_id: string;
+	amount: string;
+	currency?: string;
+	requires_receipt?: boolean;
+}
+
+export interface ExpenseFilter {
+	status?: ExpenseStatus;
+	limit?: number;
+}
+
 // --- quotes ---
 export type QuoteStatus = 'DRAFT' | 'SENT' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED' | 'CONVERTED';
 
@@ -510,6 +551,53 @@ export const financeApi = {
 	convertQuote: (tenantId: string, id: string, input?: { issue_date?: string; due_date?: string; notes?: string }) =>
 		api.requestModule<{ quote: Quote; invoice: Invoice }>('POST', `${base(tenantId)}/quotes/${encodeURIComponent(id)}/convert`, input ?? {}),
 
+	// --- assets ---
+	listAssets: (tenantId: string) =>
+		api.requestModule<FixedAsset[]>('GET', `${base(tenantId)}/assets`),
+	getAsset: (tenantId: string, id: string) =>
+		api.requestModule<FixedAsset>('GET', `${base(tenantId)}/assets/${encodeURIComponent(id)}`),
+	createAsset: (tenantId: string, input: CreateAssetInput) =>
+		api.requestModule<FixedAsset>('POST', `${base(tenantId)}/assets`, input),
+	updateAsset: (tenantId: string, id: string, input: CreateAssetInput) =>
+		api.requestModule<FixedAsset>('PUT', `${base(tenantId)}/assets/${encodeURIComponent(id)}`, input),
+	deleteAsset: (tenantId: string, id: string) =>
+		api.requestModule<void>('DELETE', `${base(tenantId)}/assets/${encodeURIComponent(id)}`),
+	activateAsset: (tenantId: string, id: string) =>
+		api.requestModule<FixedAsset>('POST', `${base(tenantId)}/assets/${encodeURIComponent(id)}/activate`, {}),
+	disposeAsset: (tenantId: string, id: string, input: DisposeAssetInput) =>
+		api.requestModule<FixedAsset>('POST', `${base(tenantId)}/assets/${encodeURIComponent(id)}/dispose`, input),
+	recordDepreciation: (tenantId: string, id: string, input: RecordDepreciationInput) =>
+		api.requestModule<DepreciationEntry>('POST', `${base(tenantId)}/assets/${encodeURIComponent(id)}/depreciation`, input),
+	listDepreciationHistory: (tenantId: string, id: string) =>
+		api.requestModule<DepreciationEntry[]>('GET', `${base(tenantId)}/assets/${encodeURIComponent(id)}/depreciation`),
+	listAssetCategories: (tenantId: string) =>
+		api.requestModule<AssetCategory[]>('GET', `${base(tenantId)}/asset-categories`),
+	createAssetCategory: (tenantId: string, input: CreateAssetCategoryInput) =>
+		api.requestModule<AssetCategory>('POST', `${base(tenantId)}/asset-categories`, input),
+	getAssetCategory: (tenantId: string, id: string) =>
+		api.requestModule<AssetCategory>('GET', `${base(tenantId)}/asset-categories/${encodeURIComponent(id)}`),
+	deleteAssetCategory: (tenantId: string, id: string) =>
+		api.requestModule<void>('DELETE', `${base(tenantId)}/asset-categories/${encodeURIComponent(id)}`),
+	// --- expenses ---
+	listExpenses: (tenantId: string, filter?: ExpenseFilter) => {
+		const params = new URLSearchParams();
+		if (filter?.status) params.set('status', filter.status);
+		if (filter?.limit) params.set('limit', String(filter.limit));
+		const qs = params.toString();
+		return api.requestModule<Expense[]>('GET', `${base(tenantId)}/expenses${qs ? '?' + qs : ''}`);
+	},
+	getExpense: (tenantId: string, id: string) =>
+		api.requestModule<Expense>('GET', `${base(tenantId)}/expenses/${encodeURIComponent(id)}`),
+	createExpense: (tenantId: string, input: CreateExpenseInput) =>
+		api.requestModule<Expense>('POST', `${base(tenantId)}/expenses`, input),
+	submitExpense: (tenantId: string, id: string) =>
+		api.requestModule<Expense>('POST', `${base(tenantId)}/expenses/${encodeURIComponent(id)}/submit`, {}),
+	approveExpense: (tenantId: string, id: string) =>
+		api.requestModule<Expense>('POST', `${base(tenantId)}/expenses/${encodeURIComponent(id)}/approve`, {}),
+	rejectExpense: (tenantId: string, id: string, reason: string) =>
+		api.requestModule<Expense>('POST', `${base(tenantId)}/expenses/${encodeURIComponent(id)}/reject`, { reason }),
+	postExpense: (tenantId: string, id: string) =>
+		api.requestModule<Expense>('POST', `${base(tenantId)}/expenses/${encodeURIComponent(id)}/post`, {}),
 	// --- recurring ---
 	listRecurring: (tenantId: string, activeOnly = false) =>
 		api.requestModule<RecurringInvoice[]>('GET', `${base(tenantId)}/recurring-invoices${activeOnly ? '?active_only=true' : ''}`),
@@ -520,5 +608,112 @@ export const financeApi = {
 	resumeRecurring: (tenantId: string, id: string) =>
 		api.requestModule<void>('POST', `${base(tenantId)}/recurring-invoices/${encodeURIComponent(id)}/resume`, {}),
 	generateRecurring: (tenantId: string, id: string) =>
-		api.requestModule<RecurringGenerationResult>('POST', `${base(tenantId)}/recurring-invoices/${encodeURIComponent(id)}/generate`, {})
+		api.requestModule<RecurringGenerationResult>('POST', `${base(tenantId)}/recurring-invoices/${encodeURIComponent(id)}/generate`, {}),
 };
+
+// --- assets types ---
+
+export type AssetStatus = 'DRAFT' | 'ACTIVE' | 'DISPOSED' | 'SOLD';
+export type DepreciationMethod = 'STRAIGHT_LINE' | 'DECLINING_BALANCE' | 'UNITS_OF_PRODUCTION';
+export type DisposalMethod = 'SOLD' | 'SCRAPPED' | 'DONATED' | 'LOST';
+
+export interface AssetCategory {
+	id: string;
+	tenant_id: string;
+	name: string;
+	description?: string;
+	depreciation_method: DepreciationMethod;
+	default_useful_life_months: number;
+	default_residual_value_percent: Decimal;
+	asset_account_id?: string;
+	depreciation_expense_account_id?: string;
+	accumulated_depreciation_account_id?: string;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface FixedAsset {
+	id: string;
+	tenant_id: string;
+	asset_number: string;
+	name: string;
+	description?: string;
+	category_id?: string;
+	status: AssetStatus;
+	purchase_date: string;
+	purchase_cost: Decimal;
+	serial_number?: string;
+	location?: string;
+	depreciation_method: DepreciationMethod;
+	useful_life_months: number;
+	residual_value: Decimal;
+	accumulated_depreciation: Decimal;
+	book_value: Decimal;
+	last_depreciation_date?: string;
+	disposal_date?: string;
+	disposal_method?: DisposalMethod;
+	disposal_proceeds: Decimal;
+	asset_account_id?: string;
+	depreciation_expense_account_id?: string;
+	accumulated_depreciation_account_id?: string;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface DepreciationEntry {
+	id: string;
+	tenant_id: string;
+	asset_id: string;
+	depreciation_date: string;
+	period_start: string;
+	period_end: string;
+	depreciation_amount: Decimal;
+	accumulated_total: Decimal;
+	book_value_after: Decimal;
+	notes?: string;
+	created_at: string;
+}
+
+export interface CreateAssetInput {
+	name: string;
+	description?: string;
+	category_id?: string;
+	purchase_date: string;
+	purchase_cost: string;
+	useful_life_months?: number;
+	depreciation_method?: DepreciationMethod;
+	residual_value?: string;
+	serial_number?: string;
+	location?: string;
+	asset_account_id?: string;
+	depreciation_expense_account_id?: string;
+	accumulated_depreciation_account_id?: string;
+}
+
+export interface DisposeAssetInput {
+	disposal_date: string;
+	disposal_method: DisposalMethod;
+	disposal_proceeds?: string;
+	disposal_proceeds_account_id?: string;
+	disposal_gain_loss_account_id?: string;
+	disposal_notes?: string;
+}
+
+export interface RecordDepreciationInput {
+	period_start: string;
+	period_end: string;
+	notes?: string;
+	depreciation_expense_account_id?: string;
+	accumulated_depreciation_account_id?: string;
+}
+
+export interface CreateAssetCategoryInput {
+	name: string;
+	description?: string;
+	depreciation_method?: DepreciationMethod;
+	default_useful_life_months?: number;
+	default_residual_value_percent?: string;
+	asset_account_id?: string;
+	depreciation_expense_account_id?: string;
+	accumulated_depreciation_account_id?: string;
+}
