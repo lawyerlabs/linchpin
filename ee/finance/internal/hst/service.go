@@ -56,8 +56,8 @@ func visibleMatterIDs(ctx context.Context, db *gorm.DB, schemaName, tenantID, us
 // It checks whether any journal entry referenced in the snapshot belongs to a matter the actor
 // cannot see, using the same entryMattersSQL approach as accounting.actorScope.hiddenSQL.
 // The caller must supply `visible` (*gorm.DB subquery) as the single GORM ? parameter.
-func snapshotHiddenSQL(schema, tenantID string) (string, error) {
-	entryMatters, err := accounting.EntryMattersSQL(schema, "'"+tenantID+"'", "je.id")
+func snapshotHiddenSQL(schema string) (string, error) {
+	entryMatters, err := accounting.EntryMattersSQL(schema, "hst_workpapers.tenant_id", "je.id")
 	if err != nil {
 		return "", err
 	}
@@ -69,11 +69,11 @@ func snapshotHiddenSQL(schema, tenantID string) (string, error) {
 	return fmt.Sprintf(
 		`EXISTS (
 			SELECT 1 FROM %s je
-			WHERE je.tenant_id = '%s'
+			WHERE je.tenant_id = hst_workpapers.tenant_id
 			  AND strpos(hst_workpapers.snapshot::text, je.id::text) > 0
 			  AND EXISTS (SELECT 1 FROM (%s) em WHERE em.matter_id NOT IN (?))
 		)`,
-		jeTbl, tenantID, entryMatters,
+		jeTbl, entryMatters,
 	), nil
 }
 
@@ -88,7 +88,7 @@ func readWorkpaper(ctx context.Context, db *gorm.DB, schemaName, tenantID, userI
 	if err != nil {
 		return Workpaper{}, err
 	}
-	hiddenExpr, err := snapshotHiddenSQL(schemaName, tenantID)
+	hiddenExpr, err := snapshotHiddenSQL(schemaName)
 	if err != nil {
 		return Workpaper{}, err
 	}
@@ -120,7 +120,7 @@ func (s *Service) List(ctx context.Context, schemaName, tenantID, userID string)
 	if err != nil {
 		return nil, err
 	}
-	hiddenExpr, err := snapshotHiddenSQL(schemaName, tenantID)
+	hiddenExpr, err := snapshotHiddenSQL(schemaName)
 	if err != nil {
 		return nil, err
 	}
@@ -273,8 +273,14 @@ func (s *Service) Approve(ctx context.Context, schemaName, tenantID, userID, id,
 	if err != nil {
 		return w, err
 	}
-	before, _ := json.Marshal(w.Snapshot)
-	after, _ := json.Marshal(fresh)
+	before, err := json.Marshal(w.Snapshot)
+	if err != nil {
+		return w, err
+	}
+	after, err := json.Marshal(fresh)
+	if err != nil {
+		return w, err
+	}
 	if !bytes.Equal(before, after) {
 		return w, fmt.Errorf("%w: source ledger changed; prepare a new version", ErrConflict)
 	}
@@ -283,13 +289,18 @@ func (s *Service) Approve(ctx context.Context, schemaName, tenantID, userID, id,
 	if err2 != nil {
 		return w, err2
 	}
-	if err = wqu.Where("id = ? AND reviewed_at IS NULL", id).
+	// A concurrent approver read "draft" before the lock too; only one update may win.
+	res := wqu.Where("id = ? AND reviewed_at IS NULL", id).
 		Updates(map[string]any{
 			"reviewed_by": userID,
 			"reviewed_at": time.Now().UTC(),
 			"review_note": note,
-		}).Error; err != nil {
-		return w, err
+		})
+	if res.Error != nil {
+		return w, res.Error
+	}
+	if res.RowsAffected != 1 {
+		return w, fmt.Errorf("%w: workpaper is already approved", ErrConflict)
 	}
 
 	return readWorkpaper(ctx, s.db, schemaName, tenantID, userID, id)
