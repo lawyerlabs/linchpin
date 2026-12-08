@@ -4,8 +4,10 @@
 Generate a signing key with `licensing keygen`; installations get the printed public key.
 Container image, compose file and setup steps: [`deploy/licensing`](../deploy/licensing/README.md).
 
-Installs default to the official authority: its URL and public key are built into the API, and setting
-`LINCHPIN_LICENSING_URL` and `LINCHPIN_LICENSING_PUBLIC_KEY` (both or neither) overrides them. Each install generates
+Installs use the official authority: its URL and public key are built into the API. Official release images (the
+`official` build tag) always use it and refuse to start if `LINCHPIN_LICENSING_URL` or `LINCHPIN_LICENSING_PUBLIC_KEY`
+is set; only test and developer builds accept the override (both or neither). Release images also carry the
+`assistant` tag: they include the assistant, locked until email unlock, and not Finance. Each install generates
 and stores its installation ID on first start. `LINCHPIN_INSTALLATION_TOKEN` is optional; without it the install
 never calls `/v1/check`, so only the email unlock works. Every installed licensed module needs a verified receipt.
 

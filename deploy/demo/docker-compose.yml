@@ -43,8 +43,6 @@ services:
       # Licensing authority for module receipts; empty leaves licensing off. A URL needs the installation ID and token.
       - LINCHPIN_INSTALLATION_ID=${LINCHPIN_INSTALLATION_ID:-}
       - LINCHPIN_INSTALLATION_TOKEN=${LINCHPIN_INSTALLATION_TOKEN:-}
-      - LINCHPIN_LICENSING_URL=${LINCHPIN_LICENSING_URL:-}
-      - LINCHPIN_LICENSING_PUBLIC_KEY=${LINCHPIN_LICENSING_PUBLIC_KEY:-}
       # Host cloudflared reaches the published port via the bridge gateway; only it may set X-Forwarded-For.
       - TRUSTED_PROXY_CIDRS=172.31.250.1/32
     ports:
