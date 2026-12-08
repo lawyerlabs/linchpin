@@ -24,6 +24,9 @@ import (
 
 var sixDigits = regexp.MustCompile(`\d{6}`)
 
+// mailedCode reads the code from an app code mail, whose app name may itself contain digits.
+var mailedCode = regexp.MustCompile(`code is (\d{6})\.`)
+
 func TestEmailUnlock(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := t.Context()

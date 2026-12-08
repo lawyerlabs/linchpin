@@ -93,7 +93,13 @@ func TestEmailCodesForApps(t *testing.T) {
 	verify := func(key, mail, ref, code string) result {
 		return call(a.codesVerify, key, codeRequest{Email: mail, Ref: ref, Code: code})
 	}
-	lastCode := func() string { return sixDigits.FindString(mailer.text) }
+	// The app name comes first in the mail and its random suffix can contain six digits, so
+	// read the code after "code is", not the first six digits.
+	lastCode := func() string {
+		m := mailedCode.FindStringSubmatch(mailer.text)
+		require.Len(t, m, 2, mailer.text)
+		return m[1]
+	}
 	wrong := func(c string) string {
 		if c == "000000" {
 			return "000001"
