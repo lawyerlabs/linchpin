@@ -64,28 +64,30 @@ jobs:
           mkdir -p dist
 
           # Linux AMD64
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-linux-amd64 ./cmd/api
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-w -s" -o dist/migrate-linux-amd64 ./cmd/migrate
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags "official assistant" -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-linux-amd64 ./cmd/api
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags "official assistant" -ldflags="-w -s" -o dist/migrate-linux-amd64 ./cmd/migrate
 
           # Linux ARM64
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-linux-arm64 ./cmd/api
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-w -s" -o dist/migrate-linux-arm64 ./cmd/migrate
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags "official assistant" -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-linux-arm64 ./cmd/api
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags "official assistant" -ldflags="-w -s" -o dist/migrate-linux-arm64 ./cmd/migrate
 
           # macOS AMD64
-          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-darwin-amd64 ./cmd/api
-          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -ldflags="-w -s" -o dist/migrate-darwin-amd64 ./cmd/migrate
+          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -tags "official assistant" -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-darwin-amd64 ./cmd/api
+          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -tags "official assistant" -ldflags="-w -s" -o dist/migrate-darwin-amd64 ./cmd/migrate
 
           # macOS ARM64
-          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-darwin-arm64 ./cmd/api
-          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -ldflags="-w -s" -o dist/migrate-darwin-arm64 ./cmd/migrate
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -tags "official assistant" -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-darwin-arm64 ./cmd/api
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -tags "official assistant" -ldflags="-w -s" -o dist/migrate-darwin-arm64 ./cmd/migrate
 
       - name: Create release archives
         run: |
+          # The binaries include ee/assistant, so archives carry its licence beside the root one.
+          cp ee/LICENSE dist/LICENSE-EE
           for file in dist/linchpin-*; do
             platform="${file#dist/linchpin-}"
             tar -czf "dist/linchpin-$platform.tar.gz" \
-              -C "$PWD/dist" "linchpin-$platform" "migrate-$platform" \
-              -C "$PWD" migrations
+              -C "$PWD/dist" "linchpin-$platform" "migrate-$platform" LICENSE-EE \
+              -C "$PWD" migrations LICENSE
           done
 
       - name: Log in to Container Registry

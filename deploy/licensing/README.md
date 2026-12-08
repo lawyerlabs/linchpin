@@ -73,8 +73,10 @@ the service answers and its database is up.
 
 ## Installs
 
-Installs use the official authority (`https://licensing.lawyerxlabs.com`) and its public key built into the API by
-default. Set both values only to point an install at another authority; setting just one stops startup:
+Official release images (built with `-tags "official assistant"`) always use the official authority
+(`https://licensing.lawyerxlabs.com`) and its public key built into the API, and refuse to start if either value below
+is set. They include the assistant, locked until email unlock, and not Finance. Only test and developer builds (without
+the `official` tag) may point at another authority, by setting both values; setting just one stops startup:
 
 ```text
 LINCHPIN_LICENSING_URL=https://<licensing hostname>
@@ -83,6 +85,24 @@ LINCHPIN_LICENSING_PUBLIC_KEY=<LINCHPIN_LICENSING_PUBLIC_KEY from deploy/licensi
 
 Rotating the official signing key needs a release that updates `modules.DefaultLicensingPublicKey`; installs on older
 releases reject receipts signed with the new key.
+
+## Email code apps
+
+Register each app that uses `/v1/codes/*` ([contract](../../docs/licensing-authority.md#email-codes-for-other-apps)).
+Verify the `--from` domain in Brevo first. The key is printed once, so write it straight into the app's secret store
+rather than the terminal, for example:
+
+```bash
+docker compose -p linchpin-licensing exec -T licensing /app/licensing app add my-app \
+  --name "My App" --from "My App <codes@my-app.example>" --subject "Your My App code" --consent signup-v1 \
+  > my-app.key && chmod 600 my-app.key
+```
+
+`my-app.key` holds `CODE_APP_KEY=<key>`. Move it into the app's secret store (for example as `CODE_APP_KEY`) and
+delete the file. Omit `--consent` if the app should not record leads.
+
+- `app rotate my-app` prints a new key and the old one stops working at once; deploy the new key right after.
+- `app disable my-app` cuts the app off; `app list` shows apps without keys.
 
 ## Verify
 
