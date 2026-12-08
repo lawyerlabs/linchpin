@@ -90,6 +90,10 @@ func ReportTable(name, period, currency string, report any) Table {
 }
 
 func (t *Table) row(labels []string, amounts ...decimal.Decimal) {
+	// Retain one extra row so CheckSize can reject the full report without returning a partial file.
+	if len(t.Rows) > MaxRows {
+		return
+	}
 	for _, amount := range amounts {
 		labels = append(labels, amount.StringFixed(2))
 	}

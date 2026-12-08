@@ -11,10 +11,37 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/lawyerlabs/linchpin/ee/finance/internal/accounting"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/pdf"
 )
 
+// Limit the rendered rows and their text before building workbook, PDF or CSV buffers.
+const (
+	MaxRows      = 5000
+	MaxTextBytes = 2 << 20
+	maxCellBytes = 8 << 10
+)
+
+func (t Table) CheckSize() error {
+	if len(t.Rows) > MaxRows {
+		return accounting.ErrReportSize
+	}
+	total := 0
+	for _, row := range t.Rows {
+		for _, value := range row {
+			total += len(value)
+			if total > MaxTextBytes || len(value) > maxCellBytes {
+				return accounting.ErrReportSize
+			}
+		}
+	}
+	return nil
+}
+
 func (t Table) Encode(format string) ([]byte, string, error) {
+	if err := t.CheckSize(); err != nil {
+		return nil, "", err
+	}
 	switch format {
 	case "csv":
 		body, err := t.csv()

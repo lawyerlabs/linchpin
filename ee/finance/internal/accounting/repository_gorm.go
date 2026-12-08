@@ -281,6 +281,17 @@ func (r *GORMRepository) ListJournalEntries(ctx context.Context, schemaName, ten
 
 // GetGeneralLedger retrieves posted journal entries in a date range, optionally filtered to one account.
 func (r *GORMRepository) GetGeneralLedger(ctx context.Context, schemaName, tenantID, userID string, startDate, endDate time.Time, accountID string) ([]JournalEntry, error) {
+	return r.generalLedger(ctx, schemaName, tenantID, userID, startDate, endDate, accountID, 0, 0)
+}
+
+var ErrReportSize = errors.New("report is too large; narrow the date range or filter to one account")
+
+// GetGeneralLedgerForExport bounds the formatted General Ledger without changing the structured API.
+func (r *GORMRepository) GetGeneralLedgerForExport(ctx context.Context, schemaName, tenantID, userID string, startDate, endDate time.Time, accountID string, maxLines, maxDescriptionBytes int) ([]JournalEntry, error) {
+	return r.generalLedger(ctx, schemaName, tenantID, userID, startDate, endDate, accountID, maxLines, maxDescriptionBytes)
+}
+
+func (r *GORMRepository) generalLedger(ctx context.Context, schemaName, tenantID, userID string, startDate, endDate time.Time, accountID string, maxLines, maxDescriptionBytes int) ([]JournalEntry, error) {
 	entriesDB, err := r.tenantTable(ctx, schemaName, "journal_entries")
 	if err != nil {
 		return nil, err
@@ -312,8 +323,32 @@ func (r *GORMRepository) GetGeneralLedger(ctx context.Context, schemaName, tenan
 		return nil, ErrReportAccess
 	}
 
+	query := scope.entries(inRange()).Order("entry_date ASC, created_at ASC")
+	if maxLines > 0 {
+		lines := qualifiedTableAfterSchemaValidated(schemaName, "journal_entry_lines")
+		entries := qualifiedTableAfterSchemaValidated(schemaName, "journal_entries")
+		var size struct{ LineCount, DescriptionBytes int }
+		// Stop counting after one extra line. Check descriptions before loading the ledger models.
+		err := r.db.WithContext(ctx).Raw(`
+SELECT COUNT(*) AS line_count, COALESCE(SUM(description_bytes), 0) AS description_bytes
+FROM (
+  SELECT COALESCE(octet_length(l.description), 0) +
+    CASE WHEN COALESCE(l.description, '') = '' THEN COALESCE(octet_length(e.description), 0) ELSE 0 END AS description_bytes
+  FROM `+lines+` l
+  JOIN `+entries+` e ON e.id = l.journal_entry_id AND e.tenant_id = l.tenant_id
+  WHERE l.tenant_id = ? AND l.journal_entry_id IN (?)
+  LIMIT ?
+) bounded_lines`, tenantID, inRange().Select("journal_entries.id"), maxLines+1).Scan(&size).Error
+		if err != nil {
+			return nil, fmt.Errorf("check formatted general ledger size: %w", err)
+		}
+		if size.LineCount > maxLines || size.DescriptionBytes > maxDescriptionBytes {
+			return nil, ErrReportSize
+		}
+		query = query.Limit(maxLines + 1)
+	}
 	var entryModels []JournalEntryRow
-	if err := scope.entries(inRange()).Order("entry_date ASC, created_at ASC").Find(&entryModels).Error; err != nil {
+	if err := query.Find(&entryModels).Error; err != nil {
 		return nil, fmt.Errorf("get general ledger: %w", err)
 	}
 	if len(entryModels) == 0 {
@@ -330,12 +365,20 @@ func (r *GORMRepository) GetGeneralLedger(ctx context.Context, schemaName, tenan
 	}
 
 	linesDB := tenantTableAfterSchemaValidated(entriesDB, schemaName, "journal_entry_lines")
+	lineQuery := linesDB.Where("tenant_id = ? AND journal_entry_id IN ?", tenantID, entryIDs).
+		Order("journal_entry_id ASC, id ASC")
+	if maxLines > 0 {
+		if len(entryModels) > maxLines {
+			return nil, ErrReportSize
+		}
+		lineQuery = lineQuery.Limit(maxLines + 1)
+	}
 	var lineModels []JournalEntryLineRow
-	if err := linesDB.
-		Where("tenant_id = ? AND journal_entry_id IN ?", tenantID, entryIDs).
-		Order("journal_entry_id ASC, id ASC").
-		Find(&lineModels).Error; err != nil {
+	if err := lineQuery.Find(&lineModels).Error; err != nil {
 		return nil, fmt.Errorf("get general ledger lines: %w", err)
+	}
+	if maxLines > 0 && len(lineModels) > maxLines {
+		return nil, ErrReportSize
 	}
 	for _, lm := range lineModels {
 		if idx, ok := entryIndex[lm.JournalEntryID]; ok {

@@ -135,6 +135,8 @@ func mapError(err error) (int, string) {
 	case errors.Is(err, contacts.ErrMatterNotFound):
 		// Same answer for invisible and read-only matters, so restricted matters are not revealed.
 		return http.StatusNotFound, "Record not found"
+	case errors.Is(err, accounting.ErrReportSize):
+		return http.StatusRequestEntityTooLarge, err.Error()
 	case errors.Is(err, accounting.ErrReportAccess):
 		return http.StatusForbidden, "Report unavailable for your access level"
 	case errors.Is(err, taxcodes.ErrNotFound):

@@ -167,3 +167,58 @@ func TestCashFlowIgnoresReceivablesBankLink(t *testing.T) {
 	require.Empty(t, cash.Rows)
 	require.True(t, cash.ClosingCash.IsZero())
 }
+
+func TestCashFlowIncludesCustomPaymentCashAndRemittance(t *testing.T) {
+	e := newLedgerEnv(t)
+	received := e.createPayment(t, fmt.Sprintf(
+		`{"payment_type":"RECEIVED","payment_date":"2026-04-02","amount":"100","bank_account":%q}`, e.cash), http.StatusCreated)
+	e.createPayment(t, fmt.Sprintf(
+		`{"payment_type":"MADE","payment_date":"2026-04-08","amount":"30","bank_account":%q}`, e.cash), http.StatusCreated)
+	var taxID string
+	require.NoError(t, e.db.Raw("SELECT id FROM "+e.schema+".accounts WHERE tenant_id=? AND code='2200'", e.tenant.ID).Scan(&taxID).Error)
+	require.NotEmpty(t, taxID)
+	status, body := e.do("POST", "/journal-entries", fmt.Sprintf(
+		`{"entry_date":"2026-04-10","description":"HST remittance","lines":[
+			{"account_id":%q,"debit_amount":"25","credit_amount":"0"},
+			{"account_id":%q,"debit_amount":"0","credit_amount":"25"}]}`, taxID, e.cash))
+	require.Equal(t, http.StatusCreated, status, string(body))
+	var remittance accounting.JournalEntry
+	require.NoError(t, json.Unmarshal(body, &remittance))
+	status, body = e.do("POST", "/journal-entries/"+remittance.ID+"/post", `{"reason":"Approved remittance"}`)
+	require.Equal(t, http.StatusOK, status, string(body))
+
+	status, body = e.do("POST", "/payments/"+received.ID+"/reverse", `{"reason":"Returned payment","payment_date":"2026-04-20"}`)
+	require.Equal(t, http.StatusCreated, status, string(body))
+
+	status, body = e.do("GET", "/reports/cash-flow?start_date=2026-04-03&end_date=2026-04-20", "")
+	require.Equal(t, http.StatusOK, status, string(body))
+	var cash accounting.CashFlowReport
+	require.NoError(t, json.Unmarshal(body, &cash))
+	require.Len(t, cash.Rows, 1)
+	require.Equal(t, e.cash, cash.Rows[0].AccountID)
+	require.Equal(t, "100", cash.OpeningCash.String())
+	require.Equal(t, "155", cash.Rows[0].Outflow.String())
+	require.Equal(t, "-55", cash.ClosingCash.String())
+}
+
+func TestFormattedGeneralLedgerRejectsOversizedReportsWithoutChangingJSON(t *testing.T) {
+	e := newLedgerEnv(t)
+	id := e.createEntry("2026-03-05", "10")
+	status, body := e.do("POST", "/journal-entries/"+id+"/post", `{"reason":"Approved"}`)
+	require.Equal(t, http.StatusOK, status, string(body))
+	require.NoError(t, e.db.Exec("UPDATE "+e.schema+".journal_entry_lines SET description=repeat('A', ?) WHERE journal_entry_id=?", reportfile.MaxTextBytes+1, id).Error)
+
+	path := "/reports/general-ledger?start_date=2026-03-01&end_date=2026-03-31"
+	for _, format := range []string{"table", "csv", "pdf", "xlsx"} {
+		status, body := e.do("GET", path+"&format="+format, "")
+		require.Equal(t, http.StatusRequestEntityTooLarge, status, string(body))
+		require.Contains(t, string(body), "narrow the date range or filter to one account")
+	}
+	status, body = e.do("GET", path+"&format=json", "")
+	require.Equal(t, http.StatusOK, status)
+	var entries []accounting.JournalEntry
+	require.NoError(t, json.Unmarshal(body, &entries))
+	require.Len(t, entries, 1)
+	require.Len(t, entries[0].Lines, 2)
+	require.Len(t, entries[0].Lines[0].Description, reportfile.MaxTextBytes+1)
+}

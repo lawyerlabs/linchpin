@@ -141,6 +141,7 @@ FROM open_docs WHERE outstanding <> 0 OR restricted_settlement GROUP BY contact_
 }
 
 // CashFlow rolls forward cash-account balances from base-currency journal lines.
+// Posted payments identify additional cash accounts even when no Banking feed is linked.
 // Transfers between cash accounts appear in both accounts and net to zero.
 func (r *GORMRepository) CashFlow(ctx context.Context, schema, tenantID, actorID, currency string, start, end time.Time) (CashFlowReport, error) {
 	report := CashFlowReport{StartDate: start.Format(time.DateOnly), EndDate: end.Format(time.DateOnly), Currency: currency, Rows: []CashFlowRow{}}
@@ -149,6 +150,15 @@ func (r *GORMRepository) CashFlow(ctx context.Context, schema, tenantID, actorID
 		return report, err
 	}
 	query := strings.ReplaceAll(`
+WITH posted_payment_cash AS (
+  SELECT DISTINCT cash_leg.account_id
+  FROM %.payments p
+  JOIN %.journal_entries payment_entry ON payment_entry.id = p.journal_entry_id AND payment_entry.tenant_id = p.tenant_id
+    AND payment_entry.source_type = 'PAYMENT' AND payment_entry.source_id = p.id
+  JOIN %.journal_entry_lines cash_leg ON cash_leg.journal_entry_id = payment_entry.id AND cash_leg.tenant_id = payment_entry.tenant_id
+  WHERE p.tenant_id = @tenant AND p.reversal_of_payment_id IS NULL AND payment_entry.entry_date <= @end
+    AND payment_entry.status IN ('POSTED','VOIDED')
+)
 SELECT a.id AS account_id, a.code AS account_code, a.name AS account_name,
   COALESCE(SUM(l.base_debit - l.base_credit) FILTER (WHERE je.entry_date < @start), 0) AS opening,
   COALESCE(SUM(l.base_debit) FILTER (WHERE je.entry_date >= @start), 0) AS inflow,
@@ -158,8 +168,9 @@ FROM %.journal_entries je
 JOIN %.journal_entry_lines l ON l.journal_entry_id = je.id AND l.tenant_id = je.tenant_id
 JOIN %.accounts a ON a.id = l.account_id AND a.tenant_id = l.tenant_id
 WHERE je.tenant_id = @tenant AND je.entry_date <= @end AND je.status IN ('POSTED','VOIDED')
-  AND a.account_type = 'ASSET' AND a.code NOT IN ('1200','1210')
-  AND (a.code = '1100' OR EXISTS (SELECT 1 FROM %.bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.gl_account_id = a.id))
+  AND a.account_type = 'ASSET' AND a.code NOT IN ('1200','1210','2100')
+  AND (a.code = '1100' OR a.id IN (SELECT account_id FROM posted_payment_cash)
+    OR EXISTS (SELECT 1 FROM %.bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.gl_account_id = a.id))
 GROUP BY a.id, a.code, a.name ORDER BY a.code, a.id
 `, "%.", `"`+schema+`".`)
 	var rows []struct {

@@ -62,6 +62,9 @@ func reportResponse(c *call, r *http.Request, name, period string, result any, e
 	}
 	table := reportfile.ReportTable(name, period, currency, result)
 	if format == "table" {
+		if err := table.CheckSize(); err != nil {
+			return 0, nil, err
+		}
 		return http.StatusOK, table, nil
 	}
 	content, mime, err := table.Encode(format)
