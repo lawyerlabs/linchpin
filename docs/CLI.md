@@ -76,6 +76,35 @@ go run ./cmd/oa admin backup status --json
 
 `admin backup status` asks the API how the self-hosted backups are doing. It uses the saved API token from `auth init` and, like the other admin commands, requires the token user's current tenant membership to be `owner` or `admin`. It prints the state (`ok`, `stale`, `failing` or `not_configured`), the last full backup, the last attempt, whether off-site backup is set up, and each repository's result and error code. `stale` means no full backup has succeeded in the last 26 hours. Installations without a backup status file, such as development and hosted installs, report `not_configured`. Error text, file paths and repository locations are never shown. `admin backups` is an alias for `admin backup`.
 
+
+## GST/HST workpapers
+
+Build the EE CLI with `make build-ee-cli` and put `bin/ee` on your PATH.
+
+These commands require the Finance module. Preparing requires permission to create entries.
+Approving requires permission to manage Finance settings and a review note.
+
+<!-- Begin EE CLI examples -->
+
+```bash
+oli tax hst list
+oli tax hst prepare --input ./workpaper.json
+oli tax hst get --id <workpaper-id>
+oli tax hst get --id <workpaper-id> --csv --output ./workpaper.csv
+oli tax hst approve --id <workpaper-id> --note "Reviewed supporting detail"
+```
+
+<!-- End EE CLI examples -->
+
+For a regular-method period, put a request such as the following in `workpaper.json`.
+
+```json
+{"period_start":"2026-10-01","period_end":"2026-12-31","method":"regular"}
+```
+
+List, prepare, get and approve return JSON by default. Use `get --csv` to export the
+workpaper and its supporting detail, and omit `--output` to write the CSV to stdout.
+
 ## Bootstrap a token
 
 ```bash
