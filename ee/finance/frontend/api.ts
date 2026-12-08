@@ -204,6 +204,66 @@ export interface InvoiceFilter {
 	search?: string;
 }
 
+// --- quotes ---
+export type QuoteStatus = 'DRAFT' | 'SENT' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED' | 'CONVERTED';
+
+export interface QuoteLine {
+	id: string;
+	quote_id: string;
+	line_number: number;
+	description: string;
+	quantity: Decimal;
+	unit?: string;
+	unit_price: Decimal;
+	discount_percent: Decimal;
+	tax_rate: Decimal;
+	line_subtotal: Decimal;
+	line_tax: Decimal;
+	line_total: Decimal;
+	tax_code_id?: string | null;
+}
+
+export interface Quote {
+	id: string;
+	quote_number: string;
+	contact_id: string;
+	matter_id?: string | null;
+	quote_date: string;
+	valid_until?: string | null;
+	status: QuoteStatus;
+	currency: string;
+	exchange_rate: Decimal;
+	subtotal: Decimal;
+	vat_amount: Decimal;
+	total: Decimal;
+	notes?: string;
+	converted_to_invoice_id?: string | null;
+	created_at: string;
+	lines: QuoteLine[];
+}
+
+export interface QuoteLineInput {
+	description: string;
+	quantity: string;
+	unit?: string;
+	unit_price: string;
+	discount_percent?: string;
+	tax_rate?: string;
+	tax_code_id?: string;
+	tax_code?: string;
+}
+
+export interface CreateQuoteInput {
+	contact_id: string;
+	matter_id?: string;
+	quote_date?: string;
+	valid_until?: string;
+	currency?: string;
+	exchange_rate?: string;
+	notes?: string;
+	lines: QuoteLineInput[];
+}
+
 export interface CreditApplication {
 	id: string;
 	credit_note_id: string;
@@ -379,5 +439,29 @@ export const financeApi = {
 			input
 		),
 	downloadInvoicePdf: (tenantId: string, id: string, invoiceNumber: string) =>
-		api.downloadModuleFile(`${base(tenantId)}/invoices/${encodeURIComponent(id)}/pdf`, `${invoiceNumber}.pdf`)
+		api.downloadModuleFile(`${base(tenantId)}/invoices/${encodeURIComponent(id)}/pdf`, `${invoiceNumber}.pdf`),
+
+	// --- quotes ---
+	listQuotes: (tenantId: string, filter?: { status?: string; contact_id?: string; matter_id?: string }) => {
+		const params = new URLSearchParams();
+		if (filter?.status) params.set('status', filter.status);
+		if (filter?.contact_id) params.set('contact_id', filter.contact_id);
+		if (filter?.matter_id) params.set('matter_id', filter.matter_id);
+		const qs = params.toString();
+		return api.requestModule<Quote[]>('GET', `${base(tenantId)}/quotes${qs ? '?' + qs : ''}`);
+	},
+	getQuote: (tenantId: string, id: string) =>
+		api.requestModule<Quote>('GET', `${base(tenantId)}/quotes/${encodeURIComponent(id)}`),
+	createQuote: (tenantId: string, input: CreateQuoteInput) =>
+		api.requestModule<Quote>('POST', `${base(tenantId)}/quotes`, input),
+	updateQuote: (tenantId: string, id: string, input: CreateQuoteInput) =>
+		api.requestModule<Quote>('PUT', `${base(tenantId)}/quotes/${encodeURIComponent(id)}`, input),
+	sendQuote: (tenantId: string, id: string) =>
+		api.requestModule<Quote>('POST', `${base(tenantId)}/quotes/${encodeURIComponent(id)}/send`, {}),
+	acceptQuote: (tenantId: string, id: string) =>
+		api.requestModule<Quote>('POST', `${base(tenantId)}/quotes/${encodeURIComponent(id)}/accept`, {}),
+	rejectQuote: (tenantId: string, id: string) =>
+		api.requestModule<Quote>('POST', `${base(tenantId)}/quotes/${encodeURIComponent(id)}/reject`, {}),
+	convertQuote: (tenantId: string, id: string, input?: { issue_date?: string; due_date?: string; notes?: string }) =>
+		api.requestModule<{ quote: Quote; invoice: Invoice }>('POST', `${base(tenantId)}/quotes/${encodeURIComponent(id)}/convert`, input ?? {})
 };

@@ -39,6 +39,7 @@ func Module() moduleapi.Module {
 		ID:      ID,
 		Version: Version,
 		Navigation: []moduleapi.NavigationEntry{
+			{Label: "Quotes", Path: "/finance/quotes"},
 			{Label: "Invoices", Path: "/finance/invoices"},
 			{Label: "Payments", Path: "/finance/payments"},
 			{Label: "Chart of accounts", Path: "/finance/accounts"},
@@ -91,6 +92,15 @@ func Module() moduleapi.Module {
 			{Method: http.MethodPost, Path: "/payments", Handler: ledger(createPayment), Permission: moduleapi.PermCreateEntries},
 			{Method: http.MethodPost, Path: "/payments/{paymentID}/allocate", Handler: ledger(allocatePayment), Permission: moduleapi.PermCreateEntries},
 			{Method: http.MethodPost, Path: "/payments/{paymentID}/reverse", Handler: ledger(reversePayment), Permission: moduleapi.PermCreateEntries},
+			// --- quotes ---
+			{Method: http.MethodGet, Path: "/quotes", Handler: ledger(listQuotes), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodGet, Path: "/quotes/{quoteID}", Handler: ledger(getQuote), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/quotes", Handler: ledger(createQuote), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodPut, Path: "/quotes/{quoteID}", Handler: ledger(updateQuote), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodPost, Path: "/quotes/{quoteID}/send", Handler: ledger(sendQuote), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodPost, Path: "/quotes/{quoteID}/accept", Handler: ledger(acceptQuote), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodPost, Path: "/quotes/{quoteID}/reject", Handler: ledger(rejectQuote), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodPost, Path: "/quotes/{quoteID}/convert", Handler: ledger(convertQuote), Permission: moduleapi.PermCreateEntries},
 			{Method: http.MethodGet, Path: "/settings", Handler: ledger(getSettings), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/settings/default-currency", Handler: ledger(getDefaultCurrency), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodPut, Path: "/settings/default-currency", Handler: ledger(updateDefaultCurrency), Permission: moduleapi.PermManageSettings},
