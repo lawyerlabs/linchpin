@@ -13,6 +13,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/accounting"
+	"github.com/lawyerlabs/linchpin/internal/contacts"
 	"github.com/lawyerlabs/linchpin/internal/database"
 )
 
@@ -55,6 +56,16 @@ func (s *Service) Create(ctx context.Context, schema, tenantID, userID string, r
 	exchangeRate, err := normalizeExchangeRate(req.ExchangeRate)
 	if err != nil {
 		return nil, err
+	}
+	if err := s.validateAccounts(ctx, schema, tenantID, strings.TrimSpace(req.ExpenseAccountID), strings.TrimSpace(req.PaymentAccountID)); err != nil {
+		return nil, err
+	}
+	if id := trimPtr(req.ContactID); id != nil {
+		if _, err := contacts.NewGORMRepository(s.db).GetByID(ctx, schema, tenantID, *id); errors.Is(err, contacts.ErrContactNotFound) {
+			return nil, fmt.Errorf("%w: contact not found", accounting.ErrInvalidInput)
+		} else if err != nil {
+			return nil, err
+		}
 	}
 	expenseDate := calendarDay(req.ExpenseDate)
 	if expenseDate.IsZero() {
@@ -215,13 +226,10 @@ func (s *Service) Post(ctx context.Context, schema, tenantID, id, userID string)
 	if err != nil {
 		return nil, err
 	}
-	if e.Status == StatusPosted {
-		return nil, fmt.Errorf("%w: expense is already posted", ErrInvalidStatusTransition)
-	}
 	if e.Status != StatusApproved {
 		return nil, fmt.Errorf("%w: only APPROVED expenses can be posted", ErrInvalidStatusTransition)
 	}
-	if err := s.validateAccounts(ctx, schema, tenantID, e); err != nil {
+	if err := s.validateAccounts(ctx, schema, tenantID, e.ExpenseAccountID, e.PaymentAccountID); err != nil {
 		return nil, err
 	}
 
@@ -253,17 +261,21 @@ func (s *Service) Post(ctx context.Context, schema, tenantID, id, userID string)
 	return s.update(ctx, schema, e)
 }
 
-func (s *Service) validateAccounts(ctx context.Context, schema, tenantID string, e *Expense) error {
-	expAcct, err := s.ledger.GetAccount(ctx, schema, tenantID, e.ExpenseAccountID)
-	if err != nil {
-		return fmt.Errorf("%w: load expense account: %v", ErrAccountingInvalid, err)
+func (s *Service) validateAccounts(ctx context.Context, schema, tenantID, expenseAccountID, paymentAccountID string) error {
+	expAcct, err := s.ledger.GetAccount(ctx, schema, tenantID, expenseAccountID)
+	if errors.Is(err, accounting.ErrNotFound) {
+		return fmt.Errorf("%w: expense account not found", ErrAccountingInvalid)
+	} else if err != nil {
+		return fmt.Errorf("load expense account: %w", err)
 	}
 	if expAcct.AccountType != accounting.AccountTypeExpense {
 		return fmt.Errorf("%w: expense_account_id must be an EXPENSE account", ErrAccountingInvalid)
 	}
-	payAcct, err := s.ledger.GetAccount(ctx, schema, tenantID, e.PaymentAccountID)
-	if err != nil {
-		return fmt.Errorf("%w: load payment account: %v", ErrAccountingInvalid, err)
+	payAcct, err := s.ledger.GetAccount(ctx, schema, tenantID, paymentAccountID)
+	if errors.Is(err, accounting.ErrNotFound) {
+		return fmt.Errorf("%w: payment account not found", ErrAccountingInvalid)
+	} else if err != nil {
+		return fmt.Errorf("load payment account: %w", err)
 	}
 	if payAcct.AccountType != accounting.AccountTypeAsset && payAcct.AccountType != accounting.AccountTypeLiability {
 		return fmt.Errorf("%w: payment_account_id must be ASSET or LIABILITY", ErrAccountingInvalid)

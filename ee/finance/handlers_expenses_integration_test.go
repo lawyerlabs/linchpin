@@ -188,7 +188,7 @@ func TestExpenseRejectAndResubmit(t *testing.T) {
 	require.Equal(t, "SUBMITTED", exp.Status)
 }
 
-// TestExpenseWrongAccountType ensures 400 when posting with wrong account types.
+// TestExpenseWrongAccountType ensures 400 at create for wrong or unknown accounts and unknown contacts.
 func TestExpenseWrongAccountType(t *testing.T) {
 	e := newLedgerEnv(t)
 	// Use a REVENUE account as expense_account_id — wrong type
@@ -197,11 +197,18 @@ func TestExpenseWrongAccountType(t *testing.T) {
 
 	body := fmt.Sprintf(`{"expense_date":"2026-11-01","merchant":"Bad Type","amount":"10.00",`+
 		`"expense_account_id":%q,"payment_account_id":%q,"requires_receipt":false}`, wrongAcct, payAcct)
-	exp := e.createExpenseRaw(t, body, http.StatusCreated)
-	e.expenseAction(t, exp.ID, "submit", "", http.StatusOK)
-	e.expenseAction(t, exp.ID, "approve", "", http.StatusOK)
-	// Post must fail: expense account is REVENUE, not EXPENSE
-	e.expenseAction(t, exp.ID, "post", "", http.StatusBadRequest)
+	// Create must fail: expense account is REVENUE, not EXPENSE.
+	e.createExpenseRaw(t, body, http.StatusBadRequest)
+
+	// Unknown account and unknown contact are 400, and the response does not echo the ID.
+	missing := "00000000-0000-0000-0000-000000000001"
+	expAcct := e.account("6150", "EXPENSE")
+	status, out := e.do(http.MethodPost, "/expenses", fmt.Sprintf(`{"expense_date":"2026-11-01","merchant":"X","amount":"10.00",`+
+		`"expense_account_id":%q,"payment_account_id":%q}`, missing, payAcct))
+	require.Equal(t, http.StatusBadRequest, status, string(out))
+	require.NotContains(t, string(out), missing)
+	e.createExpenseRaw(t, fmt.Sprintf(`{"expense_date":"2026-11-01","merchant":"X","amount":"10.00",`+
+		`"expense_account_id":%q,"payment_account_id":%q,"contact_id":%q}`, expAcct, payAcct, missing), http.StatusBadRequest)
 }
 
 // TestExpenseList verifies list filtering by status.
