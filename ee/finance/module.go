@@ -41,6 +41,7 @@ func Module() moduleapi.Module {
 		Jobs:    []moduleapi.Job{{Name: "recurring-invoices", Every: 5 * time.Minute, Run: runRecurringInvoices}},
 		Version: Version,
 		Navigation: []moduleapi.NavigationEntry{
+			{Label: "Dashboard", Path: "/finance"},
 			{Label: "Quotes", Path: "/finance/quotes"},
 			{Label: "Invoices", Path: "/finance/invoices"},
 			{Label: "Recurring invoices", Path: "/finance/recurring-invoices"},
@@ -153,6 +154,7 @@ func Module() moduleapi.Module {
 			{Method: http.MethodGet, Path: "/bank-transactions/{transactionID}", Handler: ledger(getBankTransaction), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodPost, Path: "/bank-transactions/{transactionID}/review", Handler: ledger(reviewBankTransaction), Permission: moduleapi.PermCreateEntries},
 			// --- reports ---
+			{Method: http.MethodGet, Path: "/dashboard", Handler: ledger(financeDashboard), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/reports/balance-sheet", Handler: ledger(balanceSheet), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/reports/income-statement", Handler: ledger(incomeStatement), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/reports/general-ledger", Handler: ledger(generalLedger), Permission: moduleapi.PermViewReports},
