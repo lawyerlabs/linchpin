@@ -145,6 +145,13 @@ func Module() moduleapi.Module {
 			{Method: http.MethodPost, Path: "/bank-reconciliations", Handler: ledger(createReconciliation), Permission: moduleapi.PermCreateEntries},
 			{Method: http.MethodGet, Path: "/bank-reconciliations/{reconciliationID}", Handler: ledger(getReconciliation), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodPost, Path: "/bank-reconciliations/{reconciliationID}/complete", Handler: ledger(completeReconciliation), Permission: moduleapi.PermCreateEntries},
+			// --- hst ---
+			{Method: http.MethodGet, Path: "/tax/hst/workpapers", Handler: ledger(listHSTWorkpapers), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodGet, Path: "/tax/hst/workpapers/{workpaperID}", Handler: ledger(getHSTWorkpaper), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/tax/hst/workpapers", Handler: ledger(prepareHSTWorkpaper), Permission: moduleapi.PermCreateEntries},
+			// approve uses PermManageSettings (admin-only): moduleapi has no dedicated approve permission.
+			{Method: http.MethodPost, Path: "/tax/hst/workpapers/{workpaperID}/approve", Handler: ledger(approveHSTWorkpaper), Permission: moduleapi.PermManageSettings},
+			{Method: http.MethodGet, Path: "/tax/hst/workpapers/{workpaperID}/export", Handler: ledger(exportHSTWorkpaper), Permission: moduleapi.PermViewReports},
 		},
 	}
 }
