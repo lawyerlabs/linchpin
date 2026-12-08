@@ -196,6 +196,7 @@ In this table, "Not built" means the decision stands but no code for it is in th
 | [011](docs/adr-011-document-templates.md) | Firm document templates | Proposed. Not built |
 | [012](docs/adr-012-ai-assistant-module.md) | AI assistant module, free Workspace Guide and AI off switch | Accepted, amended 2026-12-06 |
 | [013](docs/adr-013-finance-module.md) | Finance module | Accepted. In progress under `ee/finance` |
+| [014](docs/adr-014-group-financial-reporting.md) | Group financial reporting across firms | Proposed. Owners of every firm; one snapshot across firms |
 
 ---
 
