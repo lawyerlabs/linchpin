@@ -568,3 +568,14 @@ func TestJournalEntry_EdgeCases(t *testing.T) {
 		assert.True(t, entry.TotalDebits().Equal(amount))
 	})
 }
+
+func TestDocumentOwnedSourcesAreLedgerOwned(t *testing.T) {
+	for _, st := range []string{SourceTypeInvoice, SourceTypePayment, SourceTypeBankTransaction, SourceTypeExpense, SourceTypeAssetDepreciation, SourceTypeAssetDisposal} {
+		assert.True(t, DocumentOwned(st), st)
+		assert.Contains(t, ledgerOwnedSources, st)
+	}
+	for _, st := range []string{"", SourceTypeJournalTemplate, sourceTypeVoid} {
+		assert.False(t, DocumentOwned(st), st)
+		assert.Contains(t, ledgerOwnedSources, st)
+	}
+}
