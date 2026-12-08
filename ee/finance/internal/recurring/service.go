@@ -11,6 +11,7 @@ import (
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 
+	"github.com/lawyerlabs/linchpin/ee/finance/internal/accounting"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/invoicing"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/taxcodes"
 )
@@ -445,12 +446,26 @@ func (s *Service) VerifySource(ctx context.Context, schema, tenantID, id, actorI
 }
 
 // buildLines resolves tax codes for the given line requests.
+// Line failures are *LineError with a 1-based line number. Database errors are returned unwrapped.
 func (s *Service) buildLines(ctx context.Context, schema, tenantID string, ri *RecurringInvoice, reqs []CreateRecurringInvoiceLineRequest) ([]RecurringInvoiceLine, error) {
 	lines := make([]RecurringInvoiceLine, 0, len(reqs))
+	accounts := accounting.NewGORMRepository(s.repo.db)
 	for i, req := range reqs {
+		lineErr := func(err error) error { return &LineError{Line: i + 1, Err: err} }
+		if req.AccountID != nil && *req.AccountID != "" {
+			if _, err := uuid.Parse(*req.AccountID); err != nil {
+				return nil, lineErr(fmt.Errorf("%w: account_id must be a valid UUID", ErrInvalid))
+			}
+			if err := accounts.LockActiveAccounts(ctx, schema, tenantID, []string{*req.AccountID}); err != nil {
+				if errors.Is(err, accounting.ErrInvalidInput) {
+					return nil, lineErr(err)
+				}
+				return nil, err
+			}
+		}
 		treatment, err := invoicing.NormalizeTaxTreatment(string(req.TaxTreatment))
 		if err != nil {
-			return nil, fmt.Errorf("%w: invalid tax treatment on line %d", ErrInvalid, i+1)
+			return nil, lineErr(fmt.Errorf("%w: invalid tax treatment", ErrInvalid))
 		}
 		line := RecurringInvoiceLine{
 			ID: uuid.NewString(), RecurringInvoiceID: ri.ID, LineNumber: i + 1,
@@ -476,13 +491,13 @@ func (s *Service) buildLines(ctx context.Context, schema, tenantID string, ri *R
 				}
 				tax, err := s.tax.ResolveLine(ctx, schema, tenantID, q)
 				if err != nil {
-					return nil, fmt.Errorf("line %d: %w", i+1, err)
+					return nil, lineErr(err)
 				}
 				line.TaxRate, line.TaxCodeID = tax.Rate, &tax.Code.ID
 			}
 		}
 		if line.TaxTreatment == invoicing.TaxTreatmentReverseCharge && !line.TaxRate.IsPositive() {
-			return nil, fmt.Errorf("%w: reverse charge requires a positive tax rate on line %d", ErrInvalid, i+1)
+			return nil, lineErr(fmt.Errorf("%w: reverse charge requires a positive tax rate", ErrInvalid))
 		}
 		lines = append(lines, line)
 	}
