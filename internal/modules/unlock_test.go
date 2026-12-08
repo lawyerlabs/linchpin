@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
-	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -17,7 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// testUnlock points a client at srv, bypassing NewUnlockFromEnv's HTTPS check so httptest can serve it.
+// testUnlock points a client at srv, bypassing the HTTPS check OpenLicensing applies so httptest can serve it.
 func testUnlock(t *testing.T, srv *httptest.Server, pub ed25519.PublicKey, installation string) *Unlock {
 	t.Helper()
 	client := srv.Client()
@@ -123,37 +122,16 @@ func TestUnlockStatusMapping(t *testing.T) {
 	})
 }
 
-func TestNewUnlockFromEnvRefusesInsecureConfig(t *testing.T) {
+func TestLicensingUnlockCarriesResolvedSettings(t *testing.T) {
+	require.Nil(t, (*Licensing)(nil).Unlock())
 	pub, _, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
-	installation := uuid.NewString()
-	encoded := base64.StdEncoding.EncodeToString(pub)
-
-	cases := map[string]string{
-		"plain http": "http://licensing.example.invalid",
-		"userinfo":   "https://user:pw@licensing.example.invalid",
-		"query":      "https://licensing.example.invalid/?x=1",
-		"empty":      "",
-		"fragment":   "https://licensing.example.invalid/#f",
-	}
-	for name, url := range cases {
-		t.Run(name, func(t *testing.T) {
-			t.Setenv("LINCHPIN_INSTALLATION_ID", installation)
-			t.Setenv("LINCHPIN_LICENSING_URL", url)
-			t.Setenv("LINCHPIN_LICENSING_PUBLIC_KEY", encoded)
-			require.Nil(t, NewUnlockFromEnv())
-		})
-	}
-
-	t.Run("https with valid settings", func(t *testing.T) {
-		t.Setenv("LINCHPIN_INSTALLATION_ID", installation)
-		t.Setenv("LINCHPIN_LICENSING_URL", "https://licensing.example.invalid/")
-		t.Setenv("LINCHPIN_LICENSING_PUBLIC_KEY", encoded)
-		u := NewUnlockFromEnv()
-		require.NotNil(t, u)
-		require.Equal(t, "https://licensing.example.invalid", u.base)
-		require.Equal(t, installation, u.Installation())
-	})
+	l := &Licensing{installation: uuid.NewString(), base: "https://licensing.example.invalid", key: pub}
+	u := l.Unlock()
+	require.NotNil(t, u)
+	require.Equal(t, l.installation, u.Installation())
+	require.Equal(t, l.base, u.base)
+	require.Equal(t, pub, u.key)
 }
 
 func TestEnableUnlockRefusesBadOrInactiveReceipt(t *testing.T) {

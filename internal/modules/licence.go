@@ -89,37 +89,56 @@ type Access struct {
 	Write   bool `json:"write"`
 }
 type Licensing struct {
-	pool                          *pgxpool.Pool
-	installation, endpoint, token string
-	key                           ed25519.PublicKey
-	client                        *http.Client
+	pool                      *pgxpool.Pool
+	installation, base, token string
+	key                       ed25519.PublicKey
+	client                    *http.Client
 }
 
+// The official authority. Installs use it unless both settings override it; rotating its signing key needs a
+// release that updates DefaultLicensingPublicKey.
+const (
+	DefaultLicensingURL       = "https://licensing.lawyerxlabs.com"
+	DefaultLicensingPublicKey = "FcmQuM4aB7Bdsrn4fJUDeKsZWw2TS/GYDdICgvISMeY="
+)
+
+// ErrNoCredential is a renewal the authority would refuse: /v1/check needs LINCHPIN_INSTALLATION_TOKEN.
+var ErrNoCredential = errors.New("this module needs an installation credential")
+
+// OpenLicensing resolves the authority, key, credential and installation ID, and binds the ID in the database.
+// Licensing is always on: an install with no settings uses the official authority and a generated ID.
 func OpenLicensing(ctx context.Context, pool *pgxpool.Pool) (*Licensing, error) {
+	base, encoded := os.Getenv("LINCHPIN_LICENSING_URL"), os.Getenv("LINCHPIN_LICENSING_PUBLIC_KEY")
+	if (base == "") != (encoded == "") {
+		// A URL with the official key, or a key with the official URL, would reject every receipt.
+		return nil, errors.New("set both LINCHPIN_LICENSING_URL and LINCHPIN_LICENSING_PUBLIC_KEY, or neither to use the official authority")
+	}
+	if base == "" {
+		base, encoded = DefaultLicensingURL, DefaultLicensingPublicKey
+	}
+	u, err := url.Parse(base)
+	key, ke := base64.StdEncoding.DecodeString(encoded)
+	token := os.Getenv("LINCHPIN_INSTALLATION_TOKEN")
 	installation := os.Getenv("LINCHPIN_INSTALLATION_ID")
+	if installation != "" && uuid.Validate(installation) != nil || err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || ke != nil || len(key) != ed25519.PublicKeySize || token != "" && len(token) < 32 {
+		return nil, errors.New("invalid licensing URL, installation ID, key or installation credential")
+	}
 	bound, err := database.BoundInstallation(ctx, pool)
 	if err != nil {
 		return nil, err
 	}
-	if bound != "" && bound != installation {
+	switch {
+	case installation == "" && bound != "":
+		installation = bound
+	case installation == "":
+		installation = uuid.NewString()
+	case bound != "" && bound != installation:
 		return nil, errors.New("installation ID must match the existing managed installation")
-	}
-	if installation == "" {
-		if RequireLicence || os.Getenv("LINCHPIN_LICENSING_URL") != "" {
-			return nil, errors.New("managed Finance requires LINCHPIN_INSTALLATION_ID")
-		}
-		return nil, nil
-	}
-	u, err := url.Parse(os.Getenv("LINCHPIN_LICENSING_URL"))
-	key, ke := base64.StdEncoding.DecodeString(os.Getenv("LINCHPIN_LICENSING_PUBLIC_KEY"))
-	token := os.Getenv("LINCHPIN_INSTALLATION_TOKEN")
-	if uuid.Validate(installation) != nil || err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || ke != nil || len(key) != ed25519.PublicKeySize || len(token) < 32 {
-		return nil, errors.New("invalid licensing URL, installation ID, key or installation credential")
 	}
 	if err := database.BindInstallation(ctx, pool, installation, Installed); err != nil {
 		return nil, err
 	}
-	return &Licensing{pool: pool, installation: installation, endpoint: strings.TrimRight(u.String(), "/") + "/v1/check", key: key, token: token, client: &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+	return &Licensing{pool: pool, installation: installation, base: strings.TrimRight(u.String(), "/"), key: key, token: token, client: &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
 
 func (l *Licensing) scope(workspace, id string) Scope { return Scope{l.installation, workspace, id} }
@@ -153,12 +172,15 @@ func (l *Licensing) ReceiptAccess(workspace, id string, enabled bool, receipt st
 }
 
 func (l *Licensing) Refresh(ctx context.Context, workspace, id string) error {
+	if l.token == "" {
+		return ErrNoCredential
+	}
 	scope := l.scope(workspace, id)
 	data, err := json.Marshal(scope)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, l.endpoint, bytes.NewReader(data))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, l.base+"/v1/check", bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
@@ -216,6 +238,10 @@ func (l *Licensing) Enable(ctx context.Context, workspace, id, actor string, on 
 }
 
 func (l *Licensing) RefreshEnabled(ctx context.Context) error {
+	if l.token == "" {
+		// Without a credential only perpetual receipts exist to keep, and they need no renewal.
+		return nil
+	}
 	scopes, err := database.EnabledModules(ctx, l.pool)
 	if err != nil {
 		return err
@@ -257,5 +283,5 @@ func RequestAccess(ctx context.Context) Access {
 
 // NewLicensingForTest builds a Licensing without binding the shared installation row, for integration tests.
 func NewLicensingForTest(pool *pgxpool.Pool, installation string, key ed25519.PublicKey, client *http.Client) *Licensing {
-	return &Licensing{pool: pool, installation: installation, endpoint: "", key: key, client: client}
+	return &Licensing{pool: pool, installation: installation, key: key, client: client}
 }

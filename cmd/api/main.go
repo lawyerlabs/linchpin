@@ -419,7 +419,7 @@ func buildInstalledAPIApplication(ctx context.Context, cfg *Config, pgxPool *pgx
 		chatHistory = &ai.History{DB: taskDB}
 	}
 	// Create handlers
-	handlers := &Handlers{chatHistory: chatHistory, licensing: licensing, unlock: modules.NewUnlockFromEnv(), moduleDB: taskDB,
+	handlers := &Handlers{chatHistory: chatHistory, licensing: licensing, unlock: licensing.Unlock(), moduleDB: taskDB,
 		agentMembers:             tenant.NewGORMRepository(taskDB),
 		taskRepo:                 taskRepo,
 		taskSearch:               taskRepo,

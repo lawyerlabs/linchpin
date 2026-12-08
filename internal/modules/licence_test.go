@@ -4,7 +4,11 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/base64"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -79,4 +83,49 @@ func TestReceiptAccessWritesWithPerpetualReceipt(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, a.Read)
 	require.False(t, a.Write)
+}
+
+func TestDefaultLicensingKeyDecodes(t *testing.T) {
+	key, err := base64.StdEncoding.DecodeString(DefaultLicensingPublicKey)
+	require.NoError(t, err)
+	require.Len(t, key, ed25519.PublicKeySize)
+}
+
+// These settings are rejected before the database is read, so no pool is needed.
+func TestOpenLicensingRejectsBadSettings(t *testing.T) {
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	key := base64.StdEncoding.EncodeToString(pub)
+	cases := map[string][4]string{ // URL, key, installation ID, token
+		"url without key":  {"https://licensing.example.invalid", "", "", ""},
+		"key without url":  {"", key, "", ""},
+		"plain http":       {"http://licensing.example.invalid", key, "", ""},
+		"userinfo":         {"https://u:p@licensing.example.invalid", key, "", ""},
+		"query":            {"https://licensing.example.invalid/?x=1", key, "", ""},
+		"bad key":          {"https://licensing.example.invalid", "not-base64", "", ""},
+		"bad installation": {"", "", "not-a-uuid", ""},
+		"short token":      {"", "", "", strings.Repeat("a", 31)},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("LINCHPIN_LICENSING_URL", c[0])
+			t.Setenv("LINCHPIN_LICENSING_PUBLIC_KEY", c[1])
+			t.Setenv("LINCHPIN_INSTALLATION_ID", c[2])
+			t.Setenv("LINCHPIN_INSTALLATION_TOKEN", c[3])
+			l, err := OpenLicensing(context.Background(), nil)
+			require.Error(t, err)
+			require.Nil(t, l)
+		})
+	}
+}
+
+func TestRefreshWithoutCredentialMakesNoCall(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls.Add(1) }))
+	defer srv.Close()
+	l := &Licensing{installation: uuid.NewString(), base: srv.URL, client: srv.Client()}
+	require.ErrorIs(t, l.Refresh(context.Background(), uuid.NewString(), "finance"), ErrNoCredential)
+	// RefreshEnabled returns before reading the database, so the nil pool is never touched.
+	require.NoError(t, l.RefreshEnabled(context.Background()))
+	require.Zero(t, calls.Load())
 }
