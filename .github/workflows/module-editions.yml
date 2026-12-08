@@ -1,7 +1,7 @@
 name: First-party module build
 on:
   pull_request:
-    paths: ['cmd/**', 'internal/**', 'modules/**', 'ee/**', 'pkg/moduleapi/**', 'migrations/**', 'scripts/build-edition.sh', 'scripts/test-build-edition', 'scripts/check-core-finance-boundary.sh', 'scripts/test-core-finance-boundary', 'frontend/**', 'Dockerfile', 'mcp-server/**', 'scripts/generate-module-imports.sh', '.github/workflows/module-editions.yml']
+    paths: ['cmd/**', 'internal/**', 'modules/**', 'ee/**', 'pkg/moduleapi/**', 'migrations/**', 'scripts/build-edition.sh', 'scripts/test-build-edition', 'scripts/check-core-finance-boundary.sh', 'scripts/test-core-finance-boundary', 'frontend/**', 'Dockerfile', 'mcp-server/**', 'scripts/generate-module-imports.sh', '.github/workflows/module-editions.yml', '.github/workflows/release.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -54,6 +54,16 @@ jobs:
       - name: Build ee edition
         run: scripts/build-edition.sh ee-edition "${GITHUB_SHA}" ee
       - run: go build -tags ee ./cmd/api ./cmd/migrate
+      # The release image's tags: licensing pinned to the official authority, assistant only (no finance).
+      - name: Official release build (official assistant)
+        run: |
+          go build -tags 'official assistant' -o /dev/null ./cmd/api
+          go build -tags 'official assistant' -o /dev/null ./cmd/migrate
+          go test -tags 'official assistant' -count=1 -v ./internal/modules/... -run '^(TestOfficialBuild.*|TestAssistantBuildRegistersOnlyAssistant)$' | tee official.log
+          grep -q -- '--- PASS: TestOfficialBuildRejectsLicensingOverride' official.log
+          grep -q -- '--- PASS: TestOfficialBuildUsesDefaults' official.log
+          grep -q -- '--- PASS: TestAssistantBuildRegistersOnlyAssistant' official.log
+          go test -tags 'official assistant' -count=1 ./internal/modules/...
       - run: go test ./pkg/moduleapi ./internal/modules ./cmd/licensing
       - name: Install Bun
         run: bash scripts/install-bun.sh "${{ env.BUN_VERSION }}"

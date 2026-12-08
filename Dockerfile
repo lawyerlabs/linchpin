@@ -19,11 +19,13 @@ RUN go install github.com/swaggo/swag/cmd/swag@latest && \
     swag init -g cmd/api/main.go -o docs --parseDependency --parseInternal
 
 # Build the API server. Release builds pass --build-arg VERSION=<semver>.
+# official pins the licensing authority; assistant ships the assistant module, locked until email unlock.
+# The migrator carries the same modules so their migrations run.
 ARG VERSION=dev
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s -X main.Version=${VERSION}" -o /api ./cmd/api
+RUN CGO_ENABLED=0 GOOS=linux go build -tags "official assistant" -ldflags="-w -s -X main.Version=${VERSION}" -o /api ./cmd/api
 
 # Build the migration tool
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /migrate ./cmd/migrate
+RUN CGO_ENABLED=0 GOOS=linux go build -tags "official assistant" -ldflags="-w -s" -o /migrate ./cmd/migrate
 
 # License notices for every Go module linked into the shipped binaries (fails if one is missing).
 RUN sh scripts/third-party-notices-go.sh /api /migrate > /THIRD_PARTY_NOTICES_GO.txt
@@ -41,6 +43,7 @@ COPY --from=builder /api /app/api
 COPY --from=builder /migrate /app/migrate
 COPY --from=builder /app/migrations /app/migrations
 COPY LICENSE /app/licenses/LICENSE
+COPY ee/LICENSE /app/licenses/LICENSE-EE
 COPY --from=builder /THIRD_PARTY_NOTICES_GO.txt /app/licenses/
 
 # Create non-root user. Uploaded files live in /app/data/documents; creating it
