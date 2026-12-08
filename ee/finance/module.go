@@ -140,6 +140,9 @@ func Module() moduleapi.Module {
 			{Method: http.MethodPost, Path: "/expenses/{expenseID}/approve", Handler: ledger(approveExpense), Permission: moduleapi.PermManageSettings},
 			{Method: http.MethodPost, Path: "/expenses/{expenseID}/reject", Handler: ledger(rejectExpense), Permission: moduleapi.PermManageSettings},
 			{Method: http.MethodPost, Path: "/expenses/{expenseID}/post", Handler: ledger(postExpense), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodGet, Path: "/expenses/{expenseID}/receipts", Handler: ledger(listExpenseReceipts), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/expenses/{expenseID}/receipts", Handler: ledger(attachExpenseReceipt), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodDelete, Path: "/expenses/{expenseID}/receipts/{documentID}", Handler: ledger(detachExpenseReceipt), Permission: moduleapi.PermCreateEntries},
 			// --- banking ---
 			{Method: http.MethodGet, Path: "/bank-accounts", Handler: ledger(listBankAccounts), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodPost, Path: "/bank-accounts", Handler: ledger(createBankAccount), Permission: moduleapi.PermCreateEntries},

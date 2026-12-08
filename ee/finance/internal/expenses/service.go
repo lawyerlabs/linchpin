@@ -111,8 +111,8 @@ func (s *Service) Create(ctx context.Context, schema, tenantID, userID string, r
 	return rowToExpense(e), nil
 }
 
-// List returns tenant expenses, newest first.
-func (s *Service) List(ctx context.Context, schema, tenantID string, f Filter) ([]Expense, error) {
+// List returns the tenant expenses the actor can see, newest first.
+func (s *Service) List(ctx context.Context, schema, tenantID, userID string, f Filter) ([]Expense, error) {
 	if f.Status != "" {
 		if !validStatus(f.Status) {
 			return nil, fmt.Errorf("%w: unsupported status %q", accounting.ErrInvalidInput, f.Status)
@@ -122,7 +122,10 @@ func (s *Service) List(ctx context.Context, schema, tenantID string, f Filter) (
 	if err != nil {
 		return nil, err
 	}
-	q := t.Where("tenant_id = ?", tenantID)
+	q, err := s.visible(ctx, t.Where("tenant_id = ?", tenantID), schema, tenantID, userID)
+	if err != nil {
+		return nil, err
+	}
 	if f.Status != "" {
 		q = q.Where("status = ?", string(f.Status))
 	}
@@ -141,13 +144,17 @@ func (s *Service) List(ctx context.Context, schema, tenantID string, f Filter) (
 	return out, nil
 }
 
-// Get returns one expense, locking FOR UPDATE when lock is true.
-func (s *Service) Get(ctx context.Context, schema, tenantID, id string, lock bool) (*Expense, error) {
+// Get returns one expense the actor can see. With lock it takes FOR UPDATE on the expense and then
+// the core write lock on each receipt's matter, as a journal entry's mutations lock its matters.
+func (s *Service) Get(ctx context.Context, schema, tenantID, userID, id string, lock bool) (*Expense, error) {
 	t, err := s.table(ctx, schema)
 	if err != nil {
 		return nil, err
 	}
-	q := t.Where("id = ? AND tenant_id = ?", id, tenantID)
+	q, err := s.visible(ctx, t.Where("id = ? AND tenant_id = ?", id, tenantID), schema, tenantID, userID)
+	if err != nil {
+		return nil, err
+	}
 	if lock {
 		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
 	}
@@ -157,12 +164,17 @@ func (s *Service) Get(ctx context.Context, schema, tenantID, id string, lock boo
 	} else if err != nil {
 		return nil, fmt.Errorf("get expense: %w", err)
 	}
+	if lock {
+		if err := s.lockReceiptMatters(ctx, schema, tenantID, userID, id); err != nil {
+			return nil, err
+		}
+	}
 	return rowToExpense(&row), nil
 }
 
 // Submit moves a DRAFT or REJECTED expense to SUBMITTED.
 func (s *Service) Submit(ctx context.Context, schema, tenantID, id, userID string) (*Expense, error) {
-	e, err := s.Get(ctx, schema, tenantID, id, true)
+	e, err := s.Get(ctx, schema, tenantID, userID, id, true)
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +193,7 @@ func (s *Service) Submit(ctx context.Context, schema, tenantID, id, userID strin
 
 // Approve moves a SUBMITTED expense to APPROVED.
 func (s *Service) Approve(ctx context.Context, schema, tenantID, id, userID string) (*Expense, error) {
-	e, err := s.Get(ctx, schema, tenantID, id, true)
+	e, err := s.Get(ctx, schema, tenantID, userID, id, true)
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +217,7 @@ func (s *Service) Reject(ctx context.Context, schema, tenantID, id, userID, reas
 	if reason == "" {
 		return nil, fmt.Errorf("%w: reason is required", accounting.ErrInvalidInput)
 	}
-	e, err := s.Get(ctx, schema, tenantID, id, true)
+	e, err := s.Get(ctx, schema, tenantID, userID, id, true)
 	if err != nil {
 		return nil, err
 	}
@@ -222,7 +234,7 @@ func (s *Service) Reject(ctx context.Context, schema, tenantID, id, userID, reas
 
 // Post moves an APPROVED expense to POSTED by creating and posting a journal entry.
 func (s *Service) Post(ctx context.Context, schema, tenantID, id, userID string) (*Expense, error) {
-	e, err := s.Get(ctx, schema, tenantID, id, true)
+	e, err := s.Get(ctx, schema, tenantID, userID, id, true)
 	if err != nil {
 		return nil, err
 	}
