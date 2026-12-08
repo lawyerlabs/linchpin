@@ -156,4 +156,3 @@ func (s *Service) receipts(ctx context.Context, schema string) (*gorm.DB, error)
 	}
 	return s.db.WithContext(ctx).Session(&gorm.Session{NewDB: true}).Table(q + " r"), nil
 }
-
