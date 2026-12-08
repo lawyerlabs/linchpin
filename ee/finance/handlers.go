@@ -14,6 +14,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/accounting"
+	"github.com/lawyerlabs/linchpin/ee/finance/internal/invoicing"
+	"github.com/lawyerlabs/linchpin/ee/finance/internal/taxcodes"
 	"github.com/lawyerlabs/linchpin/internal/auth"
 	"github.com/lawyerlabs/linchpin/internal/contacts"
 	"github.com/lawyerlabs/linchpin/internal/tenant"
@@ -25,6 +27,7 @@ const maxBodyBytes = 1 << 20
 
 // call is one request's view of the ledger, bound to the transaction and workspace.
 type call struct {
+	tx       *gorm.DB // the host ledger transaction; other finance services build on it
 	svc      *accounting.Service
 	schema   string
 	tenantID string
@@ -57,6 +60,7 @@ func ledger(fn handlerFunc) func(moduleapi.Services) http.HandlerFunc {
 			var body any
 			err := run(r.Context(), func(tx *gorm.DB, schema string) error {
 				c := &call{
+					tx:       tx,
 					svc:      accounting.NewServiceWithRepository(accounting.NewGORMRepository(tx)),
 					schema:   schema,
 					tenantID: claims.TenantID,
@@ -116,6 +120,20 @@ func mapError(err error) (int, string) {
 		return http.StatusNotFound, "Record not found"
 	case errors.Is(err, accounting.ErrReportAccess):
 		return http.StatusForbidden, "Report unavailable for your access level"
+	case errors.Is(err, taxcodes.ErrNotFound):
+		return http.StatusNotFound, "Tax code not found"
+	case errors.Is(err, taxcodes.ErrRateChanged):
+		return http.StatusConflict, taxcodes.ErrRateChanged.Error()
+	case errors.Is(err, taxcodes.ErrInvalid):
+		return http.StatusBadRequest, err.Error()
+	case errors.Is(err, invoicing.ErrNotFound):
+		return http.StatusNotFound, "Invoice not found"
+	case errors.Is(err, invoicing.ErrInvalid):
+		return http.StatusBadRequest, err.Error()
+	case errors.Is(err, invoicing.ErrStateConflict):
+		return http.StatusConflict, err.Error()
+	case errors.Is(err, invoicing.ErrCreditConflict), errors.Is(err, invoicing.ErrCreditRequestReuse):
+		return http.StatusConflict, err.Error()
 	case errors.Is(err, tenant.ErrUserNotInTenant), errors.Is(err, tenant.ErrTenantNotFound):
 		return http.StatusForbidden, "Finance access denied"
 	}
@@ -190,6 +208,9 @@ func pathUUID(r *http.Request, param string) (string, error) {
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
+	if status == 0 {
+		return // response already written by the handler
+	}
 	if status == http.StatusNoContent {
 		w.WriteHeader(status)
 		return

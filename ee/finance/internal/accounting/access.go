@@ -13,10 +13,10 @@ import (
 // ErrReportAccess is returned when a report would include an entry the caller may not see.
 var ErrReportAccess = errors.New("report access denied for restricted ledger entries")
 
-// ledgerOwnedSources are the source types this slice owns: manual entries, template entries, and
-// the reversals that voiding creates internally. Any other source links to a record outside Finance
-// (invoices, payments, banking), which this slice does not port. Such entries are refused rather than guessed at.
-var ledgerOwnedSources = []string{"", SourceTypeJournalTemplate, sourceTypeVoid}
+// ledgerOwnedSources are the source types Finance owns: manual entries, template entries, invoice
+// postings, and the reversals that voiding creates internally. Any other source links to a record
+// Finance does not port yet (payments, banking). Such entries are refused rather than guessed at.
+var ledgerOwnedSources = []string{"", SourceTypeJournalTemplate, SourceTypeInvoice, sourceTypeVoid}
 
 // ledgerOwned restricts a journal_entries query (unaliased) to ledger-owned sources. Mutation paths
 // use it before taking locks; they authorize the actor's matters under the entry lock instead.
@@ -45,13 +45,20 @@ func (r *GORMRepository) scopeFor(ctx context.Context, schemaName, tenantID, use
 	return &actorScope{schema: schemaName, matters: visible}, nil
 }
 
-// hiddenSQL is true when the entry, or for a reversal its original, links evidence on a matter the
-// actor cannot see. Reversals carry no links of their own, so they inherit the original's.
+// entryMattersSQL lists the matters an entry belongs to: those of its evidence links, and that of the
+// invoice it posts. Reversals carry neither, so they inherit the original's (the alias's source_id).
+func entryMattersSQL(schema, tenant, entryID string) string {
+	return "SELECT ev.matter_id FROM " + qualifiedTableAfterSchemaValidated(schema, "finance_journal_evidence") + " ev" +
+		" WHERE ev.tenant_id = " + tenant + " AND ev.journal_entry_id = " + entryID +
+		" UNION ALL SELECT inv.matter_id FROM " + qualifiedTableAfterSchemaValidated(schema, "invoices") + " inv" +
+		" WHERE inv.tenant_id = " + tenant + " AND inv.journal_entry_id = " + entryID + " AND inv.matter_id IS NOT NULL"
+}
+
+// hiddenSQL is true when the entry, or for a reversal its original, belongs to a matter the actor
+// cannot see.
 func (a *actorScope) hiddenSQL(alias string) string {
-	return "EXISTS (SELECT 1 FROM " + qualifiedTableAfterSchemaValidated(a.schema, "finance_journal_evidence") + " ev" +
-		" WHERE ev.tenant_id = " + alias + ".tenant_id" +
-		" AND ev.journal_entry_id = CASE WHEN " + alias + ".source_type = '" + sourceTypeVoid + "' THEN " + alias + ".source_id ELSE " + alias + ".id END" +
-		" AND ev.matter_id NOT IN (?))"
+	original := "CASE WHEN " + alias + ".source_type = '" + sourceTypeVoid + "' THEN " + alias + ".source_id ELSE " + alias + ".id END"
+	return "EXISTS (SELECT 1 FROM (" + entryMattersSQL(a.schema, alias+".tenant_id", original) + ") m WHERE m.matter_id NOT IN (?))"
 }
 
 // entries restricts a journal_entries query (unaliased) to ledger-owned entries the actor can see.
@@ -62,7 +69,7 @@ func (a *actorScope) entries(db *gorm.DB) *gorm.DB {
 // restrictedExpr is true for a report group containing any entry that is not ledger-owned or not
 // visible to the actor. Reports refuse the whole result instead of leaking its totals.
 func (a *actorScope) restrictedExpr() string {
-	return "COALESCE(BOOL_OR(COALESCE(je.source_type, '') NOT IN ('', '" + SourceTypeJournalTemplate + "', '" + sourceTypeVoid + "') OR " + a.hiddenSQL("je") + "), FALSE)"
+	return "COALESCE(BOOL_OR(COALESCE(je.source_type, '') NOT IN ('', '" + SourceTypeJournalTemplate + "', '" + SourceTypeInvoice + "', '" + sourceTypeVoid + "') OR " + a.hiddenSQL("je") + "), FALSE)"
 }
 
 // lockEntryMatters takes the core write lock on every matter linked to the entry (or, for a
@@ -71,16 +78,15 @@ func lockEntryMatters(ctx context.Context, tx *gorm.DB, schemaName, tenantID, us
 	if userID == "" {
 		return fmt.Errorf("%w: ledger access requires an actor", ErrPermissionDenied)
 	}
-	db, err := database.TenantTable(tx.WithContext(ctx), schemaName, "finance_journal_evidence")
-	if err != nil {
+	if err := database.ValidateIdentifier(schemaName); err != nil {
 		return err
 	}
 	entries := qualifiedTableAfterSchemaValidated(schemaName, "journal_entries")
+	original := "(SELECT CASE WHEN source_type = @void THEN source_id ELSE id END FROM " + entries + " WHERE tenant_id = @tenant AND id = @entry)"
 	var matterIDs []string
-	if err := db.Distinct("matter_id").
-		Where("tenant_id = ? AND journal_entry_id = (SELECT CASE WHEN source_type = ? THEN source_id ELSE id END FROM "+entries+" WHERE tenant_id = ? AND id = ?)",
-			tenantID, sourceTypeVoid, tenantID, entryID).
-		Order("matter_id").Pluck("matter_id", &matterIDs).Error; err != nil {
+	if err := tx.WithContext(ctx).Raw("SELECT DISTINCT matter_id FROM ("+entryMattersSQL(schemaName, "@tenant", original)+") m ORDER BY matter_id",
+		map[string]any{"void": sourceTypeVoid, "tenant": tenantID, "entry": entryID}).
+		Scan(&matterIDs).Error; err != nil {
 		return fmt.Errorf("list entry matters: %w", err)
 	}
 	matters := contacts.NewGORMRepository(tx)

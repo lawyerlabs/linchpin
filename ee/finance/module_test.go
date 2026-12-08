@@ -21,8 +21,8 @@ func TestModuleDescriptorMigrations(t *testing.T) {
 		t.Fatalf("shared SQL = %v, %v; want none", shared, err)
 	}
 	tenant, err := fs.Glob(m.TenantMigrations, "*.sql")
-	if err != nil || len(tenant) != 1 || tenant[0] != "001_ledger.sql" {
-		t.Fatalf("tenant SQL = %v, %v; want [001_ledger.sql]", tenant, err)
+	if err != nil || len(tenant) != 3 || tenant[0] != "001_ledger.sql" || tenant[1] != "002_tax_codes.sql" || tenant[2] != "003_invoices.sql" {
+		t.Fatalf("tenant SQL = %v, %v; want [001_ledger.sql 002_tax_codes.sql 003_invoices.sql]", tenant, err)
 	}
 }
 

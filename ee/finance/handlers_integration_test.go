@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lawyerlabs/linchpin/internal/auth"
 	"github.com/lawyerlabs/linchpin/internal/database"
 	"github.com/lawyerlabs/linchpin/internal/testutil"
@@ -54,6 +55,7 @@ type ledgerEnv struct {
 	cash   string
 	rev    string
 	db     *gorm.DB
+	pool   *pgxpool.Pool
 	schema string
 }
 
@@ -69,21 +71,35 @@ func newLedgerEnv(t *testing.T) *ledgerEnv {
 	db, err := database.NewGormDBFromPool(t.Context(), pool)
 	require.NoError(t, err)
 
-	mod := Module()
-	host := fakeHost{db: db, schema: tenant.SchemaName}
-	r := chi.NewRouter()
-	for _, route := range mod.Routes {
-		r.Method(route.Method, route.Path, route.Handler(host))
-	}
-	// The host normally injects claims; this test supplies the same context key.
-	h := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		req = req.WithContext(context.WithValue(req.Context(), auth.ClaimsContextKey, &auth.Claims{UserID: user, TenantID: tenant.ID, Role: "owner"}))
-		r.ServeHTTP(w, req)
-	})
-	env := &ledgerEnv{t: t, router: h, tenant: tenant, user: user, db: db, schema: tenant.SchemaName}
+	env := &ledgerEnv{t: t, tenant: tenant, user: user, db: db, pool: pool, schema: tenant.SchemaName}
+	env.router = env.routerFor(user, "owner")
 	env.cash = env.account("1000", "ASSET")
 	env.rev = env.account("4000", "REVENUE")
 	return env
+}
+
+// routerFor serves the module's routes as userID with role. The host normally injects claims;
+// this test supplies the same context key.
+func (e *ledgerEnv) routerFor(userID, role string) http.Handler {
+	host := fakeHost{db: e.db, schema: e.schema}
+	r := chi.NewRouter()
+	for _, route := range Module().Routes {
+		r.Method(route.Method, route.Path, route.Handler(host))
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		req = req.WithContext(context.WithValue(req.Context(), auth.ClaimsContextKey, &auth.Claims{UserID: userID, TenantID: e.tenant.ID, Role: role}))
+		r.ServeHTTP(w, req)
+	})
+}
+
+// as returns a copy of the env that acts as a new member with role.
+func (e *ledgerEnv) as(role string) *ledgerEnv {
+	e.t.Helper()
+	id := testutil.CreateTestUser(e.t, e.pool, uuid.NewString()+"@example.invalid")
+	testutil.AddUserToTenant(e.t, e.pool, e.tenant.ID, id, role)
+	other := *e
+	other.user, other.router = id, e.routerFor(id, role)
+	return &other
 }
 
 // do sends raw JSON bytes so the test controls the exact wire format the UI sends.

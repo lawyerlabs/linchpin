@@ -11,15 +11,19 @@
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.ts';
 	import * as Table from '#lib/components/ui/table/index.ts';
-	import { financeApi, type Account, type AccountInput, type AccountType } from '../api.ts';
+	import { financeApi, type Account, type AccountInput, type AccountType, type TaxCode, type TaxCodeDefaults } from '../api.ts';
 
 	const types: AccountType[] = ['ASSET', 'LIABILITY', 'EQUITY', 'REVENUE', 'EXPENSE'];
 	let tenantId = $derived(page.url.searchParams.get('tenant') || '');
 	let accounts = $state<Account[]>([]);
+	let taxCodes = $state<TaxCode[]>([]);
 	let error = $state('');
 	let isLoading = $state(true);
 	let editingId = $state<string | null>(null);
 	let form = $state<AccountInput>({ code: '', name: '', account_type: 'ASSET' });
+	let defaults = $state<TaxCodeDefaults['accounts']>({});
+	let editTaxCodeId = $state('');
+	let originalTaxCodeId = '';
 	// Server checks every write. Expired receipts are readable, so hide controls unless the module is writable.
 	let canEdit = $derived(canWriteFinance($tenantRole, $writableModules));
 
@@ -31,9 +35,15 @@
 		if (!tenant) return;
 		isLoading = true;
 		try {
-			const next = await financeApi.listAccounts(tenant);
+			const [next, codes, tcDefaults] = await Promise.all([
+				financeApi.listAccounts(tenant),
+				financeApi.listTaxCodes(tenant),
+				financeApi.getTaxCodeDefaults(tenant)
+			]);
 			if (seq !== loadSeq) return;
 			accounts = next;
+			taxCodes = codes;
+			defaults = tcDefaults.accounts ?? {};
 			error = '';
 		} catch (err) {
 			if (seq === loadSeq) error = parseApiError(err);
@@ -49,8 +59,11 @@
 		untrack(() => {
 			// A tenant switch drops the previous tenant's rows, selected account and draft, so a save cannot target it.
 			accounts = [];
+			taxCodes = [];
+			defaults = {};
 			editingId = null;
 			form = { code: '', name: '', account_type: 'ASSET' };
+			editTaxCodeId = '';
 			error = '';
 			load();
 		});
@@ -59,18 +72,26 @@
 	function startEdit(account: Account) {
 		editingId = account.id;
 		form = { code: account.code, name: account.name, account_type: account.account_type, description: account.description ?? '' };
+		originalTaxCodeId = editTaxCodeId = defaults[account.id] ?? '';
 	}
 
 	function reset() {
 		editingId = null;
 		form = { code: '', name: '', account_type: 'ASSET' };
+		editTaxCodeId = '';
 	}
 
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
 		try {
-			if (editingId) await financeApi.updateAccount(tenantId, editingId, form);
-			else await financeApi.createAccount(tenantId, form);
+			if (editingId) {
+				await financeApi.updateAccount(tenantId, editingId, form);
+				if (editTaxCodeId !== originalTaxCodeId) {
+					await financeApi.setAccountTaxCode(tenantId, editingId, editTaxCodeId || null);
+				}
+			} else {
+				await financeApi.createAccount(tenantId, form);
+			}
 			reset();
 			await load();
 		} catch (err) {
@@ -116,6 +137,17 @@
 					{/each}
 				</NativeSelect.Root>
 			</Field.Field>
+			{#if editingId}
+				<Field.Field>
+					<Field.Label for="account-tax-code">Default tax code</Field.Label>
+					<NativeSelect.Root id="account-tax-code" bind:value={editTaxCodeId}>
+						<NativeSelect.Option value="">None</NativeSelect.Option>
+						{#each taxCodes.filter((tc) => tc.is_active) as tc (tc.id)}
+							<NativeSelect.Option value={tc.id}>{tc.code} — {tc.name}</NativeSelect.Option>
+						{/each}
+					</NativeSelect.Root>
+				</Field.Field>
+			{/if}
 			<div class="flex items-end gap-2">
 				<Button type="submit">{editingId ? 'Save account' : 'Add account'}</Button>
 				{#if editingId}<Button type="button" variant="outline" onclick={reset}>Cancel</Button>{/if}
