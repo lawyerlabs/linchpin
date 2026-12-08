@@ -66,6 +66,22 @@ describe('AssetsPage', () => {
 		expect(screen.getByText('DRAFT')).toBeInTheDocument();
 	});
 
+	it('renders money fields that arrive as JSON strings', async () => {
+		// book_value and residual_value match no decimal hint in ApiClient, so they stay strings.
+		financeMock.listAssets.mockResolvedValue([
+			makeAsset({
+				purchase_cost: '1200.5',
+				residual_value: '0',
+				accumulated_depreciation: '300.25',
+				book_value: '900.25',
+				disposal_proceeds: '0'
+			})
+		]);
+		render(AssetsPage);
+		await waitFor(() => expect(screen.getByText('1200.50')).toBeInTheDocument());
+		expect(screen.getByText('900.25')).toBeInTheDocument();
+	});
+
 	it('opens create form and submits', async () => {
 		render(AssetsPage);
 		await waitFor(() => expect(screen.getByText(/add asset/i)).toBeInTheDocument());
