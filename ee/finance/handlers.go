@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/accounting"
+	"github.com/lawyerlabs/linchpin/ee/finance/internal/banking"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/invoicing"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/payments"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/taxcodes"
@@ -141,6 +142,14 @@ func mapError(err error) (int, string) {
 		return http.StatusBadRequest, err.Error()
 	case errors.Is(err, payments.ErrStateConflict), errors.Is(err, payments.ErrRequestReuse):
 		return http.StatusConflict, err.Error()
+	case errors.Is(err, banking.ErrNotFound):
+		return http.StatusNotFound, "Bank record not found"
+	case errors.Is(err, banking.ErrInvalid):
+		return http.StatusBadRequest, err.Error()
+	case errors.Is(err, banking.ErrStateConflict):
+		return http.StatusConflict, err.Error()
+	case errors.Is(err, banking.ErrIdempotencyConflict):
+		return http.StatusConflict, "Idempotency key was already used with a different request payload"
 	case errors.Is(err, tenant.ErrUserNotInTenant), errors.Is(err, tenant.ErrTenantNotFound):
 		return http.StatusForbidden, "Finance access denied"
 	}

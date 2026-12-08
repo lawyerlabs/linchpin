@@ -99,6 +99,19 @@ func Module() moduleapi.Module {
 			{Method: http.MethodPost, Path: "/periods/reopen", Handler: ledger(reopenPeriod), Permission: moduleapi.PermManageSettings},
 			{Method: http.MethodGet, Path: "/reports/trial-balance", Handler: ledger(trialBalance), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/reports/account-balance/{accountID}", Handler: ledger(accountBalance), Permission: moduleapi.PermViewReports},
+			// --- banking ---
+			{Method: http.MethodGet, Path: "/bank-accounts", Handler: ledger(listBankAccounts), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/bank-accounts", Handler: ledger(createBankAccount), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodGet, Path: "/bank-accounts/{accountID}", Handler: ledger(getBankAccount), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPut, Path: "/bank-accounts/{accountID}", Handler: ledger(updateBankAccount), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodDelete, Path: "/bank-accounts/{accountID}", Handler: ledger(deleteBankAccount), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodGet, Path: "/bank-accounts/{accountID}/transactions", Handler: ledger(listBankTransactions), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/bank-accounts/{accountID}/import", Handler: ledger(importBankTransactions), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodGet, Path: "/bank-accounts/{accountID}/import-history", Handler: ledger(listImportHistory), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/bank-transactions/categorize", Handler: ledger(categorizeBankTransactions), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodPost, Path: "/bank-transactions/uncategorize", Handler: ledger(uncategorizeBankTransactions), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodGet, Path: "/bank-transactions/{transactionID}", Handler: ledger(getBankTransaction), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/bank-transactions/{transactionID}/review", Handler: ledger(reviewBankTransaction), Permission: moduleapi.PermCreateEntries},
 		},
 	}
 }
