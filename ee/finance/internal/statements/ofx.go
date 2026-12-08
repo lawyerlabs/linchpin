@@ -22,9 +22,11 @@ type ofxToken struct {
 	tag  bool
 }
 
+var ofxComment = regexp.MustCompile(`(?s)<!--.*?-->`)
+
 func ofxTokenize(content string) []ofxToken {
 	tokens := make([]ofxToken, 0, 128)
-	rest := content
+	rest := ofxComment.ReplaceAllString(content, "")
 	for rest != "" {
 		loc := ofxTagPattern.FindStringIndex(rest)
 		if loc == nil {
@@ -219,9 +221,8 @@ func ofxDate(value string) (string, error) {
 	if trimmed == "" {
 		return "", fmt.Errorf("DTPOSTED is required")
 	}
-	head := trimmed[:8]
-	if len(trimmed) >= 8 && ofxAllDigits(head) {
-		if parsed, err := time.Parse("20060102", head); err == nil {
+	if len(trimmed) >= 8 && ofxAllDigits(trimmed[:8]) {
+		if parsed, err := time.Parse("20060102", trimmed[:8]); err == nil {
 			return parsed.Format("2006-01-02"), nil
 		}
 	}

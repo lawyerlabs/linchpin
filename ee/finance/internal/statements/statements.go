@@ -6,11 +6,17 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
-	"github.com/shopspring/decimal"
 	"io"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/shopspring/decimal"
 )
+
+// MaxSize bounds an uploaded statement; parsers hold the whole document in memory.
+const MaxSize = 10 << 20
 
 // Row is the normalised output of every parser.
 type Row struct {
@@ -29,6 +35,9 @@ type Row struct {
 // Parse parses bank statement content in the given format.
 // format may be "", "auto", "generic", "camt053", "ofx", or "qfx".
 func Parse(content, format string) ([]Row, error) {
+	if len(content) > MaxSize {
+		return nil, fmt.Errorf("bank statement exceeds %d MB", MaxSize>>20)
+	}
 	switch strings.ToLower(strings.TrimSpace(format)) {
 	case "", "auto":
 		if detectCAMT053(content) {
@@ -169,11 +178,29 @@ func parseGeneric(content string) ([]Row, error) {
 	if err != nil {
 		return nil, err
 	}
+	x := parsed.index
+	var dates []string
+	for _, record := range parsed.rows {
+		dates = append(dates, field(record, x, "date", "transaction_date"), field(record, x, "value_date"))
+	}
+	dayFirst, err := slashOrder(dates)
+	if err != nil {
+		return nil, err
+	}
 	var rows []Row
 	for i, record := range parsed.rows {
-		x := parsed.index
-		date := field(record, x, "date", "transaction_date")
-		amount, currency := genericAmount(record, x)
+		date, err := csvDate(field(record, x, "date", "transaction_date"), dayFirst)
+		if err != nil {
+			return nil, fmt.Errorf("bank transaction CSV row %d: %w", i+2, err)
+		}
+		valueDate, err := csvDate(field(record, x, "value_date"), dayFirst)
+		if err != nil {
+			return nil, fmt.Errorf("bank transaction CSV row %d: %w", i+2, err)
+		}
+		amount, currency, err := genericAmount(record, x)
+		if err != nil {
+			return nil, fmt.Errorf("bank transaction CSV row %d: %w", i+2, err)
+		}
 		// RBC splits the description over "Description 1" and "Description 2".
 		description := strings.TrimSpace(field(record, x, "description", "description_1", "details", "payee") + " " + field(record, x, "description_2"))
 		if date == "" || amount == "" || description == "" {
@@ -181,7 +208,7 @@ func parseGeneric(content string) ([]Row, error) {
 		}
 		rows = append(rows, Row{
 			Date:                date,
-			ValueDate:           field(record, x, "value_date"),
+			ValueDate:           valueDate,
 			Amount:              amount,
 			Currency:            firstNonEmpty(field(record, x, "currency"), currency),
 			SourceAccount:       field(record, x, "source_account", "client_account", "account_number", "bank_account"),
@@ -202,20 +229,89 @@ func parseGeneric(content string) ([]Row, error) {
 // "amount" column (also RBC "CAD$"/"USD$", Scotiabank "Amount"), else separate
 // withdrawal/debit and deposit/credit columns (TD, BMO, CIBC). The second
 // result is the implied currency for RBC's USD$ column.
-func genericAmount(record []string, x map[string]int) (string, string) {
+func genericAmount(record []string, x map[string]int) (string, string, error) {
 	if v := field(record, x, "amount", "sum", "cad$"); v != "" {
-		return v, ""
+		d, err := csvAmount(v)
+		return d, "", err
 	}
 	if v := field(record, x, "usd$"); v != "" {
-		return v, "USD"
+		d, err := csvAmount(v)
+		return d, "USD", err
 	}
 	// Some banks fill the unused side with 0.00; only a non-zero withdrawal counts.
 	if v := field(record, x, "withdrawals", "debit", "debits"); v != "" {
-		if d, err := decimal.NewFromString(strings.ReplaceAll(v, ",", "")); err != nil || !d.IsZero() {
-			return "-" + strings.TrimPrefix(v, "-"), ""
+		d, err := csvAmount(v)
+		if err != nil {
+			return "", "", err
+		}
+		if out, _ := decimal.NewFromString(d); !out.IsZero() {
+			return "-" + strings.TrimPrefix(d, "-"), "", nil
 		}
 	}
-	return field(record, x, "deposits", "credit", "credits"), ""
+	if v := field(record, x, "deposits", "credit", "credits"); v != "" {
+		d, err := csvAmount(v)
+		return d, "", err
+	}
+	return "", "", nil
+}
+
+// csvAmount accepts "1,234.56", "$12.00" and "(12.00)" and returns a plain decimal string.
+func csvAmount(v string) (string, error) {
+	s := strings.NewReplacer(",", "", "$", "", " ", "").Replace(strings.TrimSpace(v))
+	if strings.HasPrefix(s, "(") && strings.HasSuffix(s, ")") {
+		s = "-" + s[1:len(s)-1]
+	}
+	if _, err := decimal.NewFromString(s); err != nil {
+		return "", fmt.Errorf("invalid amount %q", v)
+	}
+	return s, nil
+}
+
+var slashDate = regexp.MustCompile(`^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$`)
+
+// slashOrder decides, once per file, whether nn/nn/yyyy dates are day-first. A part above 12
+// settles it; a file whose every date is ambiguous is read month-first, the layout RBC, TD,
+// BMO, CIBC and Scotiabank exports use.
+func slashOrder(dates []string) (bool, error) {
+	dayFirst, monthFirst := false, false
+	for _, d := range dates {
+		m := slashDate.FindStringSubmatch(strings.TrimSpace(d))
+		if m == nil {
+			continue
+		}
+		a, _ := strconv.Atoi(m[1])
+		b, _ := strconv.Atoi(m[2])
+		dayFirst = dayFirst || a > 12
+		monthFirst = monthFirst || b > 12
+	}
+	if dayFirst && monthFirst {
+		return false, errors.New("bank transaction CSV mixes day-first and month-first dates")
+	}
+	return dayFirst, nil
+}
+
+// csvDate normalises a CSV date to YYYY-MM-DD.
+func csvDate(v string, dayFirst bool) (string, error) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return "", nil
+	}
+	if m := slashDate.FindStringSubmatch(v); m != nil {
+		month, day := m[1], m[2]
+		if dayFirst {
+			month, day = day, month
+		}
+		t, err := time.Parse("1/2/2006", month+"/"+day+"/"+m[3])
+		if err != nil {
+			return "", fmt.Errorf("invalid date %q", v)
+		}
+		return t.Format("2006-01-02"), nil
+	}
+	t, err := parseDate(v)
+	if err != nil {
+		return "", err
+	}
+	return t.Format("2006-01-02"), nil
 }
 
 // ---------------------------------------------------------------------------
@@ -225,8 +321,7 @@ func genericAmount(record []string, x map[string]int) (string, string) {
 func parseDate(dateStr string) (time.Time, error) {
 	dateStr = strings.TrimSpace(dateStr)
 	for _, layout := range []string{
-		"2006-01-02", "02.01.2006", "01/02/2006", "02/01/2006",
-		"2006/01/02", "02-01-2006", "01-02-2006", time.RFC3339,
+		"2006-01-02", "02.01.2006", "2006/01/02", time.RFC3339,
 	} {
 		if t, err := time.Parse(layout, dateStr); err == nil {
 			return t, nil

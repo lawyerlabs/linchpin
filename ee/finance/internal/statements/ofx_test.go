@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -124,4 +125,13 @@ func TestParseTransactionsInvalidAmount(t *testing.T) {
 	_, err := parseOFX(bad)
 	require.Error(t, err)
 	require.True(t, strings.Contains(err.Error(), "invalid amount"), err.Error())
+}
+
+func TestOFXShortDateAndComments(t *testing.T) {
+	_, err := Parse("OFXHEADER:100\n<OFX><STMTTRN><TRNTYPE>DEBIT<DTPOSTED>2026<TRNAMT>-1<FITID>a<NAME>x</STMTTRN></OFX>", "ofx")
+	require.Error(t, err)
+	rows, err := Parse("OFXHEADER:100\n<OFX><!-- <STMTTRN><DTPOSTED>20260101<TRNAMT>999<FITID>fake</STMTTRN> --><STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260102<TRNAMT>-1.00<FITID>real<NAME>x</STMTTRN></OFX>", "ofx")
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, "real", rows[0].ExternalID)
 }

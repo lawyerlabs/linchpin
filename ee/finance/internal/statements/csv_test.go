@@ -190,7 +190,7 @@ func TestParseRBC(t *testing.T) {
 	rows, err := Parse(content, "")
 	require.NoError(t, err)
 	require.Len(t, rows, 2)
-	assert.Equal(t, "03/15/2026", rows[0].Date)
+	assert.Equal(t, "2026-03-15", rows[0].Date)
 	assert.Equal(t, "-4.95", rows[0].Amount)
 	assert.Contains(t, rows[0].Description, "INTERAC PURCHASE")
 	assert.Contains(t, rows[0].Description, "TIM HORTONS #123")
@@ -254,4 +254,28 @@ func TestGenericZeroWithdrawalUsesDeposit(t *testing.T) {
 	if err != nil || len(rows) != 1 || rows[0].Amount != "12.50" {
 		t.Fatalf("got %+v, %v", rows, err)
 	}
+}
+
+func TestCSVDateOrder(t *testing.T) {
+	rows, err := Parse("Date,Description,Amount\n03/04/2026,a,1\n25/04/2026,b,2\n", "generic")
+	require.NoError(t, err)
+	assert.Equal(t, "2026-04-03", rows[0].Date) // 25/04 proves the file is day-first
+	rows, err = Parse("Date,Description,Amount\n03/04/2026,a,1\n", "generic")
+	require.NoError(t, err)
+	assert.Equal(t, "2026-03-04", rows[0].Date) // ambiguous: Canadian banks export month-first
+	_, err = Parse("Date,Description,Amount\n25/04/2026,a,1\n04/25/2026,b,2\n", "generic")
+	require.Error(t, err)
+}
+
+func TestCSVAmountValidation(t *testing.T) {
+	_, err := Parse("Date,Description,Withdrawals,Deposits\n2026-01-05,x,abc,\n", "generic")
+	require.ErrorContains(t, err, "invalid amount")
+	rows, err := Parse("Date,Description,Amount\n2026-01-05,x,\"(1,200.50)\"\n", "generic")
+	require.NoError(t, err)
+	assert.Equal(t, "-1200.50", rows[0].Amount)
+}
+
+func TestParseRejectsOversize(t *testing.T) {
+	_, err := Parse(strings.Repeat("x", MaxSize+1), "generic")
+	require.Error(t, err)
 }

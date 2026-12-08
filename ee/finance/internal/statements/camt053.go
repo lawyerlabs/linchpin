@@ -46,26 +46,41 @@ func parseCAMT053(content string) ([]Row, error) {
 }
 
 func camtRowsFromEntry(statement camtStatement, entry camtEntry, entryNum int) ([]Row, error) {
-	date, err := camtDate(firstNonEmpty(entry.BookingDate.Date, entry.ValueDate.Date, entry.ValueDate.DateTime))
+	date, err := camtDate(firstNonEmpty(entry.BookingDate.Date, entry.BookingDate.DateTime, entry.ValueDate.Date, entry.ValueDate.DateTime))
 	if err != nil {
 		return nil, fmt.Errorf("camt.053 entry %d has invalid date: %w", entryNum, err)
+	}
+	if date == "" || strings.TrimSpace(entry.Amount.Value) == "" {
+		return nil, fmt.Errorf("camt.053 entry %d requires date and amount", entryNum)
 	}
 	amount, err := camtParseAmount(entry.Amount.Value, entry.CreditDebitIndicator)
 	if err != nil {
 		return nil, fmt.Errorf("camt.053 entry %d has invalid amount: %w", entryNum, err)
-	}
-	if date == "" || amount == "" {
-		return nil, fmt.Errorf("camt.053 entry %d requires date and amount", entryNum)
 	}
 
 	transactionDetails := camtFlattenDetails(entry)
 	if len(transactionDetails) == 0 {
 		return []Row{camtRowFromDetail(statement, entry, camtTransactionDetails{}, date, amount)}, nil
 	}
+	if len(transactionDetails) == 1 {
+		return []Row{camtRowFromDetail(statement, entry, transactionDetails[0], date, amount)}, nil
+	}
 
+	// A batched entry splits into one row per detail only when every detail carries its own
+	// amount and they sum to the entry; otherwise it stays one row so money is never duplicated.
 	rows := make([]Row, 0, len(transactionDetails))
+	total := decimal.Zero
 	for _, detail := range transactionDetails {
-		rows = append(rows, camtRowFromDetail(statement, entry, detail, date, amount))
+		detailAmount, err := camtParseAmount(firstNonEmpty(detail.AmountDetails.TransactionAmount.Amount.Value, detail.AmountDetails.InstructedAmount.Amount.Value), entry.CreditDebitIndicator)
+		if err != nil || detailAmount == "" {
+			return []Row{camtRowFromDetail(statement, entry, transactionDetails[0], date, amount)}, nil
+		}
+		d, _ := decimal.NewFromString(detailAmount)
+		total = total.Add(d)
+		rows = append(rows, camtRowFromDetail(statement, entry, detail, date, detailAmount))
+	}
+	if entryTotal, _ := decimal.NewFromString(amount); !total.Equal(entryTotal) {
+		return []Row{camtRowFromDetail(statement, entry, transactionDetails[0], date, amount)}, nil
 	}
 	return rows, nil
 }
@@ -145,6 +160,8 @@ func camtParseAmount(value, direction string) (string, error) {
 		if amount.IsNegative() {
 			amount = amount.Abs()
 		}
+	default:
+		return "", fmt.Errorf("unsupported CdtDbtInd %q", direction)
 	}
 	return amount.String(), nil
 }

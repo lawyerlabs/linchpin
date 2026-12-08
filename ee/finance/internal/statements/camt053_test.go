@@ -156,3 +156,34 @@ func TestParseTransactionsPropagatesEntryErrors(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid date")
 }
+
+func TestCAMTEntryEdgeCases(t *testing.T) {
+	st := camtStatement{}
+	amt := func(v string) camtAmountDetails {
+		return camtAmountDetails{TransactionAmount: camtAmountWrapper{Amount: camtAmount{Value: v}}}
+	}
+	base := camtEntry{Amount: camtAmount{Value: "10.00"}, CreditDebitIndicator: "DBIT", BookingDate: camtDateChoice{DateTime: "2026-02-03T10:00:00"}}
+
+	rows, err := camtRowsFromEntry(st, base, 1)
+	require.NoError(t, err)
+	assert.Equal(t, "2026-02-03", rows[0].Date) // booking DtTm is honoured
+
+	bad := base
+	bad.CreditDebitIndicator = ""
+	_, err = camtRowsFromEntry(st, bad, 1)
+	require.ErrorContains(t, err, "CdtDbtInd")
+
+	split := base
+	split.EntryDetails = []camtEntryDetails{{TransactionDetails: []camtTransactionDetails{{AmountDetails: amt("4.00")}, {AmountDetails: amt("6.00")}}}}
+	rows, err = camtRowsFromEntry(st, split, 1)
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+	assert.Equal(t, "-4", rows[0].Amount)
+
+	noAmounts := base
+	noAmounts.EntryDetails = []camtEntryDetails{{TransactionDetails: []camtTransactionDetails{{}, {}}}}
+	rows, err = camtRowsFromEntry(st, noAmounts, 1)
+	require.NoError(t, err)
+	require.Len(t, rows, 1) // never duplicate the entry amount
+	assert.Equal(t, "-10", rows[0].Amount)
+}
