@@ -1,9 +1,11 @@
 package accounting
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -107,38 +109,38 @@ func (r *GORMRepository) ContactBalances(ctx context.Context, schema, tenantID, 
 	if err != nil {
 		return ContactBalancesReport{}, err
 	}
-	// Both lists are ordered by name then ID; merge them in that order.
-	i, j := 0, 0
-	for i < len(receivables.Rows) || j < len(payables.Rows) {
-		var row ContactBalanceRow
-		switch {
-		case j == len(payables.Rows) || i < len(receivables.Rows) && agingBefore(receivables.Rows[i], payables.Rows[j]):
-			row = ContactBalanceRow{ContactID: receivables.Rows[i].ContactID, ContactName: receivables.Rows[i].ContactName, Receivable: receivables.Rows[i].Total}
-			i++
-		case i == len(receivables.Rows) || agingBefore(payables.Rows[j], receivables.Rows[i]):
-			row = ContactBalanceRow{ContactID: payables.Rows[j].ContactID, ContactName: payables.Rows[j].ContactName, Payable: payables.Rows[j].Total}
-			j++
-		default:
-			row = ContactBalanceRow{ContactID: receivables.Rows[i].ContactID, ContactName: receivables.Rows[i].ContactName,
-				Receivable: receivables.Rows[i].Total, Payable: payables.Rows[j].Total}
-			i, j = i+1, j+1
+	// A BOTH contact appears in both lists; combine by ID; SQL collation order is not Go order.
+	byID := map[string]*ContactBalanceRow{}
+	for _, side := range []struct {
+		rows    []AgingRow
+		payable bool
+	}{{receivables.Rows, false}, {payables.Rows, true}} {
+		for _, aging := range side.rows {
+			row := byID[aging.ContactID]
+			if row == nil {
+				row = &ContactBalanceRow{ContactID: aging.ContactID, ContactName: aging.ContactName}
+				byID[aging.ContactID] = row
+			}
+			if side.payable {
+				row.Payable = aging.Total
+			} else {
+				row.Receivable = aging.Total
+			}
 		}
+	}
+	for _, row := range byID {
 		if row.Receivable.IsZero() && row.Payable.IsZero() {
 			continue
 		}
-		report.Rows = append(report.Rows, row)
+		report.Rows = append(report.Rows, *row)
 		report.TotalReceivable = report.TotalReceivable.Add(row.Receivable)
 		report.TotalPayable = report.TotalPayable.Add(row.Payable)
 	}
+	slices.SortFunc(report.Rows, func(a, b ContactBalanceRow) int {
+		return cmp.Or(strings.Compare(strings.ToLower(a.ContactName), strings.ToLower(b.ContactName)),
+			strings.Compare(a.ContactName, b.ContactName), strings.Compare(a.ContactID, b.ContactID))
+	})
 	return report, nil
-}
-
-// agingBefore matches the aging query's ORDER BY name, contact_id (byte order for the UUID text).
-func agingBefore(a, b AgingRow) bool {
-	if a.ContactName != b.ContactName {
-		return a.ContactName < b.ContactName
-	}
-	return a.ContactID < b.ContactID
 }
 
 // ContactStatement takes its opening and closing balances from the contact's aging on the day
@@ -215,7 +217,9 @@ func (r *GORMRepository) statementSection(ctx context.Context, schema, tenantID,
 // its rounded cumulative settlement, so the lines sum exactly to the aging totals. A credit
 // application between two documents of the contact nets to zero and is omitted. Same-day
 // lines are ordered: documents issued, payments, credit applications, reversals, voids, then by
-// reference and source ID.
+// reference and source ID. A reversal on the settlement's own day shows both lines, netting to
+// zero. A reversal dated before the settlement's effective day shows neither: aging never counts
+// that settlement on any date.
 func (r *GORMRepository) statementEvents(ctx context.Context, schema, tenantID, actorID, contactID string, end time.Time, payables bool) ([]statementEvent, error) {
 	scope, err := r.scopeFor(ctx, schema, tenantID, actorID)
 	if err != nil {
@@ -265,16 +269,16 @@ applications AS (
 ),
 settlements AS (
   SELECT doc_id, day, 2 AS rank, 'payment' AS kind, payment_id AS source_id, payment_number AS reference, amount, hidden
-  FROM allocations WHERE rev_id IS NULL OR rev_date > day
+  FROM allocations WHERE rev_id IS NULL OR rev_date >= day
   UNION ALL
   SELECT doc_id, rev_date, 4, 'payment_reversal', rev_id, rev_number, -amount, hidden
-  FROM allocations WHERE rev_date > day
+  FROM allocations WHERE rev_date >= day
   UNION ALL
   SELECT doc_id, day, 3, 'credit_application', id, reference, amount, hidden
-  FROM applications WHERE reversed_day IS NULL OR reversed_day > day
+  FROM applications WHERE reversed_day IS NULL OR reversed_day >= day
   UNION ALL
   SELECT doc_id, reversed_day, 4, 'credit_application_reversal', id, reference, -amount, hidden
-  FROM applications WHERE reversed_day > day
+  FROM applications WHERE reversed_day >= day
 ),
 -- A document enters aging on its issue date, carrying any earlier settlement with it.
 kept AS (

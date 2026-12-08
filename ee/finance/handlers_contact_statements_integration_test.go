@@ -200,3 +200,91 @@ func TestContactStatementShowsVoidOnItsAccountingDate(t *testing.T) {
 	require.Equal(t, statementView{Opening: "113", Closing: "0", Lines: [][3]string{{"2026-04-01 void", "-113", "0"}}}, sectionView(statement.Sections[0]))
 	require.Equal(t, e.agingTotal(t, "aged-receivables", contact, "2026-03-31"), e.statement(t, contact, "2026-03-01", "2026-03-31").Sections[0].Closing.String())
 }
+
+// PostgreSQL sorts names by collation ("acme" before "Bravo"), not by bytes; a BOTH contact
+// must still be one row with both sides.
+func TestContactBalancesCombinesBothSidesOfAContact(t *testing.T) {
+	e := newLedgerEnv(t)
+	acme, _ := e.seedClient(t, "CUSTOMER", nil)
+	bravo, _ := e.seedClient(t, "BOTH", nil)
+	require.NoError(t, e.db.Exec("UPDATE "+e.schema+".contacts SET name='acme' WHERE id=?", acme).Error)
+	require.NoError(t, e.db.Exec("UPDATE "+e.schema+".contacts SET name='Bravo' WHERE id=?", bravo).Error)
+	e.sentInvoice(t, "SALES", acme, "", "10")     // 22.60
+	e.sentInvoice(t, "SALES", bravo, "", "50")    // 113
+	e.sentInvoice(t, "PURCHASE", bravo, "", "25") // 56.50
+
+	status, body := e.do("GET", "/reports/contact-balances?as_of_date=2026-03-31", "")
+	require.Equal(t, http.StatusOK, status, string(body))
+	var balances accounting.ContactBalancesReport
+	require.NoError(t, json.Unmarshal(body, &balances))
+	var got [][4]string
+	for _, row := range balances.Rows {
+		got = append(got, [4]string{row.ContactID, row.ContactName, row.Receivable.String(), row.Payable.String()})
+	}
+	require.Equal(t, [][4]string{{acme, "acme", "22.6", "0"}, {bravo, "Bravo", "113", "56.5"}}, got)
+	require.Equal(t, "135.6", balances.TotalReceivable.String())
+	require.Equal(t, "56.5", balances.TotalPayable.String())
+}
+
+// A reversal on the payment's own day shows both lines; before the start date they net out of
+// the opening balance.
+func TestContactStatementShowsSameDayPaymentReversal(t *testing.T) {
+	e := newLedgerEnv(t)
+	contact, _ := e.seedClient(t, "CUSTOMER", nil)
+	invoice := e.sentInvoice(t, "SALES", contact, "", "50") // 113
+	for _, day := range []string{"2026-03-10", "2026-03-31"} {
+		payment := e.createPayment(t, fmt.Sprintf(`{"payment_type":"RECEIVED","payment_date":%q,"amount":"40","allocations":[{"invoice_id":%q,"amount":"40"}]}`, day, invoice.ID), http.StatusCreated)
+		status, body := e.do("POST", "/payments/"+payment.ID+"/reverse", fmt.Sprintf(`{"reason":"Bounced","payment_date":%q}`, day))
+		require.Equal(t, http.StatusCreated, status, string(body))
+	}
+
+	require.Equal(t, statementView{Opening: "0", Closing: "113", Lines: [][3]string{
+		{"2026-03-01 invoice", "113", "113"},
+		{"2026-03-10 payment", "-40", "73"}, {"2026-03-10 payment_reversal", "40", "113"},
+		{"2026-03-31 payment", "-40", "73"}, {"2026-03-31 payment_reversal", "40", "113"},
+	}}, sectionView(e.statement(t, contact, "2026-03-01", "2026-03-31").Sections[0]))
+	// The pair on the day before start is inside the opening balance.
+	april := e.statement(t, contact, "2026-04-01", "2026-04-30")
+	require.Equal(t, statementView{Opening: "113", Closing: "113"}, sectionView(april.Sections[0]))
+	require.Equal(t, e.agingTotal(t, "aged-receivables", contact, "2026-03-31"), april.Sections[0].Opening.String())
+}
+
+// Applying a credit note at one rate to an invoice at another moves the base balance; a same-day
+// unapplication shows both lines.
+func TestContactStatementShowsSameDayCreditApplicationReversal(t *testing.T) {
+	e := newLedgerEnv(t)
+	contact, _ := e.seedClient(t, "CUSTOMER", nil)
+	docs := map[string]string{}
+	for typ, rate := range map[string]string{"SALES": "1.3", "CREDIT_NOTE": "1.25"} {
+		status, body := e.do(http.MethodPost, "/invoices", fmt.Sprintf(`{"invoice_type":%q,"contact_id":%q,"issue_date":"2026-03-01",
+			"currency":"USD","exchange_rate":%q,"lines":[{"description":"Fee","quantity":"1","unit_price":"100","tax_code":"HST13"}]}`, typ, contact, rate))
+		require.Equal(t, http.StatusCreated, status, string(body))
+		var inv invoiceDoc
+		require.NoError(t, json.Unmarshal(body, &inv))
+		docs[typ] = e.invoiceAction(t, inv.ID, "send", http.StatusOK).ID
+	}
+	opening := e.agingTotal(t, "aged-receivables", contact, "2026-03-01")
+	for _, day := range []string{"2026-03-10", "2026-03-31"} {
+		status, body := e.do("POST", "/invoices/"+docs["CREDIT_NOTE"]+"/credit-applications",
+			fmt.Sprintf(`{"request_id":%q,"allocations":[{"invoice_id":%q,"amount":"10.00"}]}`, uuid.NewString(), docs["SALES"]))
+		require.Equal(t, http.StatusCreated, status, string(body))
+		var apps []struct {
+			ID string `json:"id"`
+		}
+		require.NoError(t, json.Unmarshal(body, &apps))
+		status, body = e.do("DELETE", "/credit-applications/"+apps[0].ID, "")
+		require.Equal(t, http.StatusOK, status, string(body))
+		require.NoError(t, e.db.Exec("UPDATE "+e.schema+".credit_note_applications SET applied_at=?, reversed_at=? WHERE id=?",
+			day+"T09:00:00Z", day+"T15:00:00Z", apps[0].ID).Error)
+	}
+
+	march := sectionView(e.statement(t, contact, "2026-03-02", "2026-03-31").Sections[0])
+	// 10 USD leaves the invoice at 1.3 and the credit note at 1.25: a base movement of -0.5.
+	require.Equal(t, statementView{Opening: opening, Closing: opening, Lines: [][3]string{
+		{"2026-03-10 credit_application", "-0.5", march.Lines[0][2]}, {"2026-03-10 credit_application_reversal", "0.5", opening},
+		{"2026-03-31 credit_application", "-0.5", march.Lines[0][2]}, {"2026-03-31 credit_application_reversal", "0.5", opening},
+	}}, march)
+	april := e.statement(t, contact, "2026-04-01", "2026-04-30")
+	require.Equal(t, statementView{Opening: opening, Closing: opening}, sectionView(april.Sections[0]))
+	require.Equal(t, e.agingTotal(t, "aged-receivables", contact, "2026-03-31"), april.Sections[0].Opening.String())
+}
