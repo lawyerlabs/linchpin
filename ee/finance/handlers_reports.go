@@ -20,7 +20,7 @@ func balanceSheet(c *call, w http.ResponseWriter, r *http.Request) (int, any, er
 		return 0, nil, err
 	}
 	bs, err := c.svc.GetBalanceSheet(r.Context(), c.schema, c.tenantID, c.userID, asOf)
-	return http.StatusOK, bs, err
+	return reportResponse(c, r, "balance-sheet", asOf.Format(time.DateOnly), bs, err)
 }
 
 // incomeStatement returns the P&L for a date range.
@@ -32,7 +32,7 @@ func incomeStatement(c *call, w http.ResponseWriter, r *http.Request) (int, any,
 		return 0, nil, err
 	}
 	is, err := c.svc.GetIncomeStatement(r.Context(), c.schema, c.tenantID, c.userID, start, end)
-	return http.StatusOK, is, err
+	return reportResponse(c, r, "income-statement", reportPeriod(start, end), is, err)
 }
 
 // generalLedger returns posted journal entries for a date range, optionally filtered to one account.
@@ -48,7 +48,7 @@ func generalLedger(c *call, w http.ResponseWriter, r *http.Request) (int, any, e
 	if entries == nil {
 		entries = []accounting.JournalEntry{} // non-null JSON array
 	}
-	return http.StatusOK, entries, err
+	return reportResponse(c, r, "general-ledger", reportPeriod(start, end), entries, err)
 }
 
 // ledgerCheck runs the sub-ledger reconciliation.

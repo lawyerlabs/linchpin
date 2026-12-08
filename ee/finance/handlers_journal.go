@@ -214,7 +214,7 @@ func trialBalance(c *call, w http.ResponseWriter, r *http.Request) (int, any, er
 		return 0, nil, err
 	}
 	tb, err := c.svc.GetTrialBalance(r.Context(), c.schema, c.tenantID, c.userID, asOf)
-	return http.StatusOK, tb, err
+	return reportResponse(c, r, "trial-balance", asOf.Format(time.DateOnly), tb, err)
 }
 
 func accountBalance(c *call, w http.ResponseWriter, r *http.Request) (int, any, error) {

@@ -80,6 +80,10 @@ func ledger(fn handlerFunc) func(moduleapi.Services) http.HandlerFunc {
 				writeError(w, code, msg)
 				return
 			}
+			if file, ok := body.(reportFile); ok {
+				file.write(w)
+				return
+			}
 			writeJSON(w, status, body)
 		}
 	}

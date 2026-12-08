@@ -146,6 +146,9 @@ func Module() moduleapi.Module {
 			{Method: http.MethodGet, Path: "/reports/balance-sheet", Handler: ledger(balanceSheet), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/reports/income-statement", Handler: ledger(incomeStatement), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/reports/general-ledger", Handler: ledger(generalLedger), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodGet, Path: "/reports/aged-receivables", Handler: ledger(agedReceivables), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodGet, Path: "/reports/aged-payables", Handler: ledger(agedPayables), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodGet, Path: "/reports/cash-flow", Handler: ledger(cashFlow), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/ledger-checks", Handler: ledger(ledgerChecks), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodPost, Path: "/ledger/backfill", Handler: ledger(backfillLedger), Permission: moduleapi.PermManageSettings},
 			// --- hst ---
