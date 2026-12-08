@@ -290,18 +290,30 @@ func (r *GORMRepository) GetGeneralLedger(ctx context.Context, schemaName, tenan
 		return nil, err
 	}
 
-	q := scope.entries(entriesDB).
-		Where("tenant_id = ? AND entry_date >= ? AND entry_date <= ? AND status IN ?",
-			tenantID, startDate, endDate, LedgerJournalStatuses).
-		Order("entry_date ASC, created_at ASC")
+	inRange := func() *gorm.DB {
+		q := entriesDB.Session(&gorm.Session{}).
+			Where("tenant_id = ? AND entry_date >= ? AND entry_date <= ? AND status IN ?",
+				tenantID, startDate, endDate, LedgerJournalStatuses)
+		if accountID != "" {
+			// Filter: only entries that have a line touching this account.
+			linesTable := qualifiedTableAfterSchemaValidated(schemaName, "journal_entry_lines")
+			q = q.Where("EXISTS (SELECT 1 FROM "+linesTable+" jelf WHERE jelf.journal_entry_id = journal_entries.id AND jelf.tenant_id = journal_entries.tenant_id AND jelf.account_id = ?)", accountID)
+		}
+		return q
+	}
+	// Refuse, like the trial balance, rather than return a ledger missing restricted entries.
+	var restricted int64
+	if err := inRange().
+		Where("COALESCE(journal_entries.source_type, '') NOT IN ? OR "+scope.hiddenSQL("journal_entries"), ledgerOwnedSources, scope.matters).
+		Count(&restricted).Error; err != nil {
+		return nil, fmt.Errorf("check general ledger access: %w", err)
+	}
+	if restricted > 0 {
+		return nil, ErrReportAccess
+	}
 
 	var entryModels []JournalEntryRow
-	if accountID != "" {
-		// Filter: only entries that have a line touching this account.
-		linesTable := qualifiedTableAfterSchemaValidated(schemaName, "journal_entry_lines")
-		q = q.Where("EXISTS (SELECT 1 FROM "+linesTable+" jelf WHERE jelf.journal_entry_id = journal_entries.id AND jelf.tenant_id = journal_entries.tenant_id AND jelf.account_id = ?)", accountID)
-	}
-	if err := q.Find(&entryModels).Error; err != nil {
+	if err := scope.entries(inRange()).Order("entry_date ASC, created_at ASC").Find(&entryModels).Error; err != nil {
 		return nil, fmt.Errorf("get general ledger: %w", err)
 	}
 	if len(entryModels) == 0 {
@@ -847,7 +859,7 @@ func (r *GORMRepository) GetPeriodBalances(ctx context.Context, schemaName, tena
 			startDate, endDate, LedgerJournalStatuses).
 		Where("a.account_type IN ?", []string{string(AccountTypeRevenue), string(AccountTypeExpense)}).
 		Group("a.id, a.code, a.name, a.account_type").
-		Having("COALESCE(SUM(jel.base_debit), 0) != 0 OR COALESCE(SUM(jel.base_credit), 0) != 0").
+		Having("COALESCE(SUM(jel.base_debit), 0) != 0 OR COALESCE(SUM(jel.base_credit), 0) != 0 OR "+scope.restrictedExpr(), scope.matters).
 		Order("a.account_type DESC, a.code").
 		Scan(&results).Error
 	if err != nil {

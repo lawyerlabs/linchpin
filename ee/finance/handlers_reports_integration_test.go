@@ -261,3 +261,15 @@ func TestLedgerChecksHiddenMatterRefused(t *testing.T) {
 	status, body := viewer.do(http.MethodGet, "/ledger-checks", "")
 	assert.Equal(t, http.StatusForbidden, status, string(body))
 }
+
+func TestGeneralLedgerHiddenMatterRefused(t *testing.T) {
+	e := newLedgerEnv(t)
+	restricted := true
+	contact, matter := e.seedClient(t, "CUSTOMER", &restricted)
+	inv := e.createInvoice(t, "SALES", contact, matter, "400")
+	e.invoiceAction(t, inv.ID, "send", http.StatusOK)
+
+	// The ledger must refuse rather than silently omit the restricted entry.
+	status, body := e.as("viewer").do(http.MethodGet, "/reports/general-ledger?start_date=2000-01-01&end_date=2100-12-31", "")
+	assert.Equal(t, http.StatusForbidden, status, string(body))
+}
