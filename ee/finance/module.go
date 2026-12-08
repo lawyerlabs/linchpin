@@ -48,6 +48,8 @@ func Module() moduleapi.Module {
 			{Label: "Banking", Path: "/finance/banking"},
 			{Label: "HST workpapers", Path: "/finance/hst"},
 			{Label: "Reports", Path: "/finance/reports"},
+			{Label: "Fixed assets", Path: "/finance/assets"},
+			{Label: "Expenses", Path: "/finance/expenses"},
 			{Label: "Chart of accounts", Path: "/finance/accounts"},
 			{Label: "Journal", Path: "/finance/journal"},
 			{Label: "Trial balance", Path: "/finance/trial-balance"},
@@ -129,6 +131,14 @@ func Module() moduleapi.Module {
 			{Method: http.MethodPost, Path: "/periods/reopen", Handler: ledger(reopenPeriod), Permission: moduleapi.PermManageSettings},
 			{Method: http.MethodGet, Path: "/reports/trial-balance", Handler: ledger(trialBalance), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/reports/account-balance/{accountID}", Handler: ledger(accountBalance), Permission: moduleapi.PermViewReports},
+			// --- expenses ---
+			{Method: http.MethodGet, Path: "/expenses", Handler: ledger(listExpenses), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/expenses", Handler: ledger(createExpense), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodGet, Path: "/expenses/{expenseID}", Handler: ledger(getExpense), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/expenses/{expenseID}/submit", Handler: ledger(submitExpense), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodPost, Path: "/expenses/{expenseID}/approve", Handler: ledger(approveExpense), Permission: moduleapi.PermManageSettings},
+			{Method: http.MethodPost, Path: "/expenses/{expenseID}/reject", Handler: ledger(rejectExpense), Permission: moduleapi.PermManageSettings},
+			{Method: http.MethodPost, Path: "/expenses/{expenseID}/post", Handler: ledger(postExpense), Permission: moduleapi.PermCreateEntries},
 			// --- banking ---
 			{Method: http.MethodGet, Path: "/bank-accounts", Handler: ledger(listBankAccounts), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodPost, Path: "/bank-accounts", Handler: ledger(createBankAccount), Permission: moduleapi.PermCreateEntries},
@@ -151,13 +161,6 @@ func Module() moduleapi.Module {
 			{Method: http.MethodGet, Path: "/reports/cash-flow", Handler: ledger(cashFlow), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/ledger-checks", Handler: ledger(ledgerChecks), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodPost, Path: "/ledger/backfill", Handler: ledger(backfillLedger), Permission: moduleapi.PermManageSettings},
-			// --- hst ---
-			{Method: http.MethodGet, Path: "/tax/hst/workpapers", Handler: ledger(listHSTWorkpapers), Permission: moduleapi.PermViewReports},
-			{Method: http.MethodGet, Path: "/tax/hst/workpapers/{workpaperID}", Handler: ledger(getHSTWorkpaper), Permission: moduleapi.PermViewReports},
-			{Method: http.MethodPost, Path: "/tax/hst/workpapers", Handler: ledger(prepareHSTWorkpaper), Permission: moduleapi.PermCreateEntries},
-			// approve uses PermManageSettings (admin-only): moduleapi has no dedicated approve permission.
-			{Method: http.MethodPost, Path: "/tax/hst/workpapers/{workpaperID}/approve", Handler: ledger(approveHSTWorkpaper), Permission: moduleapi.PermManageSettings},
-			{Method: http.MethodGet, Path: "/tax/hst/workpapers/{workpaperID}/export", Handler: ledger(exportHSTWorkpaper), Permission: moduleapi.PermViewReports},
 			// --- banking part 2 ---
 			{Method: http.MethodGet, Path: "/bank-match-rules", Handler: ledger(listBankMatchRules), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodPost, Path: "/bank-match-rules", Handler: ledger(createBankMatchRule), Permission: moduleapi.PermCreateEntries},
@@ -177,6 +180,27 @@ func Module() moduleapi.Module {
 			{Method: http.MethodPut, Path: "/bank-reconciliations/{reconciliationID}", Handler: ledger(saveDraftReconciliation), Permission: moduleapi.PermCreateEntries},
 			{Method: http.MethodGet, Path: "/bank-reconciliations/{reconciliationID}", Handler: ledger(getReconciliation), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodPost, Path: "/bank-reconciliations/{reconciliationID}/complete", Handler: ledger(completeReconciliation), Permission: moduleapi.PermCreateEntries},
+			// --- hst ---
+			{Method: http.MethodGet, Path: "/tax/hst/workpapers", Handler: ledger(listHSTWorkpapers), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodGet, Path: "/tax/hst/workpapers/{workpaperID}", Handler: ledger(getHSTWorkpaper), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/tax/hst/workpapers", Handler: ledger(prepareHSTWorkpaper), Permission: moduleapi.PermCreateEntries},
+			// approve uses PermManageSettings (admin-only): moduleapi has no dedicated approve permission.
+			{Method: http.MethodPost, Path: "/tax/hst/workpapers/{workpaperID}/approve", Handler: ledger(approveHSTWorkpaper), Permission: moduleapi.PermManageSettings},
+			{Method: http.MethodGet, Path: "/tax/hst/workpapers/{workpaperID}/export", Handler: ledger(exportHSTWorkpaper), Permission: moduleapi.PermViewReports},
+			// --- assets ---
+			{Method: http.MethodGet, Path: "/asset-categories", Handler: ledger(listAssetCategories), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/asset-categories", Handler: ledger(createAssetCategory), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodGet, Path: "/asset-categories/{categoryID}", Handler: ledger(getAssetCategory), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodDelete, Path: "/asset-categories/{categoryID}", Handler: ledger(deleteAssetCategory), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodGet, Path: "/assets", Handler: ledger(listAssets), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/assets", Handler: ledger(createAsset), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodGet, Path: "/assets/{assetID}", Handler: ledger(getAsset), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPut, Path: "/assets/{assetID}", Handler: ledger(updateAsset), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodDelete, Path: "/assets/{assetID}", Handler: ledger(deleteAsset), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodPost, Path: "/assets/{assetID}/activate", Handler: ledger(activateAsset), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodPost, Path: "/assets/{assetID}/dispose", Handler: ledger(disposeAsset), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodPost, Path: "/assets/{assetID}/depreciation", Handler: ledger(recordDepreciation), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodGet, Path: "/assets/{assetID}/depreciation", Handler: ledger(getDepreciationHistory), Permission: moduleapi.PermViewReports},
 		},
 	}
 }

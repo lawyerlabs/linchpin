@@ -238,7 +238,7 @@ func refuseInvoiceEntry(c *call, r *http.Request, id string) error {
 		return err
 	}
 	if accounting.DocumentOwned(entry.SourceType) {
-		return fmt.Errorf("%w: this entry belongs to an invoice or payment; void or reverse that instead", accounting.ErrStateConflict)
+		return fmt.Errorf("%w: this entry belongs to a document (invoice, payment, bank transaction, expense or asset); void or reverse that instead", accounting.ErrStateConflict)
 	}
 	return nil
 }

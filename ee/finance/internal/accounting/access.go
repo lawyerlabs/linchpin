@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/lawyerlabs/linchpin/internal/contacts"
@@ -14,16 +15,27 @@ import (
 // ErrReportAccess is returned when a report would include an entry the caller may not see.
 var ErrReportAccess = errors.New("report access denied for restricted ledger entries")
 
-// ledgerOwnedSources are the source types Finance owns: manual entries, template entries, invoice
-// and payment postings, bank transaction categorizations, and the reversals that voiding creates
-// internally. Any other source links to a record Finance does not port yet. Such entries are
-// refused rather than guessed at.
-var ledgerOwnedSources = []string{"", SourceTypeJournalTemplate, SourceTypeInvoice, SourceTypePayment, SourceTypeBankTransaction, sourceTypeVoid}
+// documentOwnedSources belong to a document (invoice, payment, bank transaction, expense, fixed
+// asset) whose routes alone may create, post or void their entries. One per line so each slice
+// appends its own.
+var documentOwnedSources = []string{
+	SourceTypeInvoice,
+	SourceTypePayment,
+	SourceTypeBankTransaction,
+	SourceTypeExpense,
+	SourceTypeAssetDepreciation,
+	SourceTypeAssetDisposal,
+}
 
-// DocumentOwned reports whether a source type belongs to a document (invoice, payment or bank
-// transaction) whose routes alone may create, post or void its entries.
+// ledgerOwnedSources are the source types Finance owns: manual and template entries, document
+// postings, and the reversals that voiding creates internally. Any other source links to a record
+// Finance does not port yet. Such entries are refused rather than guessed at.
+var ledgerOwnedSources = append([]string{"", SourceTypeJournalTemplate, sourceTypeVoid}, documentOwnedSources...)
+
+// DocumentOwned reports whether a source type belongs to a document whose routes alone may create,
+// post or void its entries.
 func DocumentOwned(sourceType string) bool {
-	return sourceType == SourceTypeInvoice || sourceType == SourceTypePayment || sourceType == SourceTypeBankTransaction
+	return slices.Contains(documentOwnedSources, sourceType)
 }
 
 // EntryMattersSQL is entryMattersSQL for other finance packages. The schema must be a valid
