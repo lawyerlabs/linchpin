@@ -60,5 +60,7 @@ func TestCoreSchemaBuildsPracticeTenant(t *testing.T) {
 	for _, moved := range []string{"chat_conversations", "chat_turns", "product_feedback_receipts"} {
 		assert.NotContains(t, tables("public"), moved)
 	}
-	require.ErrorContains(t, migrateDown(ctx, pool, "../../migrations", 1), "cannot be migrated down")
+	// Later host migrations roll back; the core one refuses.
+	require.ErrorContains(t, migrateDown(ctx, pool, "../../migrations", 2), "cannot be migrated down")
+	assert.NotContains(t, tables("public"), "finance_reporting_groups")
 }

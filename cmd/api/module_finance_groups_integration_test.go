@@ -135,9 +135,12 @@ func TestGroupTrialBalanceCombinesBothFirms(t *testing.T) {
 
 	require.Equal(t, 1, g.auditCount(g.tenant.ID, id))
 	require.Equal(t, 1, g.auditCount(g.other.ID, id))
-	var meta string
-	require.NoError(t, g.pool.QueryRow(t.Context(), "SELECT metadata::text FROM public.tenant_audit_events WHERE tenant_id=$1 AND action='finance.group-report'", g.other.ID).Scan(&meta))
-	require.NotContains(t, meta, "250")
+	// Each firm's entry holds only user, group, report, cutoff and format: no amounts.
+	for _, tenantID := range []string{g.tenant.ID, g.other.ID} {
+		var meta string
+		require.NoError(t, g.pool.QueryRow(t.Context(), "SELECT metadata::text FROM public.tenant_audit_events WHERE tenant_id=$1 AND action='finance.group-report'", tenantID).Scan(&meta))
+		require.JSONEq(t, fmt.Sprintf(`{"group_id":%q,"report":"trial-balance","cutoff":"2026-12-31","format":"json"}`, id), meta)
+	}
 
 	// The same group is reachable from either firm's URL.
 	status, body = g.call(g.tokenB, http.MethodGet, g.baseB+"/groups", "")
@@ -169,6 +172,7 @@ func TestGroupRefusedAfterRevocationInOneFirm(t *testing.T) {
 				{http.MethodGet, "/groups/" + id, ""},
 				{http.MethodPut, "/groups/" + id, `{"name":"Renamed"}`},
 				{http.MethodDelete, "/groups/" + id, ""},
+				{http.MethodPost, "/groups", fmt.Sprintf(`{"name":"Again","reporting_currency":"CAD","firm_ids":[%q,%q]}`, g.tenant.ID, g.other.ID)},
 			} {
 				status, body := g.call(g.tokenA, req.method, g.baseA+req.path, req.body)
 				require.Equal(t, http.StatusForbidden, status, "%s %s: %s", req.method, req.path, body)
