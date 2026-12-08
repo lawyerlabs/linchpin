@@ -76,8 +76,10 @@ type StatementProof struct {
 	OutstandingLines  []StatementLedgerLine `json:"outstanding_lines"`
 	CompletedBy       string                `json:"completed_by,omitempty"`
 	LedgerFingerprint string                `json:"ledger_fingerprint,omitempty"`
-	// GLAccountID is the bank GL account the ledger balance was summed from.
-	GLAccountID string `json:"gl_account_id,omitempty"`
+	// GLAccountID and SourceLineIDs record the bank GL account and every journal line summed
+	// into LedgerBalance, so access is checked against what was frozen, not later edits.
+	GLAccountID   string   `json:"gl_account_id,omitempty"`
+	SourceLineIDs []string `json:"source_line_ids,omitempty"`
 }
 
 // StatementLedgerLine is one outstanding journal line in the proof.
@@ -242,45 +244,24 @@ func (s *Service) hiddenProofSource(ctx context.Context, schema, tenantID, userI
 		return hidden, err
 	}
 
-	// Check the GL account the balance was summed from, not one assigned later.
-	glAccountID := ""
-	if row.StatementProof != nil {
-		glAccountID = row.StatementProof.GLAccountID
+	if row.StatementProof != nil && row.StatementProof.GLAccountID != "" {
+		return false, nil // every summed line was authorized by ID above
 	}
-	if glAccountID == "" {
-		// shortcut: proofs frozen before gl_account_id was recorded fall back to the current account.
-		acct, err := s.GetBankAccount(ctx, schema, tenantID, row.BankAccountID)
-		if err != nil {
-			return false, fmt.Errorf("get bank account for proof: %w", err)
-		}
-		if acct.GLAccountID == nil || *acct.GLAccountID == "" {
-			return false, nil
-		}
-		glAccountID = *acct.GLAccountID
-	}
+	// Older proofs did not record which lines were summed, and dates or the GL account may have
+	// changed since. Fail closed: serve them only to viewers who can see every matter.
 	visibleMatters, err := contacts.NewGORMRepository(db).VisibleMatterIDs(ctx, schema, tenantID, userID)
 	if err != nil {
 		return false, err
 	}
-	entryMatters, err := accounting.EntryMattersSQL(schema, "j.tenant_id", "CASE WHEN j.source_type = 'VOID' THEN j.source_id ELSE j.id END")
+	matterTbl, err := database.QualifiedTable(schema, "matters")
 	if err != nil {
 		return false, err
 	}
-	jeTbl, _ := database.QualifiedTable(schema, "journal_entries")
-	jelTbl, _ := database.QualifiedTable(schema, "journal_entry_lines")
-	q := db.Table(jelTbl+" AS l").
-		Joins("JOIN "+jeTbl+" j ON j.id = l.journal_entry_id AND j.tenant_id = l.tenant_id").
-		Where("l.account_id = ? AND l.tenant_id = ? AND j.entry_date <= ? AND j.status IN ?",
-			glAccountID, tenantID, row.StatementDate, accounting.LedgerJournalStatuses).
-		Where("EXISTS (SELECT 1 FROM ("+entryMatters+") m WHERE m.matter_id NOT IN (?))", visibleMatters)
-	if row.CompletedAt != nil {
-		q = q.Where("COALESCE(j.posted_at, j.created_at) <= ?", *row.CompletedAt)
+	var hiddenMatters int64
+	if err := db.Table(matterTbl).Where("tenant_id = ? AND id NOT IN (?)", tenantID, visibleMatters).Count(&hiddenMatters).Error; err != nil {
+		return false, fmt.Errorf("check legacy proof access: %w", err)
 	}
-	var hiddenLines int64
-	if err := q.Count(&hiddenLines).Error; err != nil {
-		return false, fmt.Errorf("check proof journal access: %w", err)
-	}
-	return hiddenLines > 0, nil
+	return hiddenMatters > 0, nil
 }
 
 // hiddenFrozenSource authorizes the sources named in the frozen proof by ID, so re-dating an
@@ -290,6 +271,7 @@ func (s *Service) hiddenFrozenSource(ctx context.Context, schema, tenantID, user
 		return false, nil
 	}
 	var lineIDs, paymentIDs, entryIDs []string
+	lineIDs = append(lineIDs, proof.SourceLineIDs...)
 	for _, line := range proof.OutstandingLines {
 		lineIDs = append(lineIDs, line.ID)
 	}
@@ -750,6 +732,7 @@ func (s *Service) buildStatementProof(ctx context.Context, schema, tenantID, use
 			return nil, invalid("journal %s has no amount in the bank account currency", line.EntryNumber)
 		}
 		proof.LedgerBalance = proof.LedgerBalance.Add(*line.Amount)
+		proof.SourceLineIDs = append(proof.SourceLineIDs, line.ID)
 		if !line.Cleared {
 			proof.OutstandingLines = append(proof.OutstandingLines, StatementLedgerLine{
 				ID: line.ID, EntryNumber: line.EntryNumber,

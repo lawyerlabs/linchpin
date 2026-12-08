@@ -131,7 +131,7 @@ func TestCompletedReconciliationServesFrozenProof(t *testing.T) {
 
 	t.Run("completed before fingerprints", func(t *testing.T) {
 		p := completedStatement(t)
-		require.NoError(t, p.e.db.Exec("UPDATE "+p.e.schema+".bank_reconciliations SET statement_proof = statement_proof - 'ledger_fingerprint' WHERE id = ?", p.recID).Error)
+		require.NoError(t, p.e.db.Exec("UPDATE "+p.e.schema+".bank_reconciliations SET statement_proof = statement_proof - 'ledger_fingerprint' - 'gl_account_id' - 'source_line_ids' WHERE id = ?", p.recID).Error)
 		require.Equal(t, "UNVERIFIED", p.view(t, p.e).ProofReview)
 		require.Equal(t, "UNVERIFIED", p.view(t, p.e.as("accountant")).ProofReview)
 	})
@@ -221,6 +221,29 @@ func TestCompletedReconciliationServesFrozenProof(t *testing.T) {
 		status, body := p.e.as("accountant").do(http.MethodGet, "/bank-reconciliations/"+p.recID, "")
 		require.Equal(t, http.StatusForbidden, status, string(body))
 		require.NotContains(t, string(body), hidden)
+	})
+
+	t.Run("re-dated unnamed hidden entry still refuses", func(t *testing.T) {
+		var hidden string
+		p := completedStatementWith(t, func(p completedProof) []string {
+			hidden = p.postBankEntry(t, "2026-11-12")
+			p.postBankCredit(t, "2026-11-13")
+			return nil
+		})
+		p.restrict(t, hidden)
+		require.NoError(t, p.e.db.Exec("UPDATE "+p.e.schema+".journal_entries SET entry_date = '2027-02-01' WHERE id = ?", hidden).Error)
+		status, body := p.e.as("accountant").do(http.MethodGet, "/bank-reconciliations/"+p.recID, "")
+		require.Equal(t, http.StatusForbidden, status, string(body))
+	})
+
+	t.Run("legacy proof fails closed for a viewer with hidden matters", func(t *testing.T) {
+		p := completedStatement(t)
+		require.NoError(t, p.e.db.Exec("UPDATE "+p.e.schema+".bank_reconciliations SET statement_proof = statement_proof - 'ledger_fingerprint' - 'gl_account_id' - 'source_line_ids' WHERE id = ?", p.recID).Error)
+		restricted := true
+		p.e.seedClient(t, "CUSTOMER", &restricted)
+		require.Equal(t, "UNVERIFIED", p.view(t, p.e).ProofReview)
+		status, body := p.e.as("accountant").do(http.MethodGet, "/bank-reconciliations/"+p.recID, "")
+		require.Equal(t, http.StatusForbidden, status, string(body))
 	})
 }
 
