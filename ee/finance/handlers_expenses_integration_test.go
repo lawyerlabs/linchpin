@@ -207,8 +207,10 @@ func TestExpenseWrongAccountType(t *testing.T) {
 		`"expense_account_id":%q,"payment_account_id":%q}`, missing, payAcct))
 	require.Equal(t, http.StatusBadRequest, status, string(out))
 	require.NotContains(t, string(out), missing)
-	e.createExpenseRaw(t, fmt.Sprintf(`{"expense_date":"2026-11-01","merchant":"X","amount":"10.00",`+
-		`"expense_account_id":%q,"payment_account_id":%q,"contact_id":%q}`, expAcct, payAcct, missing), http.StatusBadRequest)
+	status, out = e.do(http.MethodPost, "/expenses", fmt.Sprintf(`{"expense_date":"2026-11-01","merchant":"X","amount":"10.00",`+
+		`"expense_account_id":%q,"payment_account_id":%q,"contact_id":%q}`, expAcct, payAcct, missing))
+	require.Equal(t, http.StatusBadRequest, status, string(out))
+	require.NotContains(t, string(out), missing)
 }
 
 // TestExpenseList verifies list filtering by status.
