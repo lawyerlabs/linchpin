@@ -76,6 +76,8 @@ type StatementProof struct {
 	OutstandingLines  []StatementLedgerLine `json:"outstanding_lines"`
 	CompletedBy       string                `json:"completed_by,omitempty"`
 	LedgerFingerprint string                `json:"ledger_fingerprint,omitempty"`
+	// GLAccountID is the bank GL account the ledger balance was summed from.
+	GLAccountID string `json:"gl_account_id,omitempty"`
 }
 
 // StatementLedgerLine is one outstanding journal line in the proof.
@@ -240,12 +242,21 @@ func (s *Service) hiddenProofSource(ctx context.Context, schema, tenantID, userI
 		return hidden, err
 	}
 
-	acct, err := s.GetBankAccount(ctx, schema, tenantID, row.BankAccountID)
-	if err != nil {
-		return false, fmt.Errorf("get bank account for proof: %w", err)
+	// Check the GL account the balance was summed from, not one assigned later.
+	glAccountID := ""
+	if row.StatementProof != nil {
+		glAccountID = row.StatementProof.GLAccountID
 	}
-	if acct.GLAccountID == nil || *acct.GLAccountID == "" {
-		return false, nil
+	if glAccountID == "" {
+		// shortcut: proofs frozen before gl_account_id was recorded fall back to the current account.
+		acct, err := s.GetBankAccount(ctx, schema, tenantID, row.BankAccountID)
+		if err != nil {
+			return false, fmt.Errorf("get bank account for proof: %w", err)
+		}
+		if acct.GLAccountID == nil || *acct.GLAccountID == "" {
+			return false, nil
+		}
+		glAccountID = *acct.GLAccountID
 	}
 	visibleMatters, err := contacts.NewGORMRepository(db).VisibleMatterIDs(ctx, schema, tenantID, userID)
 	if err != nil {
@@ -260,7 +271,7 @@ func (s *Service) hiddenProofSource(ctx context.Context, schema, tenantID, userI
 	q := db.Table(jelTbl+" AS l").
 		Joins("JOIN "+jeTbl+" j ON j.id = l.journal_entry_id AND j.tenant_id = l.tenant_id").
 		Where("l.account_id = ? AND l.tenant_id = ? AND j.entry_date <= ? AND j.status IN ?",
-			acct.GLAccountID, tenantID, row.StatementDate, accounting.LedgerJournalStatuses).
+			glAccountID, tenantID, row.StatementDate, accounting.LedgerJournalStatuses).
 		Where("EXISTS (SELECT 1 FROM ("+entryMatters+") m WHERE m.matter_id NOT IN (?))", visibleMatters)
 	if row.CompletedAt != nil {
 		q = q.Where("COALESCE(j.posted_at, j.created_at) <= ?", *row.CompletedAt)
@@ -657,6 +668,7 @@ func (s *Service) buildStatementProof(ctx context.Context, schema, tenantID, use
 	proof := &StatementProof{
 		Transactions:     make([]BankTransaction, 0, len(txnRows)),
 		OutstandingLines: []StatementLedgerLine{},
+		GLAccountID:      *acct.GLAccountID,
 	}
 	for _, txn := range txnRows {
 		if txn.Currency != acct.Currency {

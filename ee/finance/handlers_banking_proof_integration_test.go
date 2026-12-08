@@ -206,6 +206,22 @@ func TestCompletedReconciliationServesFrozenProof(t *testing.T) {
 		status, body := p.e.as("accountant").do(http.MethodGet, "/bank-reconciliations/"+p.recID, "")
 		require.Equal(t, http.StatusForbidden, status, string(body))
 	})
+
+	t.Run("unnamed earlier hidden entry still refuses after GL reassignment", func(t *testing.T) {
+		var hidden string
+		// +5 and -5 net to zero, so neither is named in the proof yet both are summed into it.
+		p := completedStatementWith(t, func(p completedProof) []string {
+			hidden = p.postBankEntry(t, "2026-11-12")
+			p.postBankCredit(t, "2026-11-13")
+			return nil
+		})
+		p.restrict(t, hidden)
+		other := p.e.account("1998", "ASSET")
+		require.NoError(t, p.e.db.Exec("UPDATE "+p.e.schema+".bank_accounts SET gl_account_id = ? WHERE id = ?", other, p.bankID).Error)
+		status, body := p.e.as("accountant").do(http.MethodGet, "/bank-reconciliations/"+p.recID, "")
+		require.Equal(t, http.StatusForbidden, status, string(body))
+		require.NotContains(t, string(body), hidden)
+	})
 }
 
 // bankLine returns the bank GL line of a journal entry.
@@ -215,4 +231,12 @@ func (p completedProof) bankLine(t *testing.T, entryID string) string {
 	require.NoError(t, p.e.db.Raw("SELECT id FROM "+p.e.schema+".journal_entry_lines WHERE journal_entry_id = ? AND account_id = ?", entryID, p.bankGL).Scan(&id).Error)
 	require.NotEmpty(t, id)
 	return id
+}
+
+// postBankCredit posts a manual entry dated date that credits the bank GL account by 5.
+func (p completedProof) postBankCredit(t *testing.T, date string) {
+	t.Helper()
+	p.e.post(t, fmt.Sprintf(`{"entry_date":%q,"description":"late fee","lines":[
+		{"account_id":%q,"debit_amount":"5","credit_amount":"0"},
+		{"account_id":%q,"debit_amount":"0","credit_amount":"5"}]}`, date, p.e.rev, p.bankGL))
 }
