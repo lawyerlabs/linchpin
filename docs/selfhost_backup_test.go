@@ -158,9 +158,9 @@ func TestSelfhostInstallFailsWhenTheLocalBackupCannotBeCreated(t *testing.T) {
 	}
 }
 
-func TestSelfhostUpdateCreatesTheBackupPasswordAndBacksUpBeforeRestarting(t *testing.T) {
+func TestSelfhostUpdatePreservesTheBackupPasswordAndBacksUpBeforeRestarting(t *testing.T) {
 	server, _ := fakeRelease(t, "")
-	dir := installedCopy(t, "DB_PASSWORD=keep-db\nJWT_SECRET=keep-jwt\nLINCHPIN_VERSION=0.1.0\n")
+	dir := installedCopy(t, "DB_PASSWORD=keep-db\nJWT_SECRET=keep-jwt\nCREDENTIALS_MASTER_KEY=keep-master\nRESTIC_PASSWORD=keep-backup\nLINCHPIN_VERSION=0.1.0\n")
 	pathEnv, dockerLog := stubBin(t)
 	update := func(extra ...string) (string, error) {
 		cmd := exec.Command("bash", filepath.Join(dir, "update.sh"), "0.2.0")
@@ -175,11 +175,8 @@ func TestSelfhostUpdateCreatesTheBackupPasswordAndBacksUpBeforeRestarting(t *tes
 		t.Fatalf("update failed: %v\n%s", err, output)
 	}
 	password := readEnv(t, dir)["RESTIC_PASSWORD"]
-	if !resticPassword.MatchString(password) {
-		t.Fatalf("update did not generate RESTIC_PASSWORD: %q", password)
-	}
-	if n := strings.Count(output, password); n != 1 {
-		t.Fatalf("update printed the new backup password %d times, want exactly once", n)
+	if password != "keep-backup" || strings.Contains(output, password) {
+		t.Fatal("update changed or disclosed the backup password")
 	}
 	calls, _ := os.ReadFile(dockerLog)
 	backup := strings.Index(string(calls), "run --rm --no-deps -T -e BACKUP_SKIP_DUMP=1 backup run pre-update")

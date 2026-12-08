@@ -113,14 +113,37 @@ func stubBin(t *testing.T) (pathEnv, dockerLog string) {
 	stubs := map[string]string{
 		"id": "#!/bin/sh\necho 0\n",
 		"docker": `#!/bin/sh
+# Strip candidate-only Compose options while retaining command order in the log.
+if [ "$1" = compose ] && [ "$2" = --project-directory ]; then
+  shift 7
+  set -- compose "$@"
+fi
 echo "$*" >> "` + dockerLog + `"
+case "$*" in
+  "info") exit "${FAKE_INFO_EXIT:-0}" ;;
+  "compose version") exit "${FAKE_COMPOSE_EXIT:-0}" ;;
+  *pg_isready*) exit "${FAKE_DB_EXIT:-0}" ;;
+  "compose pull"*) exit "${FAKE_PULL_EXIT:-0}" ;;
+  "compose stop api") touch "` + dockerLog + `.stopped" ;;
+  "compose run --rm --no-deps -T migrate") echo 'private migration log'; exit "${FAKE_MIGRATE_EXIT:-0}" ;;
+  "compose up -d"*) rm -f "` + dockerLog + `.stopped"; exit "${FAKE_START_EXIT:-0}" ;;
+  "compose ps --status running -q api")
+    if [ ! -f "` + dockerLog + `.stopped" ]; then
+      printf '%s\n' "${FAKE_API_IDS-api-container}"
+    fi ;;
+  "image inspect"*)
+    if [ "${FAKE_DIGEST_MISMATCH:-}" != 1 ]; then
+      case "$*" in *frontend*) service=frontend ;; *) service=api ;; esac
+      printf 'ghcr.io/lawyerlabs/linchpin/%s@sha256:%064d\n' "$service" 0
+    fi ;;
+esac
 case "$*" in
   "compose exec"*) cat > /dev/null ;;
 esac
 case "$*" in
   "network ls"*) echo fake-network ;;
   "network inspect"*) echo "${FAKE_DOCKER_SUBNETS:-172.17.0.0/16}" ;;
-  *"pg_dump"*) echo "fake dump" ;;
+  *"pg_dump"*) [ "${FAKE_DUMP_EXIT:-0}" -eq 0 ] || exit "$FAKE_DUMP_EXIT"; echo "fake dump" ;;
   *"tailscale status --json"*) echo '{"CertDomains":["linchpin.example.ts.net"]}' ;;
   *"linchpin-backup init"*) exit "${FAKE_BACKUP_INIT_EXIT:-0}" ;;
   *"backup run pre-update"*) exit "${FAKE_PRE_UPDATE_EXIT:-0}" ;;
@@ -206,9 +229,9 @@ func runScript(t *testing.T, path, releaseURL string, env []string, args ...stri
 	return string(output), err
 }
 
-func TestSelfhostUpdateAddsMissingSecretsAndPinsTheRelease(t *testing.T) {
+func TestSelfhostUpdatePreservesSecretsAndPinsTheRelease(t *testing.T) {
 	server, files := fakeRelease(t, "")
-	dir := installedCopy(t, "DB_PASSWORD=keep-db\nJWT_SECRET=keep-jwt\nLINCHPIN_VERSION=latest\nAPP_HOST=linchpin.example.ts.net\n")
+	dir := installedCopy(t, "DB_PASSWORD=keep-db\nJWT_SECRET=keep-jwt\nCREDENTIALS_MASTER_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nRESTIC_PASSWORD=keep-backup\nLINCHPIN_VERSION=latest\nAPP_HOST=linchpin.example.ts.net\n")
 
 	output, err := runScript(t, filepath.Join(dir, "update.sh"), server.URL, nil, "v0.2.0")
 	if err != nil {
@@ -231,7 +254,7 @@ func TestSelfhostUpdateAddsMissingSecretsAndPinsTheRelease(t *testing.T) {
 		t.Fatalf("expected one pre-update backup, found %v", dumps)
 	}
 
-	// A second update keeps the key it generated the first time.
+	// A second update keeps the existing key.
 	key := env["CREDENTIALS_MASTER_KEY"]
 	if output, err := runScript(t, filepath.Join(dir, "update.sh"), server.URL, nil, "0.2.0"); err != nil {
 		t.Fatalf("second update failed: %v\n%s", err, output)
@@ -243,7 +266,7 @@ func TestSelfhostUpdateAddsMissingSecretsAndPinsTheRelease(t *testing.T) {
 
 func TestSelfhostUpdateRefusesFilesThatDoNotMatchTheirChecksums(t *testing.T) {
 	server, _ := fakeRelease(t, "serve.json")
-	dir := installedCopy(t, "DB_PASSWORD=keep-db\nJWT_SECRET=keep-jwt\nCREDENTIALS_MASTER_KEY=a2VlcA==\nLINCHPIN_VERSION=0.1.0\n")
+	dir := installedCopy(t, "DB_PASSWORD=keep-db\nJWT_SECRET=keep-jwt\nCREDENTIALS_MASTER_KEY=a2VlcA==\nRESTIC_PASSWORD=keep-backup\nLINCHPIN_VERSION=0.1.0\n")
 	pathEnv, dockerLog := stubBin(t)
 
 	cmd := exec.Command("bash", filepath.Join(dir, "update.sh"), "0.2.0")

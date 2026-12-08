@@ -81,18 +81,80 @@ fetch_release_files() { # fetch_release_files TAG: download, check against SHA25
 # --- end shared ---
 
 [ "$(id -u)" -eq 0 ] || fail "Please run as root."
-pins=${2:+$(realpath "$2")}
 cd "$DIR"
-[ -f .env ] || fail "No installation found in $DIR. Run install.sh first."
+umask 077
+# Keep this descriptor open through the EXIT receipt, including failed deployments.
+exec 9>"$DIR/.deploy.lock"
+flock -n 9 || fail "Another deployment is already running for $DIR."
 
+step=preflight
+preflight=failed
+migration=not-run
+backup=not-run
+previous=unknown
+version=unknown
+installation=unknown
+api_digest=unpinned
+frontend_digest=unpinned
+stage=""
+mkdir -p receipts
+chmod 700 receipts
+receipt=$(mktemp "$DIR/receipts/$(date -u +%Y%m%dT%H%M%SZ).XXXXXX")
+finish() {
+  local status=$? outcome=failed
+  trap - EXIT
+  [ "$status" -ne 0 ] || outcome=success
+  {
+    printf 'timestamp=%s\ninstallation_id=%s\nprevious_version=%s\nnew_version=%s\n' \
+      "$(date -u +%FT%TZ)" "$installation" "$previous" "$version"
+    printf 'api_digest=%s\nfrontend_digest=%s\npreflight=%s\nmigration_exit=%s\nbackup=%s\n' \
+      "$api_digest" "$frontend_digest" "$preflight" "$migration" "$backup"
+    printf 'backup_freshness=TODO: threshold requires firm approval\n'
+    printf 'outcome=%s\nfailed_step=%s\n' "$outcome" "$([ "$status" -eq 0 ] && echo none || echo "$step")"
+  } > "$receipt"
+  [ -z "$stage" ] || rm -rf "$stage"
+  exit "$status"
+}
+trap finish EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+[ -f .env ] || fail "No installation found in $DIR. Run install.sh first."
+# Never source installation settings as shell code, or copy arbitrary values into receipts.
+previous=$(sed -n 's/^LINCHPIN_VERSION=//p' .env)
+[[ $previous =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][a-zA-Z0-9.-]+)?$ ]] || previous=unknown
+installation=$(sed -n 's/^LINCHPIN_INSTALLATION_ID=//p' .env)
+[[ $installation =~ ^[a-zA-Z0-9_-]{1,128}$ ]] || installation=unknown
+step=preflight-docker
+docker info >/dev/null 2>&1 || fail "Docker is not usable."
+step=preflight-compose
+docker compose version >/dev/null 2>&1 || fail "Docker Compose is not usable."
+for key in DB_PASSWORD JWT_SECRET CREDENTIALS_MASTER_KEY RESTIC_PASSWORD; do
+  step=preflight-secret
+  value=$(sed -n "s/^$key=//p" .env)
+  [[ -n ${value//[[:space:]]/} && $value != '""' && $value != "''" ]] || fail "Required secret $key is missing or empty. Restore it before updating."
+done
+step=preflight-disk
+# One GiB is a minimum guard, not a guarantee of room for this firm's dump and images.
+MIN_FREE_KB=1048576
+free_kb=$(df -Pk "$DIR" | awk 'END {print $4}')
+[[ $free_kb =~ ^[0-9]+$ && $free_kb -ge $MIN_FREE_KB ]] || fail "At least $MIN_FREE_KB KiB of free disk space is required."
+step=preflight-database
+docker compose exec -T db pg_isready -U linchpin -d linchpin >/dev/null 2>&1 || fail "Database is not reachable."
+
+step=preflight-release
+pins=${2:+$(realpath "$2")}
 if [ -n "${1:-}" ]; then
   release="v${1#v}"
 else
   release="$(latest_release)" || fail "Could not find the newest Linchpin release. Check the internet connection, or name a version, for example: $0 0.2.0"
 fi
+[[ ${release#v} =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][a-zA-Z0-9.-]+)?$ ]] || fail "Invalid release version."
 version="${release#v}"
 
-# Optional pins (the release's images.env): each must be the exact manifest published for this release.
+# Validate the complete approval pair before pulling either image.
+LINCHPIN_API_IMAGE="ghcr.io/lawyerlabs/linchpin/api:$version"
+LINCHPIN_FRONTEND_IMAGE="ghcr.io/lawyerlabs/linchpin/frontend:$version"
 if [[ -n $pins ]]; then
   for service in api frontend; do
     key=LINCHPIN_${service^^}_IMAGE
@@ -100,17 +162,46 @@ if [[ -n $pins ]]; then
     repository="ghcr.io/lawyerlabs/linchpin/$service"
     digest=${image##*@}
     [[ $digest =~ ^sha256:[0-9a-f]{64}$ && $image == "$repository@$digest" ]] || fail "Invalid $service image pin."
+    declare "$key=$image"
+    declare "${service}_digest=$digest"
+  done
+fi
+preflight=passed
+
+# Download and pull against a private candidate, not the running installation's files.
+step=release-download
+stage=$(mktemp -d "$DIR/.update.XXXXXX")
+cp .env "$stage/.env"
+say "Fetching the Linchpin $release setup files"
+(
+  cd "$stage"
+  fetch_release_files "$release" || exit 1
+  set_env LINCHPIN_VERSION "$version"
+  set_env LINCHPIN_API_IMAGE "$LINCHPIN_API_IMAGE"
+  set_env LINCHPIN_FRONTEND_IMAGE "$LINCHPIN_FRONTEND_IMAGE"
+) || fail "Could not download the setup files for $release, or they did not match the release checksums. Nothing was changed."
+candidate() {
+  docker compose --project-directory "$DIR" --env-file "$stage/.env" -f "$stage/docker-compose.yml" "$@"
+}
+step=image-pull
+say "Downloading the new version"
+candidate pull --quiet || fail "Could not pull the new version. Nothing was changed."
+if [[ -n $pins ]]; then
+  step=image-verification
+  for service in api frontend; do
+    key=LINCHPIN_${service^^}_IMAGE
+    image=${!key}
+    repository="ghcr.io/lawyerlabs/linchpin/$service"
     docker pull "$repository:$version" >/dev/null
     references=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$repository:$version")
     grep -Fxq "$image" <<<"$references" || fail "$service image pin differs from the published release."
-    declare "$key=$image"
+    references=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image")
+    grep -Fxq "$image" <<<"$references" || fail "$service pulled image does not match its approved digest."
   done
 fi
 
-# Installs made before a setting existed get it now, before anything reads the settings.
-ensure_secrets
-show_new_backup_password
-
+step=database-backup
+backup=database-failed
 say "Backing up the database first"
 mkdir -p backups
 f="backups/linchpin_pre-update_$(date -u +%Y%m%dT%H%M%SZ).dump"
@@ -134,28 +225,36 @@ if ! docker volume inspect linchpin_documents >/dev/null 2>&1 \
   echo "Saved $DIR/$rescue"
 fi
 
-say "Fetching the Linchpin $release setup files"
-fetch_release_files "$release" \
-  || fail "Could not download the setup files for $release, or they did not match the release checksums. Nothing was changed."
-set_env LINCHPIN_VERSION "$version"
-if [[ -n $pins ]]; then
-  set_env LINCHPIN_API_IMAGE "$LINCHPIN_API_IMAGE"
-  set_env LINCHPIN_FRONTEND_IMAGE "$LINCHPIN_FRONTEND_IMAGE"
+# Back up the current installation (including its .env and documents), not the staged candidate.
+step=encrypted-backup
+backup=encrypted-failed-warning
+say "Saving an encrypted backup before restarting"
+if docker compose run --rm --no-deps -T -e BACKUP_SKIP_DUMP=1 backup run pre-update; then
+  backup=success
+else
+  printf '\n\033[1;33mWARNING:\033[0m %s\n' "The encrypted backup did not finish. The database copy $DIR/$f is saved, so the update continues. Check the backup status after the update."
 fi
 
-say "Downloading the new version"
-docker compose pull --quiet
-
-# The new backup service copies the dump above, the uploaded files and .env into the encrypted repositories (local,
-# and off-site when set up), creating the local one on the first update that has it. The dump stays either way.
-say "Saving an encrypted backup before restarting"
-docker compose run --rm --no-deps -T -e BACKUP_SKIP_DUMP=1 backup run pre-update \
-  || printf '\n\033[1;33mWARNING:\033[0m %s\n' "The encrypted backup did not finish. The database copy $DIR/$f is saved, so the update continues. Check the backup status after the update."
-
+step=api-stop
 say "Restarting (Linchpin is unavailable for a minute or two)"
-docker compose up -d --wait --wait-timeout 600 \
-  || { docker compose ps >&2; fail "Linchpin did not come back up. Your pre-update backup is $DIR/$f. Send a screenshot to your support contact."; }
+docker compose stop api || fail "Could not stop the old API. Migration was not run."
+[ -z "$(docker compose ps --status running -q api)" ] || fail "Old API is still running. Migration was not run."
+step=migration
+migration=0
+candidate run --rm --no-deps -T migrate > "$receipt.migration.log" 2>&1 || migration=$?
+[ "$migration" -eq 0 ] || fail "Migration failed (exit $migration). API remains stopped. Logs: $receipt.migration.log. Do not downgrade automatically."
 
+step=release-activation
+for file in "${FILES[@]}" SHA256SUMS .env; do mv "$stage/$file" "$DIR/$file"; done
+step=startup
+# --no-deps prevents Compose from re-running migrate or restarting infrastructure.
+docker compose up -d --no-deps --wait --wait-timeout 600 api frontend backup \
+  || { docker compose ps >&2; fail "Linchpin did not come back up. Your pre-update backup is $DIR/$f. Send a screenshot to your support contact."; }
+step=scheduler-verification
+running=$(docker compose ps --status running -q api)
+[ "$(printf '%s\n' "$running" | awk 'NF {n++} END {print n+0}')" -eq 1 ] || fail "Expected exactly one running API container after deployment."
+
+step=document-restore
 if [ -n "$rescue" ]; then
   say "Moving uploaded files into permanent storage"
   docker compose exec -T api tar -C /app/data -xf - < "$rescue" \
