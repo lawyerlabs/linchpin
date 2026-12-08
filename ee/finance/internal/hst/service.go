@@ -23,6 +23,9 @@ import (
 //go:embed workpaper_sources.sql
 var workpaperSourcesSQL string
 
+//go:embed snapshot_visibility.sql
+var snapshotVisibilitySQL string
+
 // Service prepares and approves HST workpapers on the host ledger transaction.
 type Service struct{ db *gorm.DB }
 
@@ -52,29 +55,17 @@ func visibleMatterIDs(ctx context.Context, db *gorm.DB, schemaName, tenantID, us
 	return contacts.NewGORMRepository(database.Session(ctx, db)).VisibleMatterIDs(ctx, schemaName, tenantID, userID)
 }
 
-// snapshotHiddenSQL returns a SQL boolean expression (true = this workpaper is hidden).
-// It checks whether any journal entry referenced in the snapshot belongs to a matter the actor
-// cannot see, using the same entryMattersSQL approach as accounting.actorScope.hiddenSQL.
-// The caller must supply `visible` (*gorm.DB subquery) as the single GORM ? parameter.
+// snapshotHiddenSQL denies snapshots with missing or restricted source records.
 func snapshotHiddenSQL(schema string) (string, error) {
-	entryMatters, err := accounting.EntryMattersSQL(schema, "hst_workpapers.tenant_id", "je.id")
+	if err := database.ValidateIdentifier(schema); err != nil {
+		return "", err
+	}
+	entryMatters, err := accounting.EntryMattersSQL(schema, "entry.tenant_id",
+		"CASE WHEN entry.source_type = 'VOID' THEN entry.source_id ELSE entry.id END")
 	if err != nil {
 		return "", err
 	}
-	jeTbl, err := database.QualifiedTable(schema, "journal_entries")
-	if err != nil {
-		return "", err
-	}
-	// EXISTS: any entry whose UUID appears in the snapshot JSON text has a hidden matter.
-	return fmt.Sprintf(
-		`EXISTS (
-			SELECT 1 FROM %s je
-			WHERE je.tenant_id = hst_workpapers.tenant_id
-			  AND strpos(hst_workpapers.snapshot::text, je.id::text) > 0
-			  AND EXISTS (SELECT 1 FROM (%s) em WHERE em.matter_id NOT IN (?))
-		)`,
-		jeTbl, entryMatters,
-	), nil
+	return strings.NewReplacer("%.", `"`+schema+`".`, "%entry_matters%", entryMatters).Replace(snapshotVisibilitySQL), nil
 }
 
 func readWorkpaper(ctx context.Context, db *gorm.DB, schemaName, tenantID, userID, id string) (Workpaper, error) {
@@ -109,6 +100,7 @@ func readWorkpaper(ctx context.Context, db *gorm.DB, schemaName, tenantID, userI
 	if row.Hidden {
 		return Workpaper{}, accounting.ErrReportAccess
 	}
+
 	w := Workpaper{Summary: row.Summary}
 	err = json.Unmarshal(row.Snapshot, &w.Snapshot)
 	return w, err
@@ -146,15 +138,15 @@ func (s *Service) Get(ctx context.Context, schemaName, tenantID, userID, id stri
 }
 
 // Prepare builds and persists a new versioned workpaper snapshot. The advisory lock serializes
-// concurrent prepare calls for the same tenant+period.
+// concurrent prepares and approvals for the tenant.
 func (s *Service) Prepare(ctx context.Context, schemaName, tenantID, userID string, q Request) (Workpaper, error) {
 	var w Workpaper
 	if err := q.validate(); err != nil {
 		return w, err
 	}
 
-	// Advisory lock serializes concurrent prepare/approve for this tenant+period combination.
-	lockKey := tenantID + ":" + q.Start + ":" + q.End
+	// A tenant-wide lock covers overlapping windows and evidence reused across periods.
+	lockKey := "hst-workpapers:" + tenantID
 	if err := s.db.WithContext(ctx).Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", lockKey).Error; err != nil {
 		return w, fmt.Errorf("acquire hst advisory lock: %w", err)
 	}
@@ -222,6 +214,11 @@ func (s *Service) Approve(ctx context.Context, schemaName, tenantID, userID, id,
 		return w, fmt.Errorf("%w: a review note is required", ErrInvalid)
 	}
 
+	lockKey := "hst-workpapers:" + tenantID
+	if err := s.db.WithContext(ctx).Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", lockKey).Error; err != nil {
+		return w, fmt.Errorf("acquire hst advisory lock: %w", err)
+	}
+
 	w, err := readWorkpaper(ctx, s.db, schemaName, tenantID, userID, id)
 	if err != nil {
 		return w, err
@@ -232,11 +229,6 @@ func (s *Service) Approve(ctx context.Context, schemaName, tenantID, userID, id,
 	}
 	if w.Status != "draft" || len(w.Flags) > 0 {
 		return w, fmt.Errorf("%w: approval requires an unreviewed version without unresolved flags", ErrConflict)
-	}
-
-	lockKey := tenantID + ":" + w.Start + ":" + w.End
-	if err = s.db.WithContext(ctx).Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", lockKey).Error; err != nil {
-		return w, fmt.Errorf("acquire hst advisory lock: %w", err)
 	}
 
 	overlaps, err := s.overlap(schemaName, tenantID, w.Start, w.End)
@@ -289,7 +281,7 @@ func (s *Service) Approve(ctx context.Context, schemaName, tenantID, userID, id,
 	if err2 != nil {
 		return w, err2
 	}
-	// A concurrent approver read "draft" before the lock too; only one update may win.
+	// The conditional update also refuses changes outside the approval path.
 	res := wqu.Where("id = ? AND reviewed_at IS NULL", id).
 		Updates(map[string]any{
 			"reviewed_by": userID,
@@ -435,6 +427,7 @@ func snapshot(ctx context.Context, db *gorm.DB, schemaName, tenantID, currency s
 		}
 		if v.SourceType == "UNPOSTED_INVOICE" {
 			flags["Unposted invoice "+v.Number+" ("+v.SourceID+")"] = true
+			out.FlaggedInvoiceIDs = append(out.FlaggedInvoiceIDs, v.SourceID)
 			continue
 		}
 		control := v.Account == "2200" || v.Account == "1210"
@@ -531,6 +524,7 @@ func snapshot(ctx context.Context, db *gorm.DB, schemaName, tenantID, currency s
 		out.Flags = append(out.Flags, reason)
 	}
 	sort.Strings(out.Flags)
+	sort.Strings(out.FlaggedInvoiceIDs)
 	out.totals()
 	return out, nil
 }

@@ -74,6 +74,7 @@ type Source struct {
 type Snapshot struct {
 	Lines             map[string]decimal.Decimal `json:"lines"`
 	Sources           []Source                   `json:"sources"`
+	FlaggedInvoiceIDs []string                   `json:"flagged_invoice_ids,omitempty"`
 	Flags             []string                   `json:"flags"`
 	Adjustments       []Adjustment               `json:"adjustments"`
 	NonTaxReviews     []NonTaxReview             `json:"non_tax_reviews,omitempty"`
