@@ -44,6 +44,7 @@ func (s *Service) Create(ctx context.Context, schema, tenantID, userID string, r
 		ContactID:              req.ContactID,
 		InvoiceType:            req.InvoiceType,
 		Currency:               req.Currency,
+		ExchangeRate:           req.ExchangeRate,
 		Frequency:              req.Frequency,
 		StartDate:              req.StartDate,
 		EndDate:                req.EndDate,
@@ -64,6 +65,12 @@ func (s *Service) Create(ctx context.Context, schema, tenantID, userID string, r
 	}
 	if req.sourceInvoiceID != nil {
 		ri.SourceState = "invoice"
+	}
+	if ri.ExchangeRate.IsNegative() {
+		return nil, fmt.Errorf("%w: exchange rate must be positive", ErrInvalid)
+	}
+	if ri.ExchangeRate.IsZero() {
+		ri.ExchangeRate = decimal.NewFromInt(1)
 	}
 	if ri.InvoiceType == "" {
 		ri.InvoiceType = "SALES"
@@ -115,14 +122,14 @@ func (s *Service) CreateFromInvoice(ctx context.Context, schema, tenantID, userI
 		lineReqs[i] = CreateRecurringInvoiceLineRequest{
 			Description: l.Description, Quantity: l.Quantity, Unit: l.Unit,
 			UnitPrice: l.UnitPrice, DiscountPercent: l.DiscountPercent, TaxRate: l.TaxRate,
-			AccountID: l.AccountID, TaxCodeID: l.TaxCodeID,
+			AccountID: l.AccountID, TaxCodeID: l.TaxCodeID, TaxTreatment: l.TaxTreatment,
 		}
 	}
 
 	createReq := &CreateRecurringInvoiceRequest{
 		sourceInvoiceID: &inv.ID, matterID: inv.MatterID,
 		Name: req.Name, ContactID: inv.ContactID, InvoiceType: string(inv.InvoiceType),
-		Currency: inv.Currency, Frequency: req.Frequency, StartDate: req.StartDate,
+		Currency: inv.Currency, ExchangeRate: inv.ExchangeRate, Frequency: req.Frequency, StartDate: req.StartDate,
 		EndDate: req.EndDate, PaymentTermsDays: req.PaymentTermsDays,
 		Reference: inv.Reference, Notes: inv.Notes, Lines: lineReqs, UserID: userID,
 	}
@@ -327,7 +334,7 @@ func (s *Service) generate(ctx context.Context, schema, tenantID, userID, id str
 		lineReqs[i] = invoicing.CreateInvoiceLineRequest{
 			Description: l.Description, Quantity: l.Quantity, Unit: l.Unit,
 			UnitPrice: l.UnitPrice, DiscountPercent: l.DiscountPercent, TaxRate: l.TaxRate,
-			AccountID: l.AccountID, TaxCodeID: l.TaxCodeID,
+			AccountID: l.AccountID, TaxCodeID: l.TaxCodeID, TaxTreatment: l.TaxTreatment,
 		}
 	}
 
@@ -338,7 +345,7 @@ func (s *Service) generate(ctx context.Context, schema, tenantID, userID, id str
 		IssueDate:    now,
 		DueDate:      now.AddDate(0, 0, ri.PaymentTermsDays),
 		Currency:     ri.Currency,
-		ExchangeRate: decimal.NewFromInt(1), // shortcut: exchange rate fixed at 1 (CAD-only), revisit with multi-currency
+		ExchangeRate: ri.ExchangeRate,
 		Reference:    ri.Reference,
 		Notes:        ri.Notes,
 		Lines:        lineReqs,
@@ -389,11 +396,15 @@ func (s *Service) VerifySource(ctx context.Context, schema, tenantID, id, actorI
 func (s *Service) buildLines(ctx context.Context, schema, tenantID string, ri *RecurringInvoice, reqs []CreateRecurringInvoiceLineRequest) ([]RecurringInvoiceLine, error) {
 	lines := make([]RecurringInvoiceLine, 0, len(reqs))
 	for i, req := range reqs {
+		treatment, err := invoicing.NormalizeTaxTreatment(string(req.TaxTreatment))
+		if err != nil {
+			return nil, fmt.Errorf("%w: invalid tax treatment on line %d", ErrInvalid, i+1)
+		}
 		line := RecurringInvoiceLine{
 			ID: uuid.NewString(), RecurringInvoiceID: ri.ID, LineNumber: i + 1,
 			Description: req.Description, Quantity: req.Quantity, Unit: req.Unit,
 			UnitPrice: req.UnitPrice, DiscountPercent: req.DiscountPercent,
-			TaxRate: req.TaxRate, AccountID: req.AccountID,
+			TaxRate: req.TaxRate, TaxTreatment: treatment, AccountID: req.AccountID,
 		}
 		if line.Quantity.IsZero() {
 			line.Quantity = decimal.NewFromInt(1)
@@ -417,6 +428,9 @@ func (s *Service) buildLines(ctx context.Context, schema, tenantID string, ri *R
 				}
 				line.TaxRate, line.TaxCodeID = tax.Rate, &tax.Code.ID
 			}
+		}
+		if line.TaxTreatment == invoicing.TaxTreatmentReverseCharge && !line.TaxRate.IsPositive() {
+			return nil, fmt.Errorf("%w: reverse charge requires a positive tax rate on line %d", ErrInvalid, i+1)
 		}
 		lines = append(lines, line)
 	}

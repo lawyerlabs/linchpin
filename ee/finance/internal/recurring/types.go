@@ -8,6 +8,7 @@ import (
 
 	"github.com/shopspring/decimal"
 
+	"github.com/lawyerlabs/linchpin/ee/finance/internal/invoicing"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/recurrence"
 )
 
@@ -54,6 +55,7 @@ type RecurringInvoice struct {
 	SourceState        string                 `json:"source_state,omitempty"`
 	InvoiceType        string                 `json:"invoice_type"`
 	Currency           string                 `json:"currency"`
+	ExchangeRate       decimal.Decimal        `json:"exchange_rate,omitempty"`
 	Frequency          Frequency              `json:"frequency"`
 	StartDate          time.Time              `json:"start_date"`
 	EndDate            *time.Time             `json:"end_date,omitempty"`
@@ -83,17 +85,18 @@ type RecurringInvoice struct {
 
 // RecurringInvoiceLine is one line on a template.
 type RecurringInvoiceLine struct {
-	ID                 string          `json:"id"`
-	RecurringInvoiceID string          `json:"recurring_invoice_id"`
-	LineNumber         int             `json:"line_number"`
-	Description        string          `json:"description"`
-	Quantity           decimal.Decimal `json:"quantity"`
-	Unit               string          `json:"unit,omitempty"`
-	UnitPrice          decimal.Decimal `json:"unit_price"`
-	DiscountPercent    decimal.Decimal `json:"discount_percent"`
-	TaxRate            decimal.Decimal `json:"tax_rate"`
-	AccountID          *string         `json:"account_id,omitempty"`
-	TaxCodeID          *string         `json:"tax_code_id,omitempty"`
+	ID                 string                 `json:"id"`
+	RecurringInvoiceID string                 `json:"recurring_invoice_id"`
+	LineNumber         int                    `json:"line_number"`
+	Description        string                 `json:"description"`
+	Quantity           decimal.Decimal        `json:"quantity"`
+	Unit               string                 `json:"unit,omitempty"`
+	UnitPrice          decimal.Decimal        `json:"unit_price"`
+	DiscountPercent    decimal.Decimal        `json:"discount_percent"`
+	TaxRate            decimal.Decimal        `json:"tax_rate"`
+	TaxTreatment       invoicing.TaxTreatment `json:"tax_treatment,omitempty"`
+	AccountID          *string                `json:"account_id,omitempty"`
+	TaxCodeID          *string                `json:"tax_code_id,omitempty"`
 }
 
 // Validate returns a validation error or nil.
@@ -179,6 +182,7 @@ type CreateRecurringInvoiceRequest struct {
 	ContactID        string                              `json:"contact_id"`
 	InvoiceType      string                              `json:"invoice_type"`
 	Currency         string                              `json:"currency,omitempty"`
+	ExchangeRate     decimal.Decimal                     `json:"exchange_rate,omitempty"`
 	Frequency        Frequency                           `json:"frequency"`
 	StartDate        time.Time                           `json:"start_date"`
 	EndDate          *time.Time                          `json:"end_date,omitempty"`
@@ -198,15 +202,16 @@ type CreateRecurringInvoiceRequest struct {
 
 // CreateRecurringInvoiceLineRequest is one line in the create request.
 type CreateRecurringInvoiceLineRequest struct {
-	Description     string          `json:"description"`
-	Quantity        decimal.Decimal `json:"quantity"`
-	Unit            string          `json:"unit,omitempty"`
-	UnitPrice       decimal.Decimal `json:"unit_price"`
-	DiscountPercent decimal.Decimal `json:"discount_percent,omitempty"`
-	TaxRate         decimal.Decimal `json:"tax_rate"`
-	AccountID       *string         `json:"account_id,omitempty"`
-	TaxCodeID       *string         `json:"tax_code_id,omitempty"`
-	TaxCode         string          `json:"tax_code,omitempty"`
+	Description     string                 `json:"description"`
+	Quantity        decimal.Decimal        `json:"quantity"`
+	Unit            string                 `json:"unit,omitempty"`
+	UnitPrice       decimal.Decimal        `json:"unit_price"`
+	DiscountPercent decimal.Decimal        `json:"discount_percent,omitempty"`
+	TaxRate         decimal.Decimal        `json:"tax_rate"`
+	TaxTreatment    invoicing.TaxTreatment `json:"tax_treatment,omitempty"`
+	AccountID       *string                `json:"account_id,omitempty"`
+	TaxCodeID       *string                `json:"tax_code_id,omitempty"`
+	TaxCode         string                 `json:"tax_code,omitempty"`
 }
 
 // UpdateRecurringInvoiceRequest patches a template. All fields are optional.
