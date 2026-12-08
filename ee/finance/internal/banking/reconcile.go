@@ -53,7 +53,18 @@ type BankReconciliation struct {
 	CreatedAt         time.Time            `json:"created_at"      gorm:"column:created_at"`
 	UpdatedAt         time.Time            `json:"updated_at"      gorm:"column:updated_at"`
 	StatementProof    *StatementProof      `json:"statement_proof,omitempty" gorm:"column:statement_proof;serializer:json"`
+	// ProofReview says whether the live ledger still matches a completed proof.
+	ProofReview ProofReview `json:"proof_review,omitempty" gorm:"-"`
 }
+
+// ProofReview compares a completed statement's frozen proof with the live ledger.
+type ProofReview string
+
+const (
+	ProofCurrent    ProofReview = "CURRENT"    // live ledger and statement rows still match
+	ProofChanged    ProofReview = "CHANGED"    // later changes; review before relying on the live ledger
+	ProofUnverified ProofReview = "UNVERIFIED" // completed before proofs were fingerprinted
+)
 
 func (BankReconciliation) TableName() string { return "bank_reconciliations" }
 
@@ -131,36 +142,131 @@ func (s *Service) GetReconciliation(ctx context.Context, schema, tenantID, userI
 	return &row, nil
 }
 
-// checkArchivedProof revalidates the sources contributing to historical results.
+// checkArchivedProof keeps the frozen proof as the record. It refuses only when the viewer
+// cannot see a source that contributed to it, then flags whether the live ledger still agrees.
 func (s *Service) checkArchivedProof(ctx context.Context, schema, tenantID, userID string, row *BankReconciliation) error {
-	frozen := row.StatementProof
-	if frozen == nil || frozen.LedgerFingerprint == "" {
-		return accounting.ErrReportAccess
-	}
-	live, err := s.buildStatementProof(ctx, schema, tenantID, userID, row)
+	hidden, err := s.hiddenProofSource(ctx, schema, tenantID, userID, row)
 	if err != nil {
 		return err
 	}
-	if live.LedgerFingerprint != frozen.LedgerFingerprint || len(live.Transactions) != len(frozen.Transactions) {
+	if hidden {
 		return accounting.ErrReportAccess
+	}
+	frozen := row.StatementProof
+	if frozen == nil || frozen.LedgerFingerprint == "" {
+		row.ProofReview = ProofUnverified
+		return nil
+	}
+	live, err := s.buildStatementProof(ctx, schema, tenantID, userID, row)
+	if errors.Is(err, accounting.ErrReportAccess) || errors.Is(err, ErrInvalid) {
+		// A later entry the viewer cannot see, or a ledger that no longer proves, is a difference.
+		row.ProofReview = ProofChanged
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	same, err := sameProof(frozen, live, row.ID)
+	if err != nil {
+		return err
+	}
+	row.ProofReview = ProofCurrent
+	if !same {
+		row.ProofReview = ProofChanged
+	}
+	return nil
+}
+
+func sameProof(frozen, live *StatementProof, id string) (bool, error) {
+	if live.LedgerFingerprint != frozen.LedgerFingerprint || len(live.Transactions) != len(frozen.Transactions) {
+		return false, nil
 	}
 	for i, after := range live.Transactions {
 		before := frozen.Transactions[i]
 		// Completion itself updates status and reconciliation ID after the proof is built.
-		before.Status, before.ReconciliationID = StatusReconciled, &row.ID
+		before.Status, before.ReconciliationID = StatusReconciled, &id
 		beforeJSON, err := json.Marshal(before)
 		if err != nil {
-			return err
+			return false, err
 		}
 		afterJSON, err := json.Marshal(after)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if string(beforeJSON) != string(afterJSON) {
-			return accounting.ErrReportAccess
+			return false, nil
 		}
 	}
-	return nil
+	return true, nil
+}
+
+// hiddenProofSource reports whether a source of a completed proof is now hidden from the viewer:
+// a statement row it covers (including the row's journal and its payment's allocated invoices),
+// or a bank GL journal line posted by completion. Later postings are differences, not sources.
+func (s *Service) hiddenProofSource(ctx context.Context, schema, tenantID, userID string, row *BankReconciliation) (bool, error) {
+	var ids []string
+	if row.StatementProof != nil {
+		for _, txn := range row.StatementProof.Transactions {
+			ids = append(ids, txn.ID)
+		}
+	}
+	db := s.db.WithContext(ctx)
+	btTbl, err := database.QualifiedTable(schema, "bank_transactions")
+	if err != nil {
+		return false, err
+	}
+	sources := func(q *gorm.DB) *gorm.DB {
+		q = q.Where("tenant_id = ?", tenantID)
+		if len(ids) == 0 {
+			return q.Where("reconciliation_id = ?", row.ID)
+		}
+		return q.Where("reconciliation_id = ? OR id IN ?", row.ID, ids)
+	}
+	var total, shown int64
+	if err := sources(db.Table(btTbl)).Count(&total).Error; err != nil {
+		return false, fmt.Errorf("count proof transactions: %w", err)
+	}
+	visibleQ, err := s.visible(ctx, schema, tenantID, userID)
+	if err != nil {
+		return false, err
+	}
+	if err := sources(visibleQ).Count(&shown).Error; err != nil {
+		return false, fmt.Errorf("count visible proof transactions: %w", err)
+	}
+	if shown != total {
+		return true, nil
+	}
+
+	acct, err := s.GetBankAccount(ctx, schema, tenantID, row.BankAccountID)
+	if err != nil {
+		return false, fmt.Errorf("get bank account for proof: %w", err)
+	}
+	if acct.GLAccountID == nil || *acct.GLAccountID == "" {
+		return false, nil
+	}
+	visibleMatters, err := contacts.NewGORMRepository(db).VisibleMatterIDs(ctx, schema, tenantID, userID)
+	if err != nil {
+		return false, err
+	}
+	entryMatters, err := accounting.EntryMattersSQL(schema, "j.tenant_id", "CASE WHEN j.source_type = 'VOID' THEN j.source_id ELSE j.id END")
+	if err != nil {
+		return false, err
+	}
+	jeTbl, _ := database.QualifiedTable(schema, "journal_entries")
+	jelTbl, _ := database.QualifiedTable(schema, "journal_entry_lines")
+	q := db.Table(jelTbl+" AS l").
+		Joins("JOIN "+jeTbl+" j ON j.id = l.journal_entry_id AND j.tenant_id = l.tenant_id").
+		Where("l.account_id = ? AND l.tenant_id = ? AND j.entry_date <= ? AND j.status IN ?",
+			acct.GLAccountID, tenantID, row.StatementDate, accounting.LedgerJournalStatuses).
+		Where("EXISTS (SELECT 1 FROM ("+entryMatters+") m WHERE m.matter_id NOT IN (?))", visibleMatters)
+	if row.CompletedAt != nil {
+		q = q.Where("COALESCE(j.posted_at, j.created_at) <= ?", *row.CompletedAt)
+	}
+	var hiddenLines int64
+	if err := q.Count(&hiddenLines).Error; err != nil {
+		return false, fmt.Errorf("check proof journal access: %w", err)
+	}
+	return hiddenLines > 0, nil
 }
 
 // PreviewReconciliation attaches the currently visible proof to an open statement.
