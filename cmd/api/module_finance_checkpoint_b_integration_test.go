@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -451,12 +452,17 @@ func TestFinanceCheckpointB(t *testing.T) {
 	requireDec(t, "565", aging.Totals.Total, "owner aging with the restricted invoice")
 
 	accountant := env.signIn(tn.ID, "accountant")
-	secrets := []string{sealed, matter, hidden, hiddenSent.InvoiceNumber, "Sealed", "565", "500.00", "65.00"}
+	secrets := []string{sealed, matter, hidden, hiddenSent.InvoiceNumber, "Sealed"}
+	// Amounts are matched as whole numbers: a plain substring check also hits random
+	// UUIDs and timestamps in the visible rows (for example "…-4565-…" or ":19.565Z").
+	// A preceding "." is excluded so fractions and milliseconds do not match.
+	hiddenAmounts := regexp.MustCompile(`(^|[^0-9A-Za-z.])(565|500|65)(\.0+)?([^0-9A-Za-z]|$)`)
 	noLeak := func(what string, body []byte) {
 		t.Helper()
 		for _, s := range secrets {
 			require.NotContains(t, string(body), s, what)
 		}
+		require.Nil(t, hiddenAmounts.Find(body), "%s: %s", what, hiddenAmounts.Find(body))
 	}
 	refused := func(path string) {
 		t.Helper()
