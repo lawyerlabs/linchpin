@@ -398,6 +398,8 @@ export interface RecurringGenerationResult {
 
 const base = (tenantId: string) => `/api/v1/tenants/${encodeURIComponent(tenantId)}/modules/finance`;
 
+export { base as financeBase };
+
 export const financeApi = {
 	listAccounts: (tenantId: string) =>
 		api.requestModule<Account[]>('GET', `${base(tenantId)}/accounts`),
