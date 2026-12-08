@@ -268,7 +268,7 @@ func TestHierarchyRejectsSelfParentAndCycle(t *testing.T) {
 	})
 	require.ErrorIs(t, err, ErrInvalidInput)
 
-	child, err := f.svc.CreateAccount(t.Context(), f.schema, f.tenantID, &CreateAccountRequest{Code: "1100", Name: "child", AccountType: AccountTypeAsset, ParentID: &self})
+	child, err := f.svc.CreateAccount(t.Context(), f.schema, f.tenantID, &CreateAccountRequest{Code: "1050", Name: "child", AccountType: AccountTypeAsset, ParentID: &self})
 	require.NoError(t, err)
 	_, err = f.svc.UpdateAccount(t.Context(), f.schema, f.tenantID, f.cashID, &UpdateAccountRequest{
 		Code: "1000", Name: "x", AccountType: AccountTypeAsset, ParentID: &child.ID,

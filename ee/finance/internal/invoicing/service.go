@@ -233,6 +233,28 @@ func (s *Service) Void(ctx context.Context, schema, tenantID, userID, id string)
 	return s.Get(ctx, schema, tenantID, userID, id)
 }
 
+// Settle adds amount to a sent document's amount_paid under its row and matter locks; a negative
+// amount undoes an earlier settlement. check sees the locked document first and may refuse it.
+func (s *Service) Settle(ctx context.Context, schema, tenantID, userID, id string, amount decimal.Decimal, check func(*Invoice) error) error {
+	inv, err := s.lock(ctx, schema, tenantID, userID, id)
+	if err != nil {
+		return err
+	}
+	if err := check(inv); err != nil {
+		return err
+	}
+	paid := inv.AmountPaid.Add(amount)
+	switch {
+	case amount.IsPositive() && !appliable(inv.Status):
+		return conflict("%s in status %s cannot receive a payment", inv.InvoiceNumber, inv.Status)
+	case paid.GreaterThan(inv.Total):
+		return conflict("%s exceeds the %s outstanding on %s", amount, inv.Total.Sub(inv.AmountPaid), inv.InvoiceNumber)
+	case paid.IsNegative():
+		return conflict("%s has less paid than the %s being undone", inv.InvoiceNumber, amount.Neg())
+	}
+	return s.update(ctx, schema, tenantID, id, map[string]any{"amount_paid": paid, "status": statusAfterPayment(inv, paid)})
+}
+
 // statusAfterPayment is the status a sent document takes once paid is settled against it.
 func statusAfterPayment(inv *Invoice, paid decimal.Decimal) InvoiceStatus {
 	switch {

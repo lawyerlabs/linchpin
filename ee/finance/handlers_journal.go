@@ -43,8 +43,8 @@ func createJournalEntry(c *call, w http.ResponseWriter, r *http.Request) (int, a
 		return 0, nil, err
 	}
 	req := body.CreateJournalEntryRequest
-	if req.SourceType == accounting.SourceTypeInvoice {
-		return 0, nil, badRequest("source_type INVOICE is reserved for invoice postings")
+	if accounting.DocumentOwned(req.SourceType) {
+		return 0, nil, badRequest("source_type " + req.SourceType + " is reserved for document postings")
 	}
 	req.UserID = c.userID
 	req.EntryDate = time.Now()
@@ -230,15 +230,15 @@ func accountBalance(c *call, w http.ResponseWriter, r *http.Request) (int, any, 
 	return http.StatusOK, map[string]any{"account_id": id, "as_of_date": asOf.Format("2006-01-02"), "balance": balance}, err
 }
 
-// refuseInvoiceEntry keeps invoice postings in step with their document: only the invoice routes
-// may post or void them.
+// refuseInvoiceEntry keeps invoice and payment postings in step with their document: only the
+// document's routes may post or void them.
 func refuseInvoiceEntry(c *call, r *http.Request, id string) error {
 	entry, err := c.svc.GetJournalEntry(r.Context(), c.schema, c.tenantID, c.userID, id)
 	if err != nil {
 		return err
 	}
-	if entry.SourceType == accounting.SourceTypeInvoice {
-		return fmt.Errorf("%w: this entry belongs to an invoice; void the invoice instead", accounting.ErrStateConflict)
+	if accounting.DocumentOwned(entry.SourceType) {
+		return fmt.Errorf("%w: this entry belongs to an invoice or payment; void or reverse that instead", accounting.ErrStateConflict)
 	}
 	return nil
 }

@@ -45,6 +45,8 @@ const (
 	// SourceTypeInvoice marks the posting of an invoice, bill or credit note. Only invoicing may set
 	// it; the document, not the generic journal routes, owns the entry's lifecycle.
 	SourceTypeInvoice = "INVOICE"
+	// SourceTypePayment marks the posting of a payment. Only payments may set it.
+	SourceTypePayment = "PAYMENT"
 	// sourceTypeVoid marks the reversal that voiding creates. Clients may not set it.
 	sourceTypeVoid = "VOID"
 )

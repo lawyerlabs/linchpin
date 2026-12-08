@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/lawyerlabs/linchpin/internal/contacts"
 	"github.com/lawyerlabs/linchpin/internal/database"
@@ -14,9 +15,15 @@ import (
 var ErrReportAccess = errors.New("report access denied for restricted ledger entries")
 
 // ledgerOwnedSources are the source types Finance owns: manual entries, template entries, invoice
-// postings, and the reversals that voiding creates internally. Any other source links to a record
-// Finance does not port yet (payments, banking). Such entries are refused rather than guessed at.
-var ledgerOwnedSources = []string{"", SourceTypeJournalTemplate, SourceTypeInvoice, sourceTypeVoid}
+// and payment postings, and the reversals that voiding creates internally. Any other source links
+// to a record Finance does not port yet (banking). Such entries are refused rather than guessed at.
+var ledgerOwnedSources = []string{"", SourceTypeJournalTemplate, SourceTypeInvoice, SourceTypePayment, sourceTypeVoid}
+
+// DocumentOwned reports whether a source type belongs to a document (invoice or payment) whose
+// routes alone may create, post or void its entries.
+func DocumentOwned(sourceType string) bool {
+	return sourceType == SourceTypeInvoice || sourceType == SourceTypePayment
+}
 
 // ledgerOwned restricts a journal_entries query (unaliased) to ledger-owned sources. Mutation paths
 // use it before taking locks; they authorize the actor's matters under the entry lock instead.
@@ -45,13 +52,18 @@ func (r *GORMRepository) scopeFor(ctx context.Context, schemaName, tenantID, use
 	return &actorScope{schema: schemaName, matters: visible}, nil
 }
 
-// entryMattersSQL lists the matters an entry belongs to: those of its evidence links, and that of the
-// invoice it posts. Reversals carry neither, so they inherit the original's (the alias's source_id).
+// entryMattersSQL lists the matters an entry belongs to: those of its evidence links, that of the
+// invoice it posts, and those of the invoices a payment it posts is allocated to. Reversals carry
+// none of these, so they inherit the original's (the alias's source_id).
 func entryMattersSQL(schema, tenant, entryID string) string {
 	return "SELECT ev.matter_id FROM " + qualifiedTableAfterSchemaValidated(schema, "finance_journal_evidence") + " ev" +
 		" WHERE ev.tenant_id = " + tenant + " AND ev.journal_entry_id = " + entryID +
 		" UNION ALL SELECT inv.matter_id FROM " + qualifiedTableAfterSchemaValidated(schema, "invoices") + " inv" +
-		" WHERE inv.tenant_id = " + tenant + " AND inv.journal_entry_id = " + entryID + " AND inv.matter_id IS NOT NULL"
+		" WHERE inv.tenant_id = " + tenant + " AND inv.journal_entry_id = " + entryID + " AND inv.matter_id IS NOT NULL" +
+		" UNION ALL SELECT pinv.matter_id FROM " + qualifiedTableAfterSchemaValidated(schema, "payments") + " p" +
+		" JOIN " + qualifiedTableAfterSchemaValidated(schema, "payment_allocations") + " pa ON pa.payment_id = p.id AND pa.tenant_id = p.tenant_id" +
+		" JOIN " + qualifiedTableAfterSchemaValidated(schema, "invoices") + " pinv ON pinv.id = pa.invoice_id AND pinv.tenant_id = p.tenant_id" +
+		" WHERE p.tenant_id = " + tenant + " AND p.journal_entry_id = " + entryID + " AND pinv.matter_id IS NOT NULL"
 }
 
 // hiddenSQL is true when the entry, or for a reversal its original, belongs to a matter the actor
@@ -69,7 +81,7 @@ func (a *actorScope) entries(db *gorm.DB) *gorm.DB {
 // restrictedExpr is true for a report group containing any entry that is not ledger-owned or not
 // visible to the actor. Reports refuse the whole result instead of leaking its totals.
 func (a *actorScope) restrictedExpr() string {
-	return "COALESCE(BOOL_OR(COALESCE(je.source_type, '') NOT IN ('', '" + SourceTypeJournalTemplate + "', '" + SourceTypeInvoice + "', '" + sourceTypeVoid + "') OR " + a.hiddenSQL("je") + "), FALSE)"
+	return "COALESCE(BOOL_OR(COALESCE(je.source_type, '') NOT IN ('" + strings.Join(ledgerOwnedSources, "', '") + "') OR " + a.hiddenSQL("je") + "), FALSE)"
 }
 
 // lockEntryMatters takes the core write lock on every matter linked to the entry (or, for a
