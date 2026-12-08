@@ -243,9 +243,10 @@ func listApps(ctx context.Context, db *pgxpool.Pool, out io.Writer) error {
 		return err
 	}
 	tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "ID\tNAME\tFROM\tSUBJECT\tCONSENT\tDISABLED\tCREATED")
+	// tabwriter buffers; write errors surface from Flush.
+	_, _ = fmt.Fprintln(tw, "ID\tNAME\tFROM\tSUBJECT\tCONSENT\tDISABLED\tCREATED")
 	for _, c := range apps {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%t\t%v\n", c.ID, c.Name, c.From, c.Subject, c.Consent, c.Disabled, c.Created)
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%t\t%v\n", c.ID, c.Name, c.From, c.Subject, c.Consent, c.Disabled, c.Created)
 	}
 	return tw.Flush()
 }
