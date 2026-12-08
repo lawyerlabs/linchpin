@@ -39,6 +39,13 @@ echo '<h1>invoices</h1>' > frontend/src/routes/invoices/+page.svelte
 git add -A && git commit -qm finance-route
 run fail "Finance route frontend/src/routes/invoices in committed tree"
 
+# Negative: the Finance frontend route (ee link target) must never be committed on core.
+mkdir -p frontend/src/routes/finance
+echo '<h1>finance</h1>' > frontend/src/routes/finance/+page.svelte
+git add -A && git commit -qm finance-frontend-route
+run fail "Finance frontend route frontend/src/routes/finance in committed tree"
+git rm -rq frontend/src/routes/finance && git commit -qm drop-finance-frontend-route
+
 # Positive: deleting the Finance route is the desired direction.
 git rm -rq frontend/src/routes/invoices && git commit -qm drop-route
 run pass "Finance route deleted from tree"

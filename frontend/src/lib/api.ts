@@ -1675,6 +1675,12 @@ class ApiClient {
   async post<T>(path: string, body: unknown): Promise<T> {
     return this.request<T>('POST', path, body);
   }
+
+  /** Authenticated request to a module's API path. Module DTOs stay in the module, not here. */
+  async requestModule<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
+    // Ledger writes are not idempotent; a retried POST after a lost response would duplicate them.
+    return this.request<T>(method, path, body, false, method === 'GET' ? undefined : NO_RETRY);
+  }
 }
 
 // Types

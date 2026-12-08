@@ -53,15 +53,20 @@ func newUnlockFixture(t *testing.T) *unlockFixture {
 	testutil.AddUserToTenant(t, pool, f.workspace, f.member, "viewer")
 
 	id := modules.PerpetualModule
-	if _, ok := modules.Installed[id]; !ok {
-		modules.Installed.Register(moduleapi.Module{
-			ID: id, Version: "1", Migrations: fstest.MapFS{"001.sql": {Data: []byte("SELECT 1")}},
-			Routes: []moduleapi.Route{{Method: http.MethodGet, Path: "/status", Handler: func(moduleapi.Services) http.HandlerFunc {
-				return func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }
-			}}},
-		})
-	}
-	t.Cleanup(func() { delete(modules.Installed, id) })
+	previous, hadPrevious := modules.Installed[id]
+	delete(modules.Installed, id)
+	modules.Installed.Register(moduleapi.Module{
+		ID: id, Version: "1", Migrations: fstest.MapFS{"001.sql": {Data: []byte("SELECT 1")}},
+		Routes: []moduleapi.Route{{Method: http.MethodGet, Path: "/status", Handler: func(moduleapi.Services) http.HandlerFunc {
+			return func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }
+		}}},
+	})
+	t.Cleanup(func() {
+		delete(modules.Installed, id)
+		if hadPrevious {
+			modules.Installed[id] = previous
+		}
+	})
 
 	f.authority = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !f.online.Load() {

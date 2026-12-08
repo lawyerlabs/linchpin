@@ -15,7 +15,7 @@ func registerModuleRoutes(r chi.Router, h *Handlers) {
 	r.Get("/modules", h.listModules)
 	for id, m := range modules.Installed {
 		for _, route := range m.Routes {
-			host := moduleHost{h, id}
+			host := newModuleHost(h, id)
 			var handler http.Handler = route.Handler(host)
 			if route.Permission != "" {
 				check, ok := modulePermissions[route.Permission]
