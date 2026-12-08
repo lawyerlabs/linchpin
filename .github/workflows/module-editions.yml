@@ -42,6 +42,11 @@ jobs:
         run: |
           env -u DATABASE_URL go test -tags 'ee integration' -race -count=1 ./ee/finance/...
           env -u DATABASE_URL go test -tags 'ee integration' -race -count=1 -run '^TestFinance' ./cmd/api
+      # Assistant database tests with the real ee assistant module registered; ee/assistant itself has no integration-tagged tests.
+      - name: Assistant PostgreSQL integration gate (ee)
+        run: |
+          env -u DATABASE_URL go test -tags 'ee integration' -race -count=1 -run '^(TestAgentGenerateDraftScoped|TestModuleHostHistoryAndTasks|TestUnlock.*)$' ./cmd/api
+          env -u DATABASE_URL go test -tags 'ee integration' -race -count=1 -run '^TestPerpetualAssistantEnableAndHeartbeat$' ./internal/modules
       - name: Test edition artifact contents
         run: scripts/test-build-edition
       - name: Build core edition

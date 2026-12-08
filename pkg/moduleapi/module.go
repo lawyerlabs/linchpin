@@ -16,6 +16,8 @@ type Module struct {
 	Permissions  []string
 	Migrations   fs.FS
 	// TenantMigrations holds ordered *.sql files applied inside each firm schema, not public.
+	// They are forward-only: there is no down step. Only *.sql files at the FS root are read;
+	// files in subdirectories are ignored.
 	TenantMigrations fs.FS
 	// DraftGenerator, when set on the "assistant" module, writes ADR-010 agent drafts for
 	// POST /agent-work/{taskID}/generate-draft. The host checks run access, file limits,

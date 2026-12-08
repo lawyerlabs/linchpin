@@ -259,7 +259,10 @@ func TestMigrateTenantSchemasPartialProgressIntegration(t *testing.T) {
 
 	// Fail only the firm whose schema is b.
 	bad := tenantModules("DO $$ BEGIN IF current_schema() = '" + b + "' THEN RAISE EXCEPTION 'boom'; END IF; END $$; CREATE TABLE t_ok(id int);")
-	require.Error(t, MigrateTenantSchemas(ctx, pool, bad))
+	err := MigrateTenantSchemas(ctx, pool, bad)
+	require.ErrorContains(t, err, "migrate module tenant schema "+b+" (")
+	require.ErrorContains(t, err, "remaining): ")
+	require.ErrorContains(t, err, "boom")
 
 	// a committed before b failed; b rolled back and has no tracking table.
 	var exists bool

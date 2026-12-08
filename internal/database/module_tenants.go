@@ -173,12 +173,13 @@ func MigrateTenantSchemas(ctx context.Context, pool *pgxpool.Pool, installed map
 	if err != nil {
 		return err
 	}
-	for _, schema := range schemas {
+	for i, schema := range schemas {
 		err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 			return MigrateTenantSchema(ctx, tx, schema, installed)
 		})
 		if err != nil {
-			return fmt.Errorf("tenant schema %s: %w", schema, err)
+			// Remaining counts the failed firm: it rolled back, so it and every later firm are unmigrated.
+			return fmt.Errorf("migrate module tenant schema %s (%d of %d remaining): %w", schema, len(schemas)-i, len(schemas), err)
 		}
 	}
 	return nil
