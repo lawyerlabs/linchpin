@@ -11,8 +11,9 @@ import (
 )
 
 func (c *call) recurringSvc() *recurring.Service {
-	inv := invoicing.NewService(c.tx, c.svc, taxcodes.NewServiceWithGORM(c.tx))
-	return recurring.NewService(c.tx, inv, taxcodes.NewServiceWithGORM(c.tx))
+	tax := taxcodes.NewServiceWithGORM(c.tx)
+	inv := invoicing.NewService(c.tx, c.svc, tax)
+	return recurring.NewService(c.tx, inv, tax)
 }
 
 func listRecurring(c *call, w http.ResponseWriter, r *http.Request) (int, any, error) {
@@ -97,7 +98,7 @@ func pauseRecurring(c *call, w http.ResponseWriter, r *http.Request) (int, any, 
 	if err != nil {
 		return 0, nil, err
 	}
-	err = c.recurringSvc().Pause(r.Context(), c.schema, c.tenantID, id)
+	err = c.recurringSvc().Pause(r.Context(), c.schema, c.tenantID, c.userID, id)
 	return http.StatusNoContent, nil, err
 }
 
@@ -106,7 +107,7 @@ func resumeRecurring(c *call, w http.ResponseWriter, r *http.Request) (int, any,
 	if err != nil {
 		return 0, nil, err
 	}
-	err = c.recurringSvc().Resume(r.Context(), c.schema, c.tenantID, id)
+	err = c.recurringSvc().Resume(r.Context(), c.schema, c.tenantID, c.userID, id)
 	return http.StatusNoContent, nil, err
 }
 
@@ -121,7 +122,7 @@ func generateRecurring(c *call, w http.ResponseWriter, r *http.Request) (int, an
 
 func generateDueRecurring(c *call, w http.ResponseWriter, r *http.Request) (int, any, error) {
 	asOf := time.Now()
-	results, err := c.recurringSvc().GenerateDue(r.Context(), c.tx, c.schema, c.tenantID, c.userID, asOf)
+	results, err := c.recurringSvc().GenerateDue(r.Context(), c.schema, c.tenantID, c.userID, asOf)
 	return http.StatusOK, results, err
 }
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sync"
 	"testing"
 	"time"
 
@@ -164,6 +165,8 @@ func TestRecurringPausePreventsGenerateDue(t *testing.T) {
 	status, _ := e.do(http.MethodPost, "/recurring-invoices/"+ri.ID+"/pause", "")
 	require.Equal(t, http.StatusNoContent, status)
 
+	e.generateRecurring(t, ri.ID, http.StatusConflict)
+
 	// generate-due should skip it.
 	status, body := e.do(http.MethodPost, "/recurring-invoices/generate-due", "")
 	require.Equal(t, http.StatusOK, status, string(body))
@@ -252,6 +255,11 @@ func TestRecurringHiddenMatter(t *testing.T) {
 	status, respBody = viewer.do(http.MethodGet, "/recurring-invoices/"+ri.ID, "")
 	require.Equal(t, http.StatusNotFound, status, string(respBody))
 
+	for _, action := range []string{"pause", "resume"} {
+		status, respBody = viewer.do(http.MethodPost, "/recurring-invoices/"+ri.ID+"/"+action, "")
+		require.Equal(t, http.StatusNotFound, status, string(respBody))
+	}
+
 	// And the template is excluded from list.
 	status, respBody = viewer.do(http.MethodGet, "/recurring-invoices", "")
 	require.Equal(t, http.StatusOK, status, string(respBody))
@@ -260,4 +268,57 @@ func TestRecurringHiddenMatter(t *testing.T) {
 	for _, item := range list {
 		require.NotEqual(t, ri.ID, item.ID, "restricted template should not appear in list for viewer")
 	}
+}
+
+func TestRecurringUpdateRejectsEmptyName(t *testing.T) {
+	e := newLedgerEnv(t)
+	contactID, _ := e.seedClient(t, "CUSTOMER", nil)
+	ri := e.createRecurring(t, contactID, "2026-01-01")
+
+	status, body := e.do(http.MethodPut, "/recurring-invoices/"+ri.ID, `{"name":""}`)
+	require.Equal(t, http.StatusBadRequest, status, string(body))
+	status, body = e.do(http.MethodGet, "/recurring-invoices/"+ri.ID, "")
+	require.Equal(t, http.StatusOK, status, string(body))
+	var after recurringDoc
+	require.NoError(t, json.Unmarshal(body, &after))
+	require.Equal(t, ri.Name, after.Name)
+}
+
+func TestRecurringGenerateDueConcurrentCreatesOneInvoice(t *testing.T) {
+	e := newLedgerEnv(t)
+	contactID, _ := e.seedClient(t, "CUSTOMER", nil)
+	ri := e.createRecurring(t, contactID, time.Now().Format("2006-01-02"))
+
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	codes := make([]int, 2)
+	bodies := make([][]byte, 2)
+	for i := range codes {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			<-start
+			codes[idx], bodies[idx] = e.do(http.MethodPost, "/recurring-invoices/generate-due", "")
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+
+	generated := 0
+	for i, code := range codes {
+		require.Equal(t, http.StatusOK, code, string(bodies[i]))
+		var results []generationResult
+		require.NoError(t, json.Unmarshal(bodies[i], &results))
+		for _, result := range results {
+			require.Equal(t, ri.ID, result.RecurringInvoiceID)
+			require.Equal(t, "generated", result.Status)
+			generated++
+		}
+	}
+	require.Equal(t, 1, generated)
+	status, body := e.do(http.MethodGet, "/invoices?contact_id="+contactID, "")
+	require.Equal(t, http.StatusOK, status, string(body))
+	var invoices []invoiceDoc
+	require.NoError(t, json.Unmarshal(body, &invoices))
+	require.Len(t, invoices, 1, "concurrent due generation must create exactly one invoice")
 }

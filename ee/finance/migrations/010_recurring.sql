@@ -8,10 +8,10 @@ CREATE TABLE IF NOT EXISTS recurring_invoices (
   contact_id UUID NOT NULL REFERENCES contacts(id),
   matter_id UUID,
   source_invoice_id UUID,
-  source_state VARCHAR(20) NOT NULL DEFAULT 'independent',
+  source_state VARCHAR(20) NOT NULL DEFAULT 'independent' CHECK (source_state IN ('independent', 'held', 'invoice')),
   source_verified_by UUID,
   source_verified_at TIMESTAMPTZ,
-  invoice_type VARCHAR(20) NOT NULL DEFAULT 'SALES',
+  invoice_type VARCHAR(20) NOT NULL DEFAULT 'SALES' CHECK (invoice_type IN ('SALES', 'PURCHASE', 'CREDIT_NOTE', 'PURCHASE_CREDIT_NOTE')),
   currency CHAR(3) NOT NULL DEFAULT 'CAD',
   frequency VARCHAR(20) NOT NULL
     CHECK (frequency IN ('WEEKLY','BIWEEKLY','MONTHLY','QUARTERLY','YEARLY')),
@@ -33,7 +33,8 @@ CREATE TABLE IF NOT EXISTS recurring_invoices (
   recipient_email_override TEXT,
   attach_pdf_to_email BOOLEAN DEFAULT TRUE,
   email_subject_override TEXT,
-  email_message TEXT
+  email_message TEXT,
+  CONSTRAINT recurring_invoices_matter_owner_fk FOREIGN KEY (tenant_id, contact_id, matter_id) REFERENCES matters(tenant_id, contact_id, id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_recurring_tenant ON recurring_invoices(tenant_id);

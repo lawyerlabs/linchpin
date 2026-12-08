@@ -121,6 +121,8 @@ func mapError(err error) (int, string) {
 		return http.StatusConflict, "A record with the same unique value already exists"
 	case errors.Is(err, recurring.ErrNotFound):
 		return http.StatusNotFound, "Recurring invoice not found"
+	case errors.Is(err, recurring.ErrInactive):
+		return http.StatusConflict, err.Error()
 	case errors.Is(err, recurring.ErrInvalid):
 		return http.StatusBadRequest, err.Error()
 	case errors.Is(err, recurring.ErrSourceManager):

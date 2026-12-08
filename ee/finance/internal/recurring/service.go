@@ -17,7 +17,6 @@ import (
 // Service manages recurring invoice templates within a host ledger transaction.
 // Follows the ee/finance pattern: takes tx, builds repository on it, never opens its own transactions.
 type Service struct {
-	tx   *gorm.DB
 	repo *repository
 	inv  *invoicing.Service
 	tax  taxcodes.LineResolver
@@ -25,7 +24,7 @@ type Service struct {
 
 // NewService builds a Service on the host ledger transaction.
 func NewService(tx *gorm.DB, inv *invoicing.Service, tax taxcodes.LineResolver) *Service {
-	return &Service{tx: tx, repo: newRepository(tx), inv: inv, tax: tax}
+	return &Service{repo: newRepository(tx), inv: inv, tax: tax}
 }
 
 // Create saves a new template with its lines.
@@ -216,13 +215,13 @@ func (s *Service) Delete(ctx context.Context, schema, tenantID, userID, id strin
 }
 
 // Pause deactivates a template.
-func (s *Service) Pause(ctx context.Context, schema, tenantID, id string) error {
-	return s.repo.setActive(ctx, schema, tenantID, id, false)
+func (s *Service) Pause(ctx context.Context, schema, tenantID, userID, id string) error {
+	return s.repo.setActive(ctx, schema, tenantID, userID, id, false)
 }
 
 // Resume reactivates a template.
-func (s *Service) Resume(ctx context.Context, schema, tenantID, id string) error {
-	return s.repo.setActive(ctx, schema, tenantID, id, true)
+func (s *Service) Resume(ctx context.Context, schema, tenantID, userID, id string) error {
+	return s.repo.setActive(ctx, schema, tenantID, userID, id, true)
 }
 
 // Generate creates one invoice from the template whether or not it is due.
@@ -233,10 +232,8 @@ func (s *Service) Generate(ctx context.Context, schema, tenantID, userID, id str
 // GenerateDue generates invoices for all due templates of one tenant in one go.
 // The scheduler calls this; it is idempotent on the same day because we lock the template
 // and check the due date again under the lock.
-func (s *Service) GenerateDue(ctx context.Context, tx *gorm.DB, schema, tenantID, userID string, asOf time.Time) ([]GenerationResult, error) {
-	// Use provided tx (scheduler passes its own), rebuild repo on it.
-	repo := newRepository(tx)
-	ids, err := repo.dueIDs(ctx, schema, tenantID, asOf)
+func (s *Service) GenerateDue(ctx context.Context, schema, tenantID, userID string, asOf time.Time) ([]GenerationResult, error) {
+	ids, err := s.repo.dueIDs(ctx, schema, tenantID, asOf)
 	if err != nil {
 		return nil, fmt.Errorf("list due recurring invoices: %w", err)
 	}
@@ -267,7 +264,7 @@ func (s *Service) generate(ctx context.Context, schema, tenantID, userID, id str
 		return nil, err
 	}
 	if !ri.IsActive {
-		return nil, fmt.Errorf("recurring invoice is not active")
+		return nil, ErrInactive
 	}
 	if dueBy != nil && !ri.IsDue(*dueBy) {
 		return nil, errNotDue
@@ -295,7 +292,7 @@ func (s *Service) generate(ctx context.Context, schema, tenantID, userID, id str
 		IssueDate:    now,
 		DueDate:      now.AddDate(0, 0, ri.PaymentTermsDays),
 		Currency:     ri.Currency,
-		ExchangeRate: decimal.NewFromInt(1),
+		ExchangeRate: decimal.NewFromInt(1), // shortcut: exchange rate fixed at 1 (CAD-only), revisit with multi-currency
 		Reference:    ri.Reference,
 		Notes:        ri.Notes,
 		Lines:        lineReqs,
@@ -310,8 +307,9 @@ func (s *Service) generate(ctx context.Context, schema, tenantID, userID, id str
 	if err := s.repo.advanceAfterGeneration(ctx, schema, tenantID, id, nextDate, now); err != nil {
 		return nil, fmt.Errorf("advance schedule: %w", err)
 	}
-	// best-effort link; not fatal if it fails (invoice is already committed when caller is scheduler)
-	_ = s.repo.linkInvoice(ctx, schema, inv.ID, id)
+	if err := s.repo.linkInvoice(ctx, schema, inv.ID, id); err != nil {
+		return nil, fmt.Errorf("link recurring invoice: %w", err)
+	}
 
 	return &GenerationResult{
 		RecurringInvoiceID:     id,

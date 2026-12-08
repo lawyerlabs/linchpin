@@ -202,8 +202,12 @@ func (r *repository) delete(ctx context.Context, schema, tenantID, userID, id st
 }
 
 // setActive updates is_active on a template.
-func (r *repository) setActive(ctx context.Context, schema, tenantID, id string, active bool) error {
+func (r *repository) setActive(ctx context.Context, schema, tenantID, userID, id string, active bool) error {
 	t, err := r.table(ctx, schema, "recurring_invoices")
+	if err != nil {
+		return err
+	}
+	t, err = r.visible(ctx, t, schema, tenantID, userID)
 	if err != nil {
 		return err
 	}

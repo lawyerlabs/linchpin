@@ -33,6 +33,9 @@ func isValidFrequency(f Frequency) bool {
 // ErrNotFound is returned when a template does not exist or is hidden.
 var ErrNotFound = errors.New("recurring invoice not found")
 
+// ErrInactive is returned when generation is requested for a paused template.
+var ErrInactive = errors.New("recurring invoice is not active")
+
 // ErrInvalid is returned for validation failures (maps to 400).
 var ErrInvalid = errors.New("invalid recurring invoice")
 
