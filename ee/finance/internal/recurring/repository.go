@@ -9,6 +9,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"github.com/lawyerlabs/linchpin/ee/finance/internal/invoicing"
+	"github.com/lawyerlabs/linchpin/ee/finance/internal/taxcodes"
 	"github.com/lawyerlabs/linchpin/internal/contacts"
 	"github.com/lawyerlabs/linchpin/internal/database"
 )
@@ -240,7 +242,7 @@ func scheduledTemplates(q *gorm.DB) *gorm.DB {
 }
 
 // dueIDs returns IDs of active templates due for generation (next_generation_date <= asOf).
-func (r *repository) dueIDs(ctx context.Context, schema, tenantID string, asOf time.Time, scheduled bool) ([]string, error) {
+func (r *repository) dueIDs(ctx context.Context, schema, tenantID, userID string, asOf time.Time, scheduled bool) ([]string, error) {
 	t, err := r.table(ctx, schema, "recurring_invoices")
 	if err != nil {
 		return nil, err
@@ -251,6 +253,11 @@ func (r *repository) dueIDs(ctx context.Context, schema, tenantID string, asOf t
 	if scheduled {
 		q = scheduledTemplates(q).
 			Where("last_scheduled_date IS NULL OR last_scheduled_date < ?", asOf)
+	} else {
+		q, err = r.visible(ctx, q, schema, tenantID, userID)
+		if err != nil {
+			return nil, err
+		}
 	}
 	err = q.Order("id").Pluck("id", &ids).Error
 	if err != nil {
@@ -405,4 +412,34 @@ func (r *repository) verifySource(ctx context.Context, schema, tenantID, id, act
 		return err
 	}
 	return t2.Where("tenant_id=? AND id=?", tenantID, id).Updates(values).Error
+}
+
+func (r *repository) validateInvoiceContact(ctx context.Context, schema, tenantID string, ri *RecurringInvoice) error {
+	if ri.InvoiceType != string(invoicing.InvoiceTypeCreditNote) {
+		return nil
+	}
+	contact, err := contacts.NewGORMRepository(r.db).GetByID(ctx, schema, tenantID, ri.ContactID)
+	if errors.Is(err, contacts.ErrContactNotFound) || err == nil && contact.ContactType == contacts.ContactTypeSupplier {
+		return fmt.Errorf("%w: customer credit notes require a customer contact", ErrInvalid)
+	}
+	return err
+}
+
+func (r *repository) withScheduledSavepoint(ctx context.Context, fn func() error) error {
+	tx := r.db.WithContext(ctx)
+	const savepoint = "recurring_scheduled_item"
+	if err := tx.Exec("SAVEPOINT " + savepoint).Error; err != nil {
+		return err
+	}
+	if err := fn(); err != nil {
+		if !errors.Is(err, errNotDue) && !errors.Is(err, ErrNotFound) &&
+			!errors.Is(err, invoicing.ErrScheduledMatterMissing) && !errors.Is(err, invoicing.ErrInvalid) &&
+			!errors.Is(err, taxcodes.ErrInvalid) && !errors.Is(err, taxcodes.ErrNotFound) {
+			return err
+		}
+		if err := tx.Exec("ROLLBACK TO SAVEPOINT " + savepoint).Error; err != nil {
+			return err
+		}
+	}
+	return tx.Exec("RELEASE SAVEPOINT " + savepoint).Error
 }

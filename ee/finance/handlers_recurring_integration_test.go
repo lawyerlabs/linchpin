@@ -5,7 +5,10 @@ package finance
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/lawyerlabs/linchpin/ee/finance/internal/accounting"
+	"gorm.io/gorm"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -321,4 +324,54 @@ func TestRecurringGenerateDueConcurrentCreatesOneInvoice(t *testing.T) {
 	var invoices []invoiceDoc
 	require.NoError(t, json.Unmarshal(body, &invoices))
 	require.Len(t, invoices, 1, "concurrent due generation must create exactly one invoice")
+}
+
+func TestRecurringGenerateDueHidesHeldAndRestrictedTemplates(t *testing.T) {
+	e := newLedgerEnv(t)
+	restricted := true
+	contact, matter := e.seedClient(t, "CUSTOMER", &restricted)
+	date := "2026-01-01"
+	held := e.createRecurring(t, contact, date)
+	visible := e.createRecurring(t, contact, date)
+	require.NoError(t, e.db.Exec("UPDATE "+e.schema+".recurring_invoices SET source_state='held' WHERE id=?", held.ID).Error)
+	body := strings.Replace(e.createRecurringBody(contact, date), "{", fmt.Sprintf(`{"matter_id":%q,`, matter), 1)
+	status, response := e.do(http.MethodPost, "/recurring-invoices", body)
+	require.Equal(t, http.StatusCreated, status, string(response))
+	var hidden recurringDoc
+	require.NoError(t, json.Unmarshal(response, &hidden))
+	status, response = e.as("accountant").do(http.MethodPost, "/recurring-invoices/generate-due", "")
+	require.Equal(t, http.StatusOK, status, string(response))
+	var got []generationResult
+	require.NoError(t, json.Unmarshal(response, &got))
+	require.Len(t, got, 1)
+	require.Equal(t, visible.ID, got[0].RecurringInvoiceID)
+	require.NotContains(t, string(response), held.ID)
+	require.NotContains(t, string(response), hidden.ID)
+}
+
+func TestRecurringScheduledSkipsLegacyInvalidItem(t *testing.T) {
+	e := newLedgerEnv(t)
+	contact, _ := e.seedClient(t, "CUSTOMER", nil)
+	supplier, _ := e.seedClient(t, "SUPPLIER", nil)
+	date := "2026-01-01"
+	body := strings.Replace(e.createRecurringBody(contact, date), `"unit_price"`, `"discount_percent":"101","unit_price"`, 1)
+	status, response := e.do(http.MethodPost, "/recurring-invoices", body)
+	require.Equal(t, http.StatusBadRequest, status, string(response))
+	body = strings.Replace(e.createRecurringBody(supplier, date), `"SALES"`, `"CREDIT_NOTE"`, 1)
+	status, response = e.do(http.MethodPost, "/recurring-invoices", body)
+	require.Equal(t, http.StatusBadRequest, status, string(response))
+	bad := e.createRecurring(t, contact, date)
+	good := e.createRecurring(t, contact, date)
+	require.NoError(t, e.db.Exec("UPDATE "+e.schema+".recurring_invoice_lines SET discount_percent=101 WHERE recurring_invoice_id=?", bad.ID).Error)
+	today, err := time.Parse(time.DateOnly, date)
+	require.NoError(t, err)
+	require.NoError(t, e.db.Transaction(func(tx *gorm.DB) error {
+		c := call{tx: tx, svc: accounting.NewServiceWithRepository(accounting.NewGORMRepository(tx))}
+		generated, err := c.recurringSvc().GenerateScheduled(t.Context(), e.schema, e.tenant.ID, e.user, today)
+		require.True(t, generated)
+		return err
+	}))
+	var generated []string
+	require.NoError(t, e.db.Table(e.schema+".invoices").Pluck("recurring_invoice_id", &generated).Error)
+	require.Equal(t, []string{good.ID}, generated)
 }

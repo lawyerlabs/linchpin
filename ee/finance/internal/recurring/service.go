@@ -81,6 +81,9 @@ func (s *Service) Create(ctx context.Context, schema, tenantID, userID string, r
 	if err := ri.Validate(); err != nil {
 		return nil, err
 	}
+	if err := s.repo.validateInvoiceContact(ctx, schema, tenantID, ri); err != nil {
+		return nil, err
+	}
 
 	if err := s.repo.requireWritableMatter(ctx, schema, tenantID, userID, ri.MatterID); err != nil {
 		return nil, err
@@ -204,6 +207,9 @@ func (s *Service) Update(ctx context.Context, schema, tenantID, userID, id strin
 	if err := ri.Validate(); err != nil {
 		return nil, err
 	}
+	if err := s.repo.validateInvoiceContact(ctx, schema, tenantID, ri); err != nil {
+		return nil, err
+	}
 	if err := s.repo.update(ctx, schema, ri); err != nil {
 		return nil, err
 	}
@@ -247,7 +253,7 @@ func (s *Service) Generate(ctx context.Context, schema, tenantID, userID, id str
 // GenerateDue generates invoices for all due templates of one tenant in one go.
 // This is an explicit operator action. Scheduled runs have their own daily limit.
 func (s *Service) GenerateDue(ctx context.Context, schema, tenantID, userID string, asOf time.Time) ([]GenerationResult, error) {
-	ids, err := s.repo.dueIDs(ctx, schema, tenantID, asOf, false)
+	ids, err := s.repo.dueIDs(ctx, schema, tenantID, userID, asOf, false)
 	if err != nil {
 		return nil, fmt.Errorf("list due recurring invoices: %w", err)
 	}
@@ -255,7 +261,7 @@ func (s *Service) GenerateDue(ctx context.Context, schema, tenantID, userID stri
 	results := make([]GenerationResult, 0, len(ids))
 	for _, id := range ids {
 		result, err := s.generate(ctx, schema, tenantID, userID, id, &asOf, false)
-		if errors.Is(err, errNotDue) {
+		if errors.Is(err, errNotDue) || errors.Is(err, ErrNotFound) || errors.Is(err, invoicing.ErrNotFound) {
 			continue
 		}
 		if err != nil {
@@ -273,20 +279,19 @@ func (s *Service) GenerateScheduled(ctx context.Context, schema, tenantID, actor
 	if actorID == "" {
 		return false, errors.New("scheduled generation requires an actor")
 	}
-	ids, err := s.repo.dueIDs(ctx, schema, tenantID, today, true)
+	ids, err := s.repo.dueIDs(ctx, schema, tenantID, actorID, today, true)
 	if err != nil {
 		return false, err
 	}
 	generated := false
 	for _, id := range ids {
-		_, err := s.generate(ctx, schema, tenantID, actorID, id, &today, true)
-		if errors.Is(err, errNotDue) || errors.Is(err, ErrNotFound) || errors.Is(err, invoicing.ErrScheduledMatterMissing) {
-			continue
-		}
-		if err != nil {
+		if err := s.repo.withScheduledSavepoint(ctx, func() error {
+			_, err := s.generate(ctx, schema, tenantID, actorID, id, &today, true)
+			generated = generated || err == nil
+			return err
+		}); err != nil {
 			return false, err
 		}
-		generated = true
 	}
 	return generated, nil
 }

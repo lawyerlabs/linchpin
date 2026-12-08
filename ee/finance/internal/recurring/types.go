@@ -126,6 +126,9 @@ func (r *RecurringInvoice) Validate() error {
 		if line.Quantity.LessThanOrEqual(decimal.Zero) {
 			return fmt.Errorf("%w: line quantity must be positive", ErrInvalid)
 		}
+		if line.DiscountPercent.IsNegative() || line.DiscountPercent.GreaterThan(decimal.NewFromInt(100)) {
+			return fmt.Errorf("%w: line discount must be between 0 and 100", ErrInvalid)
+		}
 		if line.UnitPrice.LessThan(decimal.Zero) {
 			return fmt.Errorf("%w: line unit price cannot be negative", ErrInvalid)
 		}
