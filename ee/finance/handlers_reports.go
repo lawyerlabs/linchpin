@@ -109,7 +109,7 @@ type ledgerBackfillResponse struct {
 // @Security BearerAuth
 // @Param tenantID path string true "Workspace ID"
 // @Param request body ledgerBackfillRequest true "Set apply to true to post"
-// @Success 200 {object} map[string]accounting.BackfillResult "Invoice and payment counts"
+// @Success 200 {object} map[string]interface{} "Invoice and payment counts"
 // @Router /tenants/{tenantID}/modules/finance/ledger/backfill [post]
 func backfillLedger(c *call, w http.ResponseWriter, r *http.Request) (int, any, error) {
 	var req ledgerBackfillRequest
