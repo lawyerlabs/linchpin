@@ -95,6 +95,13 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      # The API image runs swag init (see Dockerfile), but the docker job skips most pull
+      # requests, so an unresolvable annotation would only fail after merge. Run the same command.
+      - name: Generate API docs as the image build does
+        run: |
+          go install github.com/swaggo/swag/cmd/swag@latest
+          "$(go env GOPATH)/bin/swag" init -g cmd/api/main.go -o "$RUNNER_TEMP/swagger" --parseDependency --parseInternal
+
       - name: Unit tests
         run: go test -race ./...
 
