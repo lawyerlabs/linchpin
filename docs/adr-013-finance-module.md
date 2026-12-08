@@ -31,15 +31,16 @@ Finance becomes the first-party module `finance` in `ee/finance`, under `ee/LICE
 
 ### Order
 
-Each step is its own pull request into `dev` and leaves both builds green.
+The first plan put banking before invoicing. Invoicing and payments landed first, so banking now follows them. Each step is its own pull request into `dev` and leaves both builds green.
 
 1. **Per-tenant migrations in the host.** No finance code. This goes first and alone because it is the riskiest change (schema and concurrency).
 2. **Ledger.** Chart of accounts, journal entries and trial balance.
-3. **Banking.** Bank accounts, statement import, categorisation, matching and reconciliation. Banking comes before invoicing because it is the part in real use. In the fork, banking reaches payments only to create a payment from a bank line and to match one. Those two paths arrive with payments, and every other banking path needs only the ledger and tax codes.
-4. **Invoicing, payments and tax.**
-5. **Reports.**
-6. **Quotes, recurring invoices, expenses and fixed assets.**
-7. **CLI commands and moving the fork's data.**
+3. **Invoicing, payments and tax codes.** Tax codes, invoices, bills, credit notes, invoice PDFs, and payments received and made.
+4. **Banking.** Bank accounts, statement import, categorisation, matching and reconciliation, including creating and matching a payment from a bank line.
+5. **HST.** HST work papers come after banking because they check that every bank line in the period is resolved and that each remittance matches one bank transaction. Without bank data those checks would pass vacuously.
+6. **Reports and ledger checks.**
+7. **Quotes, recurring invoices, expenses, fixed assets and scheduled jobs.**
+8. **CLI commands and statement import.** Moving the fork's data is a separate, later step.
 
 ### Existing fork data
 
