@@ -277,7 +277,6 @@ func TestAutoMatchTransactions(t *testing.T) {
 	txns := importTxns(e, t, acct.ID, []map[string]any{
 		txnRow("2026-11-20", "300.00", "CAD", "auto-1"),
 	})
-	_ = txns
 
 	// No payments → 0 matched
 	status, out := e.do(http.MethodPost, "/bank-accounts/"+acct.ID+"/auto-match", "")
@@ -286,12 +285,28 @@ func TestAutoMatchTransactions(t *testing.T) {
 	require.NoError(t, json.Unmarshal(out, &result))
 	require.Equal(t, 0, result["matched"])
 
-	// Add exact-amount payment on same date → should auto-match
-	e.unallocatedPayment(t, "300.00", "2026-11-20")
+	// An exact-amount payment on the same date scores 0.7, the default threshold.
+	pmt := e.unallocatedPayment(t, "300.00", "2026-11-20")
 	status, out = e.do(http.MethodPost, "/bank-accounts/"+acct.ID+"/auto-match", "")
 	require.Equal(t, http.StatusOK, status, string(out))
 	require.NoError(t, json.Unmarshal(out, &result))
-	require.GreaterOrEqual(t, result["matched"], 0) // might or might not hit threshold
+	require.Equal(t, 1, result["matched"])
+	var linked struct {
+		MatchedPaymentID string `gorm:"column:matched_payment_id"`
+		Status           string `gorm:"column:status"`
+	}
+	require.NoError(t, e.db.Raw("SELECT matched_payment_id, status FROM "+e.schema+".bank_transactions WHERE id = ?", txns[0].ID).Scan(&linked).Error)
+	require.Equal(t, pmt.ID, linked.MatchedPaymentID)
+	require.Equal(t, "MATCHED", linked.Status)
+
+	// A rerun finds nothing new and leaves one link to the payment.
+	status, out = e.do(http.MethodPost, "/bank-accounts/"+acct.ID+"/auto-match", "")
+	require.Equal(t, http.StatusOK, status, string(out))
+	require.NoError(t, json.Unmarshal(out, &result))
+	require.Equal(t, 0, result["matched"])
+	var links int
+	require.NoError(t, e.db.Raw("SELECT count(*) FROM "+e.schema+".bank_transactions WHERE matched_payment_id = ?", pmt.ID).Scan(&links).Error)
+	require.Equal(t, 1, links)
 }
 
 func TestAutoMatchBadMinConfidence(t *testing.T) {

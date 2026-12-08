@@ -65,6 +65,8 @@ Aging groups outstanding balances by contact and days since the due date, in the
 
 Use `GET /tenants/{tenantID}/modules/finance/bank-reconciliations/{id}?preview=true` to review an open statement and its outstanding ledger lines. Use `PUT` on the same resource to correct its statement date, opening balance and closing balance before completion. Supply the original `bank_account_id`. A later statement starts after the last completed statement and uses its closing balance as the opening balance.
 
+`GET` on a completed reconciliation returns the proof frozen at completion. `proof_review` is `CURRENT` when the live ledger still matches it, `CHANGED` after a later difference (a backdated bank GL entry, a changed allocation or matched source, an edited statement row or journal description), and `UNVERIFIED` for statements completed before proofs were fingerprinted. It returns 403 only when the viewer cannot see a source frozen into the proof: a statement row, its matched journal or payment allocations, or a bank GL line summed into the ledger balance. Statements completed before sources were recorded are shown only to viewers who can see every matter.
+
 ## Workspace agent members
 
 ```http

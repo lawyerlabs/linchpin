@@ -56,6 +56,12 @@ func TestReconciliationPreviewEnforcesLedgerMatterAccess(t *testing.T) {
 	require.NotContains(t, string(body), "statement_proof")
 	require.NotContains(t, string(body), "reconciled_balance")
 	require.NoError(t, e.db.Exec("UPDATE "+e.schema+".journal_entries SET description = 'relinked fixture' WHERE id = ?", journal).Error)
+	// A later edit no longer locks everyone out: the frozen proof is served and flagged.
 	status, body = e.do(http.MethodGet, detail, "")
+	require.Equal(t, http.StatusOK, status, string(body))
+	require.Contains(t, string(body), reviewed.StatementProof.OutstandingLines[0].ID)
+	require.Contains(t, string(body), `"proof_review":"CHANGED"`)
+	status, body = accountant.do(http.MethodGet, detail, "")
 	require.Equal(t, http.StatusForbidden, status, string(body))
+	require.NotContains(t, string(body), reviewed.StatementProof.OutstandingLines[0].ID)
 }

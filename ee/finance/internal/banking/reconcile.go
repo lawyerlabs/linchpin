@@ -53,7 +53,18 @@ type BankReconciliation struct {
 	CreatedAt         time.Time            `json:"created_at"      gorm:"column:created_at"`
 	UpdatedAt         time.Time            `json:"updated_at"      gorm:"column:updated_at"`
 	StatementProof    *StatementProof      `json:"statement_proof,omitempty" gorm:"column:statement_proof;serializer:json"`
+	// ProofReview says whether the live ledger still matches a completed proof.
+	ProofReview ProofReview `json:"proof_review,omitempty" gorm:"-"`
 }
+
+// ProofReview compares a completed statement's frozen proof with the live ledger.
+type ProofReview string
+
+const (
+	ProofCurrent    ProofReview = "CURRENT"    // live ledger and statement rows still match
+	ProofChanged    ProofReview = "CHANGED"    // later changes; review before relying on the live ledger
+	ProofUnverified ProofReview = "UNVERIFIED" // completed before proofs were fingerprinted
+)
 
 func (BankReconciliation) TableName() string { return "bank_reconciliations" }
 
@@ -65,6 +76,10 @@ type StatementProof struct {
 	OutstandingLines  []StatementLedgerLine `json:"outstanding_lines"`
 	CompletedBy       string                `json:"completed_by,omitempty"`
 	LedgerFingerprint string                `json:"ledger_fingerprint,omitempty"`
+	// GLAccountID and SourceLineIDs record the bank GL account and every journal line summed
+	// into LedgerBalance, so access is checked against what was frozen, not later edits.
+	GLAccountID   string   `json:"gl_account_id,omitempty"`
+	SourceLineIDs []string `json:"source_line_ids,omitempty"`
 }
 
 // StatementLedgerLine is one outstanding journal line in the proof.
@@ -131,36 +146,250 @@ func (s *Service) GetReconciliation(ctx context.Context, schema, tenantID, userI
 	return &row, nil
 }
 
-// checkArchivedProof revalidates the sources contributing to historical results.
+// checkArchivedProof keeps the frozen proof as the record. It refuses only when the viewer
+// cannot see a source that contributed to it, then flags whether the live ledger still agrees.
 func (s *Service) checkArchivedProof(ctx context.Context, schema, tenantID, userID string, row *BankReconciliation) error {
-	frozen := row.StatementProof
-	if frozen == nil || frozen.LedgerFingerprint == "" {
-		return accounting.ErrReportAccess
-	}
-	live, err := s.buildStatementProof(ctx, schema, tenantID, userID, row)
+	hidden, err := s.hiddenProofSource(ctx, schema, tenantID, userID, row)
 	if err != nil {
 		return err
 	}
-	if live.LedgerFingerprint != frozen.LedgerFingerprint || len(live.Transactions) != len(frozen.Transactions) {
+	if hidden {
 		return accounting.ErrReportAccess
+	}
+	frozen := row.StatementProof
+	if frozen == nil || frozen.LedgerFingerprint == "" {
+		row.ProofReview = ProofUnverified
+		return nil
+	}
+	live, err := s.buildStatementProof(ctx, schema, tenantID, userID, row)
+	if errors.Is(err, accounting.ErrReportAccess) || errors.Is(err, ErrInvalid) {
+		// A later entry the viewer cannot see, or a ledger that no longer proves, is a difference.
+		row.ProofReview = ProofChanged
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	same, err := sameProof(frozen, live, row.ID)
+	if err != nil {
+		return err
+	}
+	row.ProofReview = ProofCurrent
+	if !same {
+		row.ProofReview = ProofChanged
+	}
+	return nil
+}
+
+func sameProof(frozen, live *StatementProof, id string) (bool, error) {
+	// Proofs frozen before the GL account was recorded can only be compared by fingerprint.
+	if frozen.GLAccountID != "" && live.GLAccountID != frozen.GLAccountID {
+		return false, nil
+	}
+	if live.LedgerFingerprint != frozen.LedgerFingerprint || len(live.Transactions) != len(frozen.Transactions) {
+		return false, nil
 	}
 	for i, after := range live.Transactions {
 		before := frozen.Transactions[i]
 		// Completion itself updates status and reconciliation ID after the proof is built.
-		before.Status, before.ReconciliationID = StatusReconciled, &row.ID
+		before.Status, before.ReconciliationID = StatusReconciled, &id
 		beforeJSON, err := json.Marshal(before)
 		if err != nil {
-			return err
+			return false, err
 		}
 		afterJSON, err := json.Marshal(after)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if string(beforeJSON) != string(afterJSON) {
-			return accounting.ErrReportAccess
+			return false, nil
 		}
 	}
-	return nil
+	return true, nil
+}
+
+// hiddenProofSource reports whether a source of a completed proof is now hidden from the viewer:
+// a statement row it covers (including the row's journal and its payment's allocated invoices),
+// or a bank GL journal line posted by completion. Later postings are differences, not sources.
+func (s *Service) hiddenProofSource(ctx context.Context, schema, tenantID, userID string, row *BankReconciliation) (bool, error) {
+	var ids []string
+	if row.StatementProof != nil {
+		for _, txn := range row.StatementProof.Transactions {
+			ids = append(ids, txn.ID)
+		}
+	}
+	db := s.db.WithContext(ctx)
+	btTbl, err := database.QualifiedTable(schema, "bank_transactions")
+	if err != nil {
+		return false, err
+	}
+	sources := func(q *gorm.DB) *gorm.DB {
+		q = q.Where("tenant_id = ?", tenantID)
+		if len(ids) == 0 {
+			return q.Where("reconciliation_id = ?", row.ID)
+		}
+		return q.Where("reconciliation_id = ? OR id IN ?", row.ID, ids)
+	}
+	var total, shown int64
+	if err := sources(db.Table(btTbl)).Count(&total).Error; err != nil {
+		return false, fmt.Errorf("count proof transactions: %w", err)
+	}
+	visibleQ, err := s.visible(ctx, schema, tenantID, userID)
+	if err != nil {
+		return false, err
+	}
+	if err := sources(visibleQ).Count(&shown).Error; err != nil {
+		return false, fmt.Errorf("count visible proof transactions: %w", err)
+	}
+	if shown != total {
+		return true, nil
+	}
+	if hidden, err := s.hiddenFrozenSource(ctx, schema, tenantID, userID, row.StatementProof); hidden || err != nil {
+		return hidden, err
+	}
+
+	missing, err := s.missingFrozenSource(ctx, schema, tenantID, row.StatementProof)
+	if err != nil {
+		return false, err
+	}
+	if !missing && row.StatementProof != nil && row.StatementProof.GLAccountID != "" {
+		return false, nil // every summed line was authorized by ID above
+	}
+	// Older proofs did not record which lines were summed, and dates or the GL account may have
+	// changed since. A source that no longer exists cannot be authorized either. Fail closed:
+	// serve these only to viewers who can see every matter.
+	visibleMatters, err := contacts.NewGORMRepository(db).VisibleMatterIDs(ctx, schema, tenantID, userID)
+	if err != nil {
+		return false, err
+	}
+	matterTbl, err := database.QualifiedTable(schema, "matters")
+	if err != nil {
+		return false, err
+	}
+	var hiddenMatters int64
+	if err := db.Table(matterTbl).Where("tenant_id = ? AND id NOT IN (?)", tenantID, visibleMatters).Count(&hiddenMatters).Error; err != nil {
+		return false, fmt.Errorf("check legacy proof access: %w", err)
+	}
+	return hiddenMatters > 0, nil
+}
+
+// missingFrozenSource reports whether a statement row, journal entry, journal line or payment
+// named in the frozen proof no longer exists. hiddenFrozenSource can only authorize rows it finds.
+func (s *Service) missingFrozenSource(ctx context.Context, schema, tenantID string, proof *StatementProof) (bool, error) {
+	if proof == nil {
+		return false, nil
+	}
+	named := map[string]map[string]struct{}{}
+	add := func(table, id string) {
+		if id == "" {
+			return
+		}
+		if named[table] == nil {
+			named[table] = map[string]struct{}{}
+		}
+		named[table][id] = struct{}{}
+	}
+	for _, id := range proof.SourceLineIDs {
+		add("journal_entry_lines", id)
+	}
+	for _, line := range proof.OutstandingLines {
+		add("journal_entry_lines", line.ID)
+	}
+	for _, txn := range proof.Transactions {
+		add("bank_transactions", txn.ID)
+		if txn.MatchedPaymentID != nil {
+			add("payments", *txn.MatchedPaymentID)
+		}
+		if txn.JournalEntryID != nil {
+			add("journal_entries", *txn.JournalEntryID)
+		}
+	}
+	db := s.db.WithContext(ctx)
+	for table, set := range named {
+		tbl, err := database.QualifiedTable(schema, table)
+		if err != nil {
+			return false, err
+		}
+		ids := make([]string, 0, len(set))
+		for id := range set {
+			ids = append(ids, id)
+		}
+		var found int64
+		if err := db.Table(tbl).Where("tenant_id = ? AND id IN ?", tenantID, ids).Count(&found).Error; err != nil {
+			return false, fmt.Errorf("check frozen proof %s: %w", table, err)
+		}
+		if found != int64(len(ids)) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// hiddenFrozenSource authorizes the sources named in the frozen proof by ID, so re-dating an
+// entry, unlinking a row or changing the bank account's GL account cannot drop them from the check.
+func (s *Service) hiddenFrozenSource(ctx context.Context, schema, tenantID, userID string, proof *StatementProof) (bool, error) {
+	if proof == nil {
+		return false, nil
+	}
+	var lineIDs, paymentIDs, entryIDs []string
+	lineIDs = append(lineIDs, proof.SourceLineIDs...)
+	for _, line := range proof.OutstandingLines {
+		lineIDs = append(lineIDs, line.ID)
+	}
+	for _, txn := range proof.Transactions {
+		if txn.MatchedPaymentID != nil {
+			paymentIDs = append(paymentIDs, *txn.MatchedPaymentID)
+		}
+		if txn.JournalEntryID != nil {
+			entryIDs = append(entryIDs, *txn.JournalEntryID)
+		}
+	}
+	if len(lineIDs)+len(paymentIDs)+len(entryIDs) == 0 {
+		return false, nil
+	}
+	db := s.db.WithContext(ctx)
+	visibleMatters, err := contacts.NewGORMRepository(db).VisibleMatterIDs(ctx, schema, tenantID, userID)
+	if err != nil {
+		return false, err
+	}
+	jeTbl, _ := database.QualifiedTable(schema, "journal_entries")
+	jelTbl, _ := database.QualifiedTable(schema, "journal_entry_lines")
+	payTbl, _ := database.QualifiedTable(schema, "payments")
+	allocTbl, _ := database.QualifiedTable(schema, "payment_allocations")
+	invTbl, _ := database.QualifiedTable(schema, "invoices")
+	entryMatters, err := accounting.EntryMattersSQL(schema, "j.tenant_id", "CASE WHEN j.source_type = 'VOID' THEN j.source_id ELSE j.id END")
+	if err != nil {
+		return false, err
+	}
+	// IN over an empty list is false in GORM; a never-matching ID keeps each branch valid.
+	none := []string{uuid.Nil.String()}
+	orNone := func(ids []string) []string {
+		if len(ids) == 0 {
+			return none
+		}
+		return ids
+	}
+	var hidden int64
+	err = db.Table(jeTbl+" AS j").
+		Where("j.tenant_id = ?", tenantID).
+		Where("j.id IN ? OR j.id IN (SELECT journal_entry_id FROM "+jelTbl+" WHERE tenant_id = ? AND id IN ?) OR j.id IN (SELECT journal_entry_id FROM "+payTbl+" WHERE tenant_id = ? AND id IN ?)",
+			orNone(entryIDs), tenantID, orNone(lineIDs), tenantID, orNone(paymentIDs)).
+		Where("EXISTS (SELECT 1 FROM ("+entryMatters+") m WHERE m.matter_id NOT IN (?))", visibleMatters).
+		Count(&hidden).Error
+	if err != nil {
+		return false, fmt.Errorf("check frozen proof journals: %w", err)
+	}
+	if hidden > 0 || len(paymentIDs) == 0 {
+		return hidden > 0, nil
+	}
+	err = db.Table(allocTbl+" AS a").
+		Joins("JOIN "+invTbl+" i ON i.id = a.invoice_id AND i.tenant_id = a.tenant_id").
+		Where("a.tenant_id = ? AND a.payment_id IN ? AND i.matter_id IS NOT NULL AND i.matter_id NOT IN (?)", tenantID, paymentIDs, visibleMatters).
+		Count(&hidden).Error
+	if err != nil {
+		return false, fmt.Errorf("check frozen proof allocations: %w", err)
+	}
+	return hidden > 0, nil
 }
 
 // PreviewReconciliation attaches the currently visible proof to an open statement.
@@ -482,6 +711,7 @@ func (s *Service) buildStatementProof(ctx context.Context, schema, tenantID, use
 	proof := &StatementProof{
 		Transactions:     make([]BankTransaction, 0, len(txnRows)),
 		OutstandingLines: []StatementLedgerLine{},
+		GLAccountID:      *acct.GLAccountID,
 	}
 	for _, txn := range txnRows {
 		if txn.Currency != acct.Currency {
@@ -563,6 +793,7 @@ func (s *Service) buildStatementProof(ctx context.Context, schema, tenantID, use
 			return nil, invalid("journal %s has no amount in the bank account currency", line.EntryNumber)
 		}
 		proof.LedgerBalance = proof.LedgerBalance.Add(*line.Amount)
+		proof.SourceLineIDs = append(proof.SourceLineIDs, line.ID)
 		if !line.Cleared {
 			proof.OutstandingLines = append(proof.OutstandingLines, StatementLedgerLine{
 				ID: line.ID, EntryNumber: line.EntryNumber,
