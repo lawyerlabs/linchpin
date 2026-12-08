@@ -29,8 +29,8 @@ const feedback = { id: 'feedback', name: 'Product Feedback', description: 'Tell 
 type StreamOptions = { onDelta: (text: string) => void; signal: AbortSignal };
 
 /** Renders the panel as a user with module access (read, and write unless readOnly). */
-async function openModule({ readOnly = false, agents = [matter, feedback, guide] } = {}) {
-	mockApi.getTenant.mockResolvedValue({ chat_agents: agents });
+async function openModule({ readOnly = false, agents = [matter, feedback, guide], financeSharing = false } = {}) {
+	mockApi.getTenant.mockResolvedValue({ chat_agents: agents, finance_assistant_provider: financeSharing });
 	mockApi.listAssistantConversations.mockResolvedValue([]);
 	render(ChatBubble, { props: { assistant: { readOnly } } });
 	await fireEvent.click(screen.getByRole('button', { name: 'AI Assistant' }));
@@ -176,5 +176,39 @@ describe('assistant module chat', () => {
 		await fireEvent.click(await screen.findByRole('button', { name: 'Send feedback' }));
 		expect(await screen.findByText('Feedback cannot be sent right now. Try again later.')).toBeInTheDocument();
 		expect(screen.getByRole('textbox', { name: 'Feedback text' })).toHaveValue('Search is slow.');
+	});
+});
+
+
+describe('assistant Finance mode', () => {
+	it('requires workspace consent to display Finance mode', async () => {
+		await openModule();
+		expect(screen.queryByRole('button', { name: 'Finance mode' })).not.toBeInTheDocument();
+	});
+
+	it('excludes finance prompts and replies from all later requests', async () => {
+		await openModule({ financeSharing: true });
+		mockApi.streamAssistantChat
+			.mockResolvedValueOnce({ text: 'Sensitive invoice summary' })
+			.mockResolvedValueOnce({ text: 'A separate finance reply' })
+			.mockResolvedValueOnce({ text: 'A regular reply' });
+		const send = async (text: string, answer: string) => {
+			await fireEvent.input(screen.getByRole('textbox', { name: 'Message the assistant' }), { target: { value: text } });
+			await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+			await screen.findByText(answer);
+		};
+		await fireEvent.click(screen.getByRole('button', { name: 'Finance mode' }));
+		await send('Sensitive invoice request', 'Sensitive invoice summary');
+		await send('Second finance request', 'A separate finance reply');
+		await fireEvent.click(screen.getByRole('button', { name: 'Finance mode' }));
+		await send('Regular matter question', 'A regular reply');
+
+		const payloads = mockApi.streamAssistantChat.mock.calls.map(([, data]) => data);
+		expect(payloads).toEqual([
+			expect.objectContaining({ finance_context: true, history: [], save_conversation: false }),
+			expect.objectContaining({ finance_context: true, history: [], save_conversation: false }),
+			expect.objectContaining({ history: [], save_conversation: true })
+		]);
+		expect(JSON.stringify(payloads.slice(1))).not.toContain('Sensitive invoice');
 	});
 });

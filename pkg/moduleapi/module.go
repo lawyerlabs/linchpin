@@ -9,6 +9,7 @@ import (
 // A migration filesystem contains ordered, immutable *.sql files relative to its root.
 type Module struct {
 	Routes       []Route
+	AIReadTools  []AIReadTool
 	ID           string
 	Version      string
 	Capabilities []string

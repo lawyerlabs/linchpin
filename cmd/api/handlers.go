@@ -1345,6 +1345,7 @@ func (h *Handlers) CreateTenant(w http.ResponseWriter, r *http.Request) {
 }
 
 type tenantDetails struct {
+	FinanceAssistantProvider bool `json:"finance_assistant_provider"`
 	*tenant.Tenant
 	ChatAgents []chatAgent `json:"chat_agents"`
 	AIEnabled  bool        `json:"ai_enabled"`
@@ -1404,7 +1405,7 @@ func (h *Handlers) GetTenant(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	respondJSON(w, http.StatusOK, tenantDetails{Tenant: visible, ChatAgents: h.chatAgents(r.Context(), tenantID, t.Settings, assigned), AIEnabled: t.Settings.AIOn()})
+	respondJSON(w, http.StatusOK, tenantDetails{Tenant: visible, ChatAgents: h.chatAgents(r.Context(), tenantID, t.Settings, assigned), AIEnabled: t.Settings.AIOn(), FinanceAssistantProvider: t.Settings.FinanceAssistantProvider})
 }
 
 // UpdateTenant updates a tenant's name and/or settings.
@@ -1454,7 +1455,18 @@ func (h *Handlers) UpdateTenant(w http.ResponseWriter, r *http.Request) {
 
 	var t *tenant.Tenant
 	auditMetadata := map[string]string{"role": role}
-	if on := req.AIEnabled; on != nil {
+	if on := req.FinanceAssistantProvider; on != nil {
+		if req.AIEnabled != nil || req.ChatAgent != nil || req.ChatRetentionDays != nil || req.Name != nil || req.Settings != nil || req.Vertical != nil {
+			respondError(w, http.StatusBadRequest, "Change finance provider sharing as a standalone update")
+			return
+		}
+		if claims.TokenKind != auth.TokenKindAccessToken || demoPublic() {
+			respondError(w, http.StatusForbidden, "Sign in to change finance provider sharing")
+			return
+		}
+		t, err = h.tenantService.SetFinanceAssistantProvider(r.Context(), tenantID, *on)
+		auditMetadata["finance_assistant_provider"] = fmt.Sprint(*on)
+	} else if on := req.AIEnabled; on != nil {
 		if req.ChatAgent != nil || req.ChatRetentionDays != nil || req.Name != nil || req.Settings != nil || req.Vertical != nil {
 			respondError(w, http.StatusBadRequest, "Change the AI switch as a standalone update")
 			return

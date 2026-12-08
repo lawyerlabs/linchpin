@@ -11166,6 +11166,9 @@ const docTemplate = `{
                 "created_at": {
                     "type": "string"
                 },
+                "finance_assistant_provider": {
+                    "type": "boolean"
+                },
                 "id": {
                     "type": "string"
                 },
@@ -13351,6 +13354,10 @@ const docTemplate = `{
                 "email": {
                     "type": "string"
                 },
+                "finance_assistant_provider": {
+                    "description": "FinanceAssistantProvider is an explicit opt-in to share finance context with the model.",
+                    "type": "boolean"
+                },
                 "firm_size": {
                     "type": "string"
                 },
@@ -13430,6 +13437,9 @@ const docTemplate = `{
                 },
                 "chat_retention_days": {
                     "type": "integer"
+                },
+                "finance_assistant_provider": {
+                    "type": "boolean"
                 },
                 "name": {
                     "type": "string"

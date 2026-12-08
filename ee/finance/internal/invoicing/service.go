@@ -123,6 +123,15 @@ func (s *Service) Create(ctx context.Context, schema, tenantID, userID string, r
 
 // Get returns a document with its lines, or ErrNotFound when the actor cannot see its matter.
 func (s *Service) Get(ctx context.Context, schema, tenantID, userID, id string) (*Invoice, error) {
+	inv, err := s.GetSummary(ctx, schema, tenantID, userID, id)
+	if err != nil {
+		return nil, err
+	}
+	return inv, s.loadLines(ctx, schema, inv)
+}
+
+// GetSummary reads one visible invoice without loading its lines.
+func (s *Service) GetSummary(ctx context.Context, schema, tenantID, userID, id string) (*Invoice, error) {
 	q, err := s.table(ctx, schema, "invoices")
 	if err != nil {
 		return nil, err
@@ -138,7 +147,7 @@ func (s *Service) Get(ctx context.Context, schema, tenantID, userID, id string) 
 	if err != nil {
 		return nil, fmt.Errorf("get invoice: %w", err)
 	}
-	return &inv, s.loadLines(ctx, schema, &inv)
+	return &inv, nil
 }
 
 // List returns the actor's visible documents, newest first, without lines.
