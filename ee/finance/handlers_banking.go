@@ -1,10 +1,14 @@
 package finance
 
 import (
+	"io"
+	"mime"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/banking"
+	"github.com/lawyerlabs/linchpin/ee/finance/internal/statements"
 )
 
 func (c *call) banking() *banking.Service {
@@ -110,7 +114,13 @@ func importBankTransactions(c *call, w http.ResponseWriter, r *http.Request) (in
 		return 0, nil, err
 	}
 	var req banking.ImportCSVRequest
-	if err := decodeBody(w, r, &req); err != nil {
+	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if mediaType == "multipart/form-data" {
+		req, err = readStatementUpload(w, r)
+	} else {
+		err = decodeBody(w, r, &req)
+	}
+	if err != nil {
 		return 0, nil, err
 	}
 	res, err := c.banking().ImportTransactions(r.Context(), c.schema, c.tenantID, acctID, c.userID, &req)
@@ -164,4 +174,43 @@ func reviewBankTransaction(c *call, w http.ResponseWriter, r *http.Request) (int
 	}
 	t, err := c.banking().UpdateReview(r.Context(), c.schema, c.tenantID, c.userID, id, &req)
 	return http.StatusOK, t, err
+}
+
+// readStatementUpload accepts one bounded file and sends its normalized rows through the same
+// account, currency, duplicate and transaction checks as a JSON import.
+func readStatementUpload(w http.ResponseWriter, r *http.Request) (banking.ImportCSVRequest, error) {
+	req := banking.ImportCSVRequest{AllOrNothing: true, SkipDuplicates: true}
+	query := r.URL.Query()
+	for key, dst := range map[string]*bool{"dry_run": &req.DryRun, "skip_duplicates": &req.SkipDuplicates, "all_or_nothing": &req.AllOrNothing} {
+		if query.Has(key) {
+			val, err := strconv.ParseBool(query.Get(key))
+			if err != nil || len(query[key]) != 1 {
+				return req, badRequest("invalid " + key)
+			}
+			*dst = val
+		}
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, statements.MaxSize+64*1024)
+	reader, err := r.MultipartReader()
+	if err != nil {
+		return req, badRequest("invalid multipart upload")
+	}
+	part, err := reader.NextPart()
+	if err != nil || part.FormName() != "file" || part.FileName() == "" {
+		return req, badRequest("one statement file is required")
+	}
+	req.FileName = part.FileName()
+	content, err := io.ReadAll(io.LimitReader(part, statements.MaxSize+1))
+	if err != nil || len(content) > statements.MaxSize {
+		return req, badRequest("invalid or oversized statement upload")
+	}
+	if _, err = reader.NextPart(); err != io.EOF {
+		return req, badRequest("one statement file is required")
+	}
+	rows, err := statements.Parse(string(content), query.Get("format"))
+	if err != nil || len(rows) == 0 {
+		return req, badRequest("statement could not be parsed or contains no transactions")
+	}
+	req.Transactions = rows
+	return req, nil
 }

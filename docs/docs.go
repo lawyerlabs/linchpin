@@ -6621,6 +6621,54 @@ const docTemplate = `{
                 }
             }
         },
+        "/tenants/{tenantID}/modules/finance/ledger/backfill": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Finance"
+                ],
+                "summary": "Preview or apply missing historical postings (EE finance)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "tenantID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Set apply to true to post",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/finance.ledgerBackfillRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Invoice and payment counts",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "$ref": "#/definitions/github_com_lawyerlabs_linchpin_ee_finance_internal_accounting.BackfillResult"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/tenants/{tenantID}/modules/{moduleID}": {
             "put": {
                 "security": [
@@ -11211,6 +11259,31 @@ const docTemplate = `{
             "properties": {
                 "email": {
                     "type": "string"
+                }
+            }
+        },
+        "finance.ledgerBackfillRequest": {
+            "type": "object",
+            "properties": {
+                "apply": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "github_com_lawyerlabs_linchpin_ee_finance_internal_accounting.BackfillResult": {
+            "type": "object",
+            "properties": {
+                "apply": {
+                    "type": "boolean"
+                },
+                "posted": {
+                    "type": "integer"
+                },
+                "skipped": {
+                    "type": "integer"
+                },
+                "would_post": {
+                    "type": "integer"
                 }
             }
         },

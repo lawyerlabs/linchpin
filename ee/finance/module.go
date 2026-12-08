@@ -127,6 +127,7 @@ func Module() moduleapi.Module {
 			{Method: http.MethodGet, Path: "/reports/income-statement", Handler: ledger(incomeStatement), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/reports/general-ledger", Handler: ledger(generalLedger), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/ledger-checks", Handler: ledger(ledgerChecks), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/ledger/backfill", Handler: ledger(backfillLedger), Permission: moduleapi.PermManageSettings},
 		},
 	}
 }

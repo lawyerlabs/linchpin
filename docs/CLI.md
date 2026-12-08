@@ -37,6 +37,37 @@ make test-cli-coverage
 
 The focused target writes `coverage-cli.out`, fails if any `cmd/oa` function is below 100.0%, and is cleaned by `make clean`.
 
+
+## Finance ledger and bank statements
+
+Build the EE CLI with `make build-ee-cli` and put `bin/ee` on your PATH.
+
+These commands require the Finance module in the configured workspace. Ledger
+checks require report access. Backfill requires permission to manage Finance
+settings, and statement import requires permission to create entries.
+
+<!-- Begin EE CLI examples -->
+
+```bash
+oli ledger check --json
+oli ledger backfill
+oli ledger backfill --apply
+oli banking transactions import --account-id <bank-account-id> --file ./statement.qfx --format qfx --dry-run
+oli banking transactions import --account-id <bank-account-id> --file ./statement.qfx --format qfx --json
+```
+
+<!-- End EE CLI examples -->
+
+`ledger check` reconciles the receivables and payables control accounts with their
+sub-ledgers. `ledger backfill` previews posting entries for sent invoices,
+credit notes and payments that have no journal entry. Use `--apply` to post.
+Both commands support `--json`.
+
+Statement imports accept a file up to 10 MiB or `--file -` for stdin. Use
+`--format auto` (default), `generic` (CSV), `camt053`, `ofx`, or `qfx`.
+Imports skip duplicates and reject the entire import on a row error by default.
+Use `--skip-duplicates=false` or `--all-or-nothing=false` to change those behaviors.
+
 ## Operational checks
 
 ```bash

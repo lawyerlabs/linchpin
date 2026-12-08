@@ -83,3 +83,42 @@ func parseDateRange(r *http.Request) (time.Time, time.Time, error) {
 	}
 	return start, end, nil
 }
+
+type ledgerBackfillRequest struct {
+	Apply bool `json:"apply"`
+}
+
+type ledgerBackfillResponse struct {
+	Invoices accounting.BackfillResult `json:"invoices"`
+	Payments accounting.BackfillResult `json:"payments"`
+}
+
+// @Summary Preview or apply missing historical postings (EE finance)
+// @Tags Finance
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Workspace ID"
+// @Param request body ledgerBackfillRequest true "Set apply to true to post"
+// @Success 200 {object} map[string]accounting.BackfillResult "Invoice and payment counts"
+// @Router /tenants/{tenantID}/modules/finance/ledger/backfill [post]
+func backfillLedger(c *call, w http.ResponseWriter, r *http.Request) (int, any, error) {
+	var req ledgerBackfillRequest
+	if err := decodeBody(w, r, &req); err != nil {
+		return 0, nil, err
+	}
+	ctx := r.Context()
+	if err := c.svc.RequireSettingsPermission(ctx, c.schema, c.tenantID, c.userID); err != nil {
+		return 0, nil, err
+	}
+	settings, err := c.svc.GetSettings(ctx, c.schema, c.tenantID)
+	if err != nil {
+		return 0, nil, err
+	}
+	invoices, err := c.invoices().BackfillMissing(ctx, c.schema, c.tenantID, c.userID, settings.PeriodLockDate, req.Apply)
+	if err != nil {
+		return 0, nil, err
+	}
+	payments, err := c.payments().BackfillMissing(ctx, c.schema, c.tenantID, c.userID, settings.PeriodLockDate, req.Apply)
+	return http.StatusOK, ledgerBackfillResponse{Invoices: invoices, Payments: payments}, err
+}
