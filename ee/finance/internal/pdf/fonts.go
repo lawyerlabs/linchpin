@@ -23,9 +23,6 @@ var newsreaderMediumTTF []byte
 //go:embed fonts/Newsreader-SemiBold.ttf
 var newsreaderSemiBoldTTF []byte
 
-//go:embed fonts/OFL.txt
-var newsreaderLicenseOFL string
-
 var loadNewsreaderFonts = func() ([]*entity.CustomFont, error) {
 	return repository.New().
 		AddUTF8FontFromBytes(fontFamilyNewsreader, fontstyle.Normal, newsreaderMediumTTF).

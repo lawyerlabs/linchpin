@@ -22,13 +22,15 @@ cp LICENSE "$out/"
 sum_files="api migrate VERSION LICENSE THIRD_PARTY_NOTICES_GO.txt migrations/*.sql"
 if [ "$edition" = ee ]; then
 	cp ee/LICENSE "$out/LICENSE-EE"
+	# The SIL OFL requires its text to travel with the Newsreader fonts embedded in the finance PDFs.
+	cp ee/finance/internal/pdf/fonts/OFL.txt "$out/LICENSE-FONT-NEWSREADER"
 	# Module SQL is also embedded in the binary; these copies are for audit, not for applying.
 	for m in finance assistant; do
 		mkdir -p "$out/modules/$m"
 		cp ee/$m/migrations/*.sql "$out/modules/$m/"
 	done
 	printf '%s\n' ee > "$out/EDITION"
-	sum_files="$sum_files EDITION LICENSE-EE modules/*/*.sql"
+	sum_files="$sum_files EDITION LICENSE-EE LICENSE-FONT-NEWSREADER modules/*/*.sql"
 fi
 sh scripts/third-party-notices-go.sh "$out/api" "$out/migrate" > "$out/THIRD_PARTY_NOTICES_GO.txt"
 printf '%s\n' "$version" > "$out/VERSION"
