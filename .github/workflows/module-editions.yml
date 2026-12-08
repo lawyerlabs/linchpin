@@ -49,6 +49,10 @@ jobs:
           env -u DATABASE_URL go test -tags 'ee integration' -race -count=1 -run '^TestPerpetualAssistantEnableAndHeartbeat$' ./internal/modules
       - name: Test edition artifact contents
         run: scripts/test-build-edition
+      # Start each edition's API on PostgreSQL with its own migrations and check what it serves (#80).
+      # The frontend editions are built in the steps below.
+      - name: Smoke-test edition artifacts
+        run: scripts/smoke-edition --no-frontend
       - name: Build core edition
         run: scripts/build-edition.sh core-edition "${GITHUB_SHA}" core
       - name: Build ee edition
