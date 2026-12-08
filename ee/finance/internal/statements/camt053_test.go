@@ -166,7 +166,7 @@ func TestCAMTEntryEdgeCases(t *testing.T) {
 
 	rows, err := camtRowsFromEntry(st, base, 1)
 	require.NoError(t, err)
-	assert.Equal(t, "2026-02-03", rows[0].Date) // booking DtTm is honoured
+	assert.Equal(t, "2026-02-03", rows[0].Date) // booking DtTm is used
 
 	bad := base
 	bad.CreditDebitIndicator = ""
