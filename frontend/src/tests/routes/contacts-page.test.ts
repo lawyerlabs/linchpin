@@ -49,3 +49,15 @@ it("uses the no-matches title for applied filters and keeps genuine-empty copy o
   expect(await screen.findByText(NO_CONTACTS)).toBeInTheDocument();
   expect(screen.queryByText(NO_MATCHES)).toBeNull();
 });
+
+it("offers a Finance statement for each contact only when Finance is readable", async () => {
+  const { readableModules } = await import("#lib/stores/moduleWrite.ts");
+  listContacts.mockResolvedValue([{ id: "c1", name: "Acme", contact_type: "BOTH", is_active: true }]);
+  render(ContactsPage);
+  expect(await screen.findByText("Acme")).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Statement" })).toBeNull();
+  readableModules.set(new Set(["finance"]));
+  const link = await screen.findByRole("link", { name: "Statement" });
+  expect(link).toHaveAttribute("href", "/finance/reports?tenant=tenant-1&report=contact-statement&contact=c1");
+  readableModules.set(new Set());
+});

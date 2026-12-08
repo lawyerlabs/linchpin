@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/accounting"
 )
 
@@ -45,6 +46,56 @@ func cashFlow(c *call, w http.ResponseWriter, r *http.Request) (int, any, error)
 	repo := accounting.NewGORMRepository(c.tx)
 	report, err := repo.CashFlow(r.Context(), c.schema, c.tenantID, c.userID, currency, start, end)
 	return reportResponse(c, r, "cash-flow", reportPeriod(start, end), report, err)
+}
+
+func contactStatement(c *call, w http.ResponseWriter, r *http.Request) (int, any, error) {
+	contactID, err := parseUUID("contactID", chi.URLParam(r, "contactID"))
+	if err != nil {
+		return 0, nil, err
+	}
+	start, end, err := parseDateRange(r)
+	if err != nil {
+		return 0, nil, err
+	}
+	currency, err := reportCurrency(c, r)
+	if err != nil {
+		return 0, nil, err
+	}
+	repo := accounting.NewGORMRepository(c.tx)
+	statement, err := repo.ContactStatement(r.Context(), c.schema, c.tenantID, c.userID, currency, contactID, start, end)
+	return reportResponse(c, r, "contact-statement", reportPeriod(start, end), statement, err)
+}
+
+func balanceConfirmation(c *call, w http.ResponseWriter, r *http.Request) (int, any, error) {
+	contactID, err := parseUUID("contactID", chi.URLParam(r, "contactID"))
+	if err != nil {
+		return 0, nil, err
+	}
+	asOf, err := parseAsOfDate(r)
+	if err != nil {
+		return 0, nil, err
+	}
+	currency, err := reportCurrency(c, r)
+	if err != nil {
+		return 0, nil, err
+	}
+	repo := accounting.NewGORMRepository(c.tx)
+	confirmation, err := repo.BalanceConfirmation(r.Context(), c.schema, c.tenantID, c.userID, currency, contactID, asOf)
+	return reportResponse(c, r, "balance-confirmation", asOf.Format(time.DateOnly), confirmation, err)
+}
+
+func contactBalances(c *call, w http.ResponseWriter, r *http.Request) (int, any, error) {
+	asOf, err := parseAsOfDate(r)
+	if err != nil {
+		return 0, nil, err
+	}
+	currency, err := reportCurrency(c, r)
+	if err != nil {
+		return 0, nil, err
+	}
+	repo := accounting.NewGORMRepository(c.tx)
+	report, err := repo.ContactBalances(r.Context(), c.schema, c.tenantID, c.userID, currency, asOf)
+	return reportResponse(c, r, "contact-balances", asOf.Format(time.DateOnly), report, err)
 }
 
 func reportCurrency(c *call, r *http.Request) (string, error) {

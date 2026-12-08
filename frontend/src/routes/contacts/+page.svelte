@@ -2,6 +2,7 @@
 	import { confirmAction } from '#lib/stores/confirm.svelte.ts';
   import ReadOnlyList from "#lib/components/grid/ReadOnlyList.svelte";
   import { canWrite } from "#lib/stores/role.ts";
+  import { readableModules } from "#lib/stores/moduleWrite.ts";
   import { parseApiError } from "#lib/utils/tenant.ts";
   import { saveBlob } from "#lib/utils/saveBlob.ts";
   import { browser } from "$app/env";
@@ -397,6 +398,11 @@
               {#if contact.contact_type !== 'SUPPLIER'}
                 <Button size="sm" variant="outline" href={`/contacts/${contact.id}/matters?tenant=${tenantId}`}>
                   {m.matters_open()}
+                </Button>
+              {/if}
+              {#if $readableModules.has('finance')}
+                <Button size="sm" variant="outline" href={`/finance/reports?tenant=${tenantId}&report=contact-statement&contact=${contact.id}`}>
+                  {m.contacts_statement()}
                 </Button>
               {/if}
               {#if $canWrite('contacts')}
