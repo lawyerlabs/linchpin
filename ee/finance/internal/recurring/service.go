@@ -118,6 +118,10 @@ func (s *Service) CreateFromInvoice(ctx context.Context, schema, tenantID, userI
 		return nil, fmt.Errorf("get invoice: %w", err)
 	}
 
+	if !inv.ExchangeRate.IsPositive() {
+		return nil, fmt.Errorf("%w: source invoice exchange rate must be positive", ErrInvalid)
+	}
+
 	lineReqs := make([]CreateRecurringInvoiceLineRequest, len(inv.Lines))
 	for i, l := range inv.Lines {
 		lineReqs[i] = CreateRecurringInvoiceLineRequest{
