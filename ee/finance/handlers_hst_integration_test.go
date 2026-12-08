@@ -370,3 +370,31 @@ func TestHSTWorkpaperBankFlagsRecheckLivePaymentLink(t *testing.T) {
 		require.NotContains(t, string(body), statement)
 	}
 }
+
+func TestHSTWorkpaperUnmatchedReviewDoesNotRevealJournal(t *testing.T) {
+	e := newHSTEnv(t)
+	restricted := true
+	contact, matter := e.seedClient(t, "CUSTOMER", &restricted)
+	status, body := e.do(http.MethodPost, "/invoices", fmt.Sprintf(
+		`{"invoice_type":"SALES","contact_id":%q,"matter_id":%q,"issue_date":"2026-03-01","lines":[{"description":"Private service","quantity":"1","unit_price":"100","tax_code":"HST13"}]}`, contact, matter))
+	require.Equal(t, http.StatusCreated, status, string(body))
+	var invoice invoiceDoc
+	require.NoError(t, json.Unmarshal(body, &invoice))
+	status, body = e.do(http.MethodPost, "/invoices/"+invoice.ID+"/send", "")
+	require.Equal(t, http.StatusOK, status, string(body))
+	require.NoError(t, json.Unmarshal(body, &invoice))
+	require.NotNil(t, invoice.JournalEntryID)
+	accountant := &hstEnv{e.ledgerEnv.as("accountant")}
+	for _, reviewType := range []string{"non_tax_reviews", "settlement_reviews"} {
+		for _, id := range []string{uuid.NewString(), *invoice.JournalEntryID} {
+			payload := fmt.Sprintf(`{"period_start":"2026-04-01","period_end":"2026-04-30","method":"regular",%q:[{"journal_entry_id":%q,"source_digest":%q,"reason":"Review","evidence_reference":"Pointer"}]}`, reviewType, id, strings.Repeat("0", 64))
+			status, body := accountant.do(http.MethodPost, "/tax/hst/workpapers", payload)
+			require.Equal(t, http.StatusCreated, status, string(body))
+			var wp hst.Workpaper
+			require.NoError(t, json.Unmarshal(body, &wp))
+			require.Len(t, wp.Flags, 1)
+			require.Contains(t, wp.Flags[0], "does not match the current eligible journal "+id)
+			require.Empty(t, wp.Sources)
+		}
+	}
+}

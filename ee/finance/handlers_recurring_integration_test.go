@@ -5,16 +5,16 @@ package finance
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/lawyerlabs/linchpin/ee/finance/internal/accounting"
-	"gorm.io/gorm"
 	"net/http"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/lawyerlabs/linchpin/ee/finance/internal/accounting"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 // recurringDoc mirrors the JSON the API returns for a recurring invoice template.
@@ -374,4 +374,55 @@ func TestRecurringScheduledSkipsLegacyInvalidItem(t *testing.T) {
 	var generated []string
 	require.NoError(t, e.db.Table(e.schema+".invoices").Pluck("recurring_invoice_id", &generated).Error)
 	require.Equal(t, []string{good.ID}, generated)
+}
+
+func TestRecurringBatchIsolatesAmountOverflow(t *testing.T) {
+	for _, scheduled := range []bool{false, true} {
+		t.Run(fmt.Sprint("scheduled=", scheduled), func(t *testing.T) {
+			e := newLedgerEnv(t)
+			contact, _ := e.seedClient(t, "CUSTOMER", nil)
+			const date = "2026-01-01"
+			bad := e.createRecurring(t, contact, date)
+			good := e.createRecurring(t, contact, date)
+			require.NoError(t, e.db.Exec("UPDATE "+e.schema+".recurring_invoice_lines SET unit_price=9999999999999999999, quantity=1000 WHERE recurring_invoice_id=?", bad.ID).Error)
+			if scheduled {
+				today, err := time.Parse(time.DateOnly, date)
+				require.NoError(t, err)
+				require.NoError(t, e.db.Transaction(func(tx *gorm.DB) error {
+					c := call{tx: tx, svc: accounting.NewServiceWithRepository(accounting.NewGORMRepository(tx))}
+					generated, err := c.recurringSvc().GenerateScheduled(t.Context(), e.schema, e.tenant.ID, e.user, today)
+					require.True(t, generated)
+					return err
+				}))
+			} else {
+				status, body := e.do(http.MethodPost, "/recurring-invoices/generate-due", "")
+				require.Equal(t, http.StatusOK, status, string(body))
+				require.Contains(t, string(body), "Review the recurring invoice template before generating again")
+				require.NotContains(t, string(body), "22003")
+				require.NotContains(t, string(body), "9999999999999999999")
+			}
+			var generated []string
+			require.NoError(t, e.db.Table(e.schema+".invoices").Pluck("recurring_invoice_id", &generated).Error)
+			require.Equal(t, []string{good.ID}, generated)
+			var n int
+			require.NoError(t, e.db.Table(e.schema+".recurring_invoices").Where("id = ?", bad.ID).Select("generated_count").Scan(&n).Error)
+			require.Zero(t, n)
+		})
+	}
+}
+
+func TestRecurringManualDueRollsBackUnexpectedLinkFailure(t *testing.T) {
+	e := newLedgerEnv(t)
+	contact, _ := e.seedClient(t, "CUSTOMER", nil)
+	template := e.createRecurring(t, contact, "2026-01-01")
+	require.NoError(t, e.db.Exec("ALTER TABLE "+e.schema+".invoices ADD CONSTRAINT no_template_link CHECK (recurring_invoice_id IS NULL)").Error)
+	status, body := e.do(http.MethodPost, "/recurring-invoices/generate-due", "")
+	require.Equal(t, http.StatusInternalServerError, status, string(body))
+	require.NotContains(t, string(body), "no_template_link")
+	var invoices int64
+	require.NoError(t, e.db.Table(e.schema+".invoices").Count(&invoices).Error)
+	require.Zero(t, invoices)
+	var n int
+	require.NoError(t, e.db.Table(e.schema+".recurring_invoices").Where("id = ?", template.ID).Select("generated_count").Scan(&n).Error)
+	require.Zero(t, n)
 }

@@ -8,7 +8,7 @@ EXISTS (
     UNION SELECT src->>'settlement_bank_transaction_id' FROM sources WHERE src->>'settlement_bank_transaction_id' <> ''
   ),
   banks AS (
-    SELECT ref.id AS ref_id, b.id, b.journal_entry_id, b.matched_payment_id
+    SELECT b.id, b.journal_entry_id, b.matched_payment_id
     FROM bank_refs ref LEFT JOIN %.bank_transactions b
       ON b.id::text = ref.id AND b.tenant_id = hst_workpapers.tenant_id
   ),
@@ -27,8 +27,7 @@ EXISTS (
     SELECT src->>'journal_entry_id' AS id FROM sources WHERE src->>'journal_entry_id' <> ''
     UNION SELECT src->>'source_id' FROM sources WHERE src->>'source_type' = 'VOID'
     UNION SELECT journal_entry_id::text FROM banks WHERE journal_entry_id IS NOT NULL
-    UNION SELECT rev->>'journal_entry_id' FROM jsonb_array_elements(hst_workpapers.snapshot->'non_tax_reviews') rev
-    UNION SELECT rev->>'journal_entry_id' FROM jsonb_array_elements(hst_workpapers.snapshot->'settlement_reviews') rev
+
   )
   SELECT 1 FROM banks WHERE id IS NULL
   UNION ALL

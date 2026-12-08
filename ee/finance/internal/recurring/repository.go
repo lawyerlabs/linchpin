@@ -10,7 +10,6 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/invoicing"
-	"github.com/lawyerlabs/linchpin/ee/finance/internal/taxcodes"
 	"github.com/lawyerlabs/linchpin/internal/contacts"
 	"github.com/lawyerlabs/linchpin/internal/database"
 )
@@ -156,12 +155,13 @@ func (r *repository) update(ctx context.Context, schema string, ri *RecurringInv
 			"end_date": ri.EndDate, "payment_terms_days": ri.PaymentTermsDays,
 			"reference": ri.Reference, "notes": ri.Notes, "updated_at": ri.UpdatedAt,
 			"matter_schedule_approved_by": ri.MatterScheduleApprovedBy,
-			"send_email_on_generation":    ri.SendEmailOnGeneration,
-			"email_template_type":         ri.EmailTemplateType,
-			"recipient_email_override":    ri.RecipientEmailOverride,
-			"attach_pdf_to_email":         ri.AttachPDFToEmail,
-			"email_subject_override":      ri.EmailSubjectOverride,
-			"email_message":               ri.EmailMessage,
+			"pricing_review_required":     ri.PricingReviewRequired, "exchange_rate": ri.ExchangeRate,
+			"send_email_on_generation": ri.SendEmailOnGeneration,
+			"email_template_type":      ri.EmailTemplateType,
+			"recipient_email_override": ri.RecipientEmailOverride,
+			"attach_pdf_to_email":      ri.AttachPDFToEmail,
+			"email_subject_override":   ri.EmailSubjectOverride,
+			"email_message":            ri.EmailMessage,
 		})
 	if res.Error != nil {
 		return fmt.Errorf("update recurring invoice: %w", res.Error)
@@ -210,6 +210,9 @@ func (r *repository) setActive(ctx context.Context, schema, tenantID, userID, id
 	t, err := r.table(ctx, schema, "recurring_invoices")
 	if err != nil {
 		return err
+	}
+	if active && ri.PricingReviewRequired {
+		return fmt.Errorf("%w: correct the exchange rate and line tax treatments before resuming", ErrInvalid)
 	}
 	values := map[string]any{"is_active": active, "updated_at": time.Now()}
 	if active && ri.MatterID != nil {
@@ -425,21 +428,18 @@ func (r *repository) validateInvoiceContact(ctx context.Context, schema, tenantI
 	return err
 }
 
-func (r *repository) withScheduledSavepoint(ctx context.Context, fn func() error) error {
+// withItemSavepoint rolls back a failed generation before the batch can continue.
+func (r *repository) withItemSavepoint(ctx context.Context, fn func() error) (itemErr, transactionErr error) {
 	tx := r.db.WithContext(ctx)
-	const savepoint = "recurring_scheduled_item"
+	const savepoint = "recurring_item"
 	if err := tx.Exec("SAVEPOINT " + savepoint).Error; err != nil {
-		return err
+		return nil, err
 	}
-	if err := fn(); err != nil {
-		if !errors.Is(err, errNotDue) && !errors.Is(err, ErrNotFound) &&
-			!errors.Is(err, invoicing.ErrScheduledMatterMissing) && !errors.Is(err, invoicing.ErrInvalid) &&
-			!errors.Is(err, taxcodes.ErrInvalid) && !errors.Is(err, taxcodes.ErrNotFound) {
-			return err
-		}
+	itemErr = fn()
+	if itemErr != nil {
 		if err := tx.Exec("ROLLBACK TO SAVEPOINT " + savepoint).Error; err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return tx.Exec("RELEASE SAVEPOINT " + savepoint).Error
+	return itemErr, tx.Exec("RELEASE SAVEPOINT " + savepoint).Error
 }

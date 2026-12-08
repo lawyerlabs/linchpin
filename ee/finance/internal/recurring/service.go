@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 
@@ -202,15 +203,35 @@ func (s *Service) Update(ctx context.Context, schema, tenantID, userID, id strin
 	if req.EmailMessage != nil {
 		ri.EmailMessage = *req.EmailMessage
 	}
+	if req.ExchangeRate != nil {
+		if !req.ExchangeRate.IsPositive() {
+			return nil, fmt.Errorf("%w: exchange rate must be positive", ErrInvalid)
+		}
+		ri.ExchangeRate = *req.ExchangeRate
+	}
 	ri.UpdatedAt = time.Now()
 
 	var newLines []RecurringInvoiceLine
 	if len(req.Lines) > 0 {
+		if ri.PricingReviewRequired {
+			if req.ExchangeRate == nil {
+				return nil, fmt.Errorf("%w: confirm the exchange rate and each line tax treatment", ErrInvalid)
+			}
+			for _, line := range req.Lines {
+				if line.TaxTreatment == "" {
+					return nil, fmt.Errorf("%w: confirm the tax treatment on every replacement line", ErrInvalid)
+				}
+			}
+			ri.PricingReviewRequired = false
+		}
 		if newLines, err = s.buildLines(ctx, schema, tenantID, ri, req.Lines); err != nil {
 			return nil, err
 		}
 	}
 
+	if len(newLines) > 0 {
+		ri.Lines = newLines
+	}
 	if err := ri.Validate(); err != nil {
 		return nil, err
 	}
@@ -267,12 +288,23 @@ func (s *Service) GenerateDue(ctx context.Context, schema, tenantID, userID stri
 
 	results := make([]GenerationResult, 0, len(ids))
 	for _, id := range ids {
-		result, err := s.generate(ctx, schema, tenantID, userID, id, &asOf, false)
-		if errors.Is(err, errNotDue) || errors.Is(err, ErrNotFound) || errors.Is(err, invoicing.ErrNotFound) {
+		var result *GenerationResult
+		itemErr, txErr := s.repo.withItemSavepoint(ctx, func() error {
+			var err error
+			result, err = s.generate(ctx, schema, tenantID, userID, id, &asOf, false)
+			return err
+		})
+		if txErr != nil {
+			return nil, txErr
+		}
+		if skippedGeneration(itemErr) {
 			continue
 		}
-		if err != nil {
-			results = append(results, GenerationResult{RecurringInvoiceID: id, Status: GenerationStatusError, Error: err.Error()})
+		if itemErr != nil {
+			if !invalidGeneration(itemErr) {
+				return nil, errors.New("recurring invoice generation failed")
+			}
+			results = append(results, GenerationResult{RecurringInvoiceID: id, Status: GenerationStatusError, Error: "Review the recurring invoice template before generating again"})
 			continue
 		}
 		results = append(results, *result)
@@ -292,15 +324,31 @@ func (s *Service) GenerateScheduled(ctx context.Context, schema, tenantID, actor
 	}
 	generated := false
 	for _, id := range ids {
-		if err := s.repo.withScheduledSavepoint(ctx, func() error {
+		itemErr, txErr := s.repo.withItemSavepoint(ctx, func() error {
 			_, err := s.generate(ctx, schema, tenantID, actorID, id, &today, true)
-			generated = generated || err == nil
 			return err
-		}); err != nil {
-			return false, err
+		})
+		if txErr != nil {
+			return false, txErr
+		}
+		if itemErr == nil {
+			generated = true
+		} else if !skippedGeneration(itemErr) && !invalidGeneration(itemErr) {
+			return false, itemErr
 		}
 	}
 	return generated, nil
+}
+
+func skippedGeneration(err error) bool {
+	return errors.Is(err, errNotDue) || errors.Is(err, ErrNotFound) || errors.Is(err, ErrInactive) ||
+		errors.Is(err, invoicing.ErrNotFound) || errors.Is(err, invoicing.ErrScheduledMatterMissing)
+}
+
+func invalidGeneration(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.Is(err, invoicing.ErrInvalid) || errors.Is(err, taxcodes.ErrInvalid) ||
+		errors.Is(err, taxcodes.ErrNotFound) || errors.As(err, &pgErr) && pgErr.Code == "22003"
 }
 
 // errNotDue means the template was updated between listing and locking.
