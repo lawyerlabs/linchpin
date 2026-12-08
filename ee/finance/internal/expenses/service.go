@@ -318,6 +318,9 @@ func (s *Service) generateNumber(ctx context.Context, schema, tenantID string) (
 	if err != nil {
 		return "", err
 	}
+	if err := s.db.WithContext(ctx).Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", tenantID+":expense-number").Error; err != nil {
+		return "", fmt.Errorf("lock expense number: %w", err)
+	}
 	var seq int
 	if err := t.Select(`COALESCE(MAX(CASE WHEN expense_number ~ ? THEN CAST(SUBSTRING(expense_number FROM ?) AS INTEGER) ELSE 0 END),0)+1`,
 		"[0-9]+$", "([0-9]+)$").

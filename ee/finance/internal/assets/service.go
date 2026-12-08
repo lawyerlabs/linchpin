@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/accounting"
+	"github.com/lawyerlabs/linchpin/internal/contacts"
 	"github.com/lawyerlabs/linchpin/internal/database"
 )
 
@@ -176,6 +177,11 @@ func (s *Service) CreateAsset(ctx context.Context, schema, tenantID string, req 
 		}
 		category = cat
 	}
+	if req.SupplierID != nil && strings.TrimSpace(*req.SupplierID) != "" {
+		if _, err := contacts.NewGORMRepository(s.db).GetByID(ctx, schema, tenantID, strings.TrimSpace(*req.SupplierID)); err != nil {
+			return nil, fmt.Errorf("get supplier: %w", err)
+		}
+	}
 
 	asset := &FixedAsset{
 		ID:                            uuid.New().String(),
@@ -211,6 +217,9 @@ func (s *Service) CreateAsset(ctx context.Context, schema, tenantID string, req 
 
 	// Use the largest existing suffix so deleting a draft cannot cause a collision.
 	var lastNumber int64
+	if err := s.db.WithContext(ctx).Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", tenantID+":asset-number").Error; err != nil {
+		return nil, fmt.Errorf("lock asset number: %w", err)
+	}
 	if err := assetsTable.WithContext(ctx).
 		Where("tenant_id = ? AND asset_number ~ '^FA-[0-9]+$'", tenantID).
 		Select("COALESCE(MAX(CAST(substring(asset_number from 4) AS bigint)), 0)").

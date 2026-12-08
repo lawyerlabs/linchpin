@@ -16,6 +16,7 @@ import (
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/accounting"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/assets"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/banking"
+	"github.com/lawyerlabs/linchpin/ee/finance/internal/csvimport"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/expenses"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/hst"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/invoicing"
@@ -78,6 +79,11 @@ func ledger(fn handlerFunc) func(moduleapi.Services) http.HandlerFunc {
 				return err
 			})
 			if err != nil {
+				var rowsErr *csvimport.RowsError
+				if errors.As(err, &rowsErr) {
+					writeJSON(w, http.StatusUnprocessableEntity, rowsErr)
+					return
+				}
 				code, msg := mapError(err)
 				writeError(w, code, msg)
 				return
@@ -194,6 +200,8 @@ func mapError(err error) (int, string) {
 	case errors.Is(err, hst.ErrInvalid):
 		return http.StatusBadRequest, err.Error()
 	case errors.Is(err, hst.ErrConflict):
+		return http.StatusConflict, err.Error()
+	case errors.Is(err, csvimport.ErrConflict):
 		return http.StatusConflict, err.Error()
 	case errors.Is(err, assets.ErrNotFound):
 		return http.StatusNotFound, "Asset not found"

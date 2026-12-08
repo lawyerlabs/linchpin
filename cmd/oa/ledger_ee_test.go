@@ -158,3 +158,48 @@ func TestCLIStatementImport(t *testing.T) {
 	t.Setenv("OA_API_TOKEN", "")
 	require.ErrorContains(t, app.run(ctx, args), "no API token")
 }
+
+func TestCLIFinanceCSVImports(t *testing.T) {
+	configureCLIEnv(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/api/v1/tenants/tenant-1/modules/finance/assets/import" {
+			serveFinanceCSVImport(t, w, r)
+			return
+		}
+		if r.Method == http.MethodPost && r.URL.Path == "/api/v1/tenants/tenant-1/modules/finance/expenses/import" {
+			serveFinanceCSVImport(t, w, r)
+			return
+		}
+		if r.Method == http.MethodPost && r.URL.Path == "/api/v1/tenants/tenant-1/modules/finance/recurring-invoices/import" {
+			serveFinanceCSVImport(t, w, r)
+			return
+		}
+		assert.Failf(t, "unexpected route", "%s %s", r.Method, r.URL.Path)
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer server.Close()
+	t.Setenv("OA_BASE_URL", server.URL)
+	t.Setenv("OA_TENANT_ID", "tenant-1")
+	t.Setenv("OA_API_TOKEN", "saved")
+	input := writeTempCSV(t, "import.csv", "import_key\nkey-1\n")
+	app, _, _ := newTestCLIApp()
+	require.NoError(t, app.run(context.Background(), []string{"assets", "import", "--file", input, "--preview"}))
+	require.NoError(t, app.run(context.Background(), []string{"expenses", "import", "--file", input, "--preview"}))
+	require.NoError(t, app.run(context.Background(), []string{"recurring-invoices", "import", "--file", input, "--preview"}))
+}
+
+func serveFinanceCSVImport(t *testing.T, w http.ResponseWriter, r *http.Request) {
+	t.Helper()
+	if r.URL.Query().Get("preview") != "true" {
+		assert.Failf(t, "unexpected preview", "%s", r.URL.String())
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	file, _, err := r.FormFile("file")
+	require.NoError(t, err)
+	defer file.Close()
+	got, err := io.ReadAll(file)
+	require.NoError(t, err)
+	require.Equal(t, "import_key\nkey-1\n", string(got))
+	_, _ = io.WriteString(w, `{"preview":true,"imported":1}`)
+}
