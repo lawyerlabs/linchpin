@@ -96,3 +96,8 @@ templates without that approval need an authorized resume. Changes to an
 approved template record the person who made them. Held templates,
 paused templates and templates with a removed matter are skipped. Access to a
 generated draft is governed by the linked matter's current restrictions.
+
+If an older copied template has ambiguous tax treatment or an invalid or
+mismatched source exchange rate, migration pauses it for pricing review.
+Update the exchange rate and all lines with their explicit tax treatments
+before resuming the schedule.

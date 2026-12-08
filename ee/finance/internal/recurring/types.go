@@ -71,6 +71,7 @@ type RecurringInvoice struct {
 	UpdatedAt          time.Time              `json:"updated_at"`
 	Lines              []RecurringInvoiceLine `gorm:"-" json:"lines"`
 
+	PricingReviewRequired    bool       `json:"pricing_review_required,omitempty"`
 	MatterScheduleApprovedBy *string    `json:"-"`
 	LastScheduledDate        *time.Time `json:"-"`
 
@@ -216,6 +217,7 @@ type CreateRecurringInvoiceLineRequest struct {
 
 // UpdateRecurringInvoiceRequest patches a template. All fields are optional.
 type UpdateRecurringInvoiceRequest struct {
+	ExchangeRate     *decimal.Decimal                    `json:"exchange_rate,omitempty"`
 	Name             *string                             `json:"name,omitempty"`
 	ContactID        *string                             `json:"contact_id,omitempty"`
 	Frequency        *Frequency                          `json:"frequency,omitempty"`

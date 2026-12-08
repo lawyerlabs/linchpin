@@ -50,4 +50,3 @@ EXISTS (
       SELECT 1 FROM (%entry_matters%) m WHERE m.matter_id NOT IN (SELECT id FROM visible_matters)
     )
 )
-
