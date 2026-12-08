@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/lawyerlabs/linchpin/internal/contacts"
 	"github.com/lawyerlabs/linchpin/internal/database"
@@ -80,7 +81,7 @@ func (a *actorScope) entries(db *gorm.DB) *gorm.DB {
 // restrictedExpr is true for a report group containing any entry that is not ledger-owned or not
 // visible to the actor. Reports refuse the whole result instead of leaking its totals.
 func (a *actorScope) restrictedExpr() string {
-	return "COALESCE(BOOL_OR(COALESCE(je.source_type, '') NOT IN ('', '" + SourceTypeJournalTemplate + "', '" + SourceTypeInvoice + "', '" + SourceTypePayment + "', '" + sourceTypeVoid + "') OR " + a.hiddenSQL("je") + "), FALSE)"
+	return "COALESCE(BOOL_OR(COALESCE(je.source_type, '') NOT IN ('" + strings.Join(ledgerOwnedSources, "', '") + "') OR " + a.hiddenSQL("je") + "), FALSE)"
 }
 
 // lockEntryMatters takes the core write lock on every matter linked to the entry (or, for a
