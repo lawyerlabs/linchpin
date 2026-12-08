@@ -342,6 +342,11 @@ func (s *Service) ListJournalEntries(ctx context.Context, schemaName, tenantID, 
 	return s.repo.ListJournalEntries(ctx, schemaName, tenantID, userID, limit)
 }
 
+// GetGeneralLedger retrieves posted entries within a date range, optionally for one account.
+func (s *Service) GetGeneralLedger(ctx context.Context, schemaName, tenantID, userID string, startDate, endDate time.Time, accountID string) ([]JournalEntry, error) {
+	return s.repo.GetGeneralLedger(ctx, schemaName, tenantID, userID, startDate, endDate, accountID)
+}
+
 // CreateJournalEntry creates a new journal entry
 // The base currency is read under the settings share lock in the same transaction as the insert,
 // so a concurrent currency change cannot slip between conversion and write.

@@ -279,6 +279,60 @@ func (r *GORMRepository) ListJournalEntries(ctx context.Context, schemaName, ten
 	return entries, nil
 }
 
+// GetGeneralLedger retrieves posted journal entries in a date range, optionally filtered to one account.
+func (r *GORMRepository) GetGeneralLedger(ctx context.Context, schemaName, tenantID, userID string, startDate, endDate time.Time, accountID string) ([]JournalEntry, error) {
+	entriesDB, err := r.tenantTable(ctx, schemaName, "journal_entries")
+	if err != nil {
+		return nil, err
+	}
+	scope, err := r.scopeFor(ctx, schemaName, tenantID, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	q := scope.entries(entriesDB).
+		Where("tenant_id = ? AND entry_date >= ? AND entry_date <= ? AND status IN ?",
+			tenantID, startDate, endDate, LedgerJournalStatuses).
+		Order("entry_date ASC, created_at ASC")
+
+	var entryModels []JournalEntryRow
+	if accountID != "" {
+		// Filter: only entries that have a line touching this account.
+		linesTable := qualifiedTableAfterSchemaValidated(schemaName, "journal_entry_lines")
+		q = q.Where("EXISTS (SELECT 1 FROM "+linesTable+" jelf WHERE jelf.journal_entry_id = journal_entries.id AND jelf.tenant_id = journal_entries.tenant_id AND jelf.account_id = ?)", accountID)
+	}
+	if err := q.Find(&entryModels).Error; err != nil {
+		return nil, fmt.Errorf("get general ledger: %w", err)
+	}
+	if len(entryModels) == 0 {
+		return nil, nil
+	}
+
+	entries := make([]JournalEntry, len(entryModels))
+	entryIDs := make([]string, len(entryModels))
+	entryIndex := make(map[string]int, len(entryModels))
+	for i := range entryModels {
+		entries[i] = *rowToJournalEntry(&entryModels[i])
+		entryIDs[i] = entries[i].ID
+		entryIndex[entries[i].ID] = i
+	}
+
+	linesDB := tenantTableAfterSchemaValidated(entriesDB, schemaName, "journal_entry_lines")
+	var lineModels []JournalEntryLineRow
+	if err := linesDB.
+		Where("tenant_id = ? AND journal_entry_id IN ?", tenantID, entryIDs).
+		Order("journal_entry_id ASC, id ASC").
+		Find(&lineModels).Error; err != nil {
+		return nil, fmt.Errorf("get general ledger lines: %w", err)
+	}
+	for _, lm := range lineModels {
+		if idx, ok := entryIndex[lm.JournalEntryID]; ok {
+			entries[idx].Lines = append(entries[idx].Lines, *rowToJournalEntryLine(&lm))
+		}
+	}
+	return entries, nil
+}
+
 // CreateJournalEntryTemplate creates a reusable balanced journal entry template.
 func (r *GORMRepository) CreateJournalEntryTemplate(ctx context.Context, schemaName string, template *JournalEntryTemplate) error {
 	if r.db == nil {

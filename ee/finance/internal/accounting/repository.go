@@ -18,6 +18,7 @@ type RepositoryInterface interface {
 	UpdateAccount(ctx context.Context, schemaName string, a *Account) error
 	SetAccountActive(ctx context.Context, schemaName, tenantID, accountID string, active bool) error
 	ListJournalEntries(ctx context.Context, schemaName, tenantID, userID string, limit int) ([]JournalEntry, error)
+	GetGeneralLedger(ctx context.Context, schemaName, tenantID, userID string, startDate, endDate time.Time, accountID string) ([]JournalEntry, error)
 	GetJournalEntryByID(ctx context.Context, schemaName, tenantID, userID, entryID string) (*JournalEntry, error)
 	CreateJournalEntry(ctx context.Context, schemaName string, je *JournalEntry) error
 	UpdateJournalEntryStatus(ctx context.Context, schemaName, tenantID, entryID string, status JournalEntryStatus, userID string, reason ...string) error

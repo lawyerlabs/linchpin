@@ -122,6 +122,11 @@ func Module() moduleapi.Module {
 			{Method: http.MethodPost, Path: "/bank-transactions/uncategorize", Handler: ledger(uncategorizeBankTransactions), Permission: moduleapi.PermCreateEntries},
 			{Method: http.MethodGet, Path: "/bank-transactions/{transactionID}", Handler: ledger(getBankTransaction), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodPost, Path: "/bank-transactions/{transactionID}/review", Handler: ledger(reviewBankTransaction), Permission: moduleapi.PermCreateEntries},
+			// --- reports ---
+			{Method: http.MethodGet, Path: "/reports/balance-sheet", Handler: ledger(balanceSheet), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodGet, Path: "/reports/income-statement", Handler: ledger(incomeStatement), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodGet, Path: "/reports/general-ledger", Handler: ledger(generalLedger), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodGet, Path: "/ledger-checks", Handler: ledger(ledgerChecks), Permission: moduleapi.PermViewReports},
 		},
 	}
 }
