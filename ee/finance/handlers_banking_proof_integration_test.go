@@ -16,12 +16,19 @@ type completedProof struct {
 	e       *ledgerEnv
 	recID   string
 	bankGL  string
+	bankID  string
 	payment paymentDoc
 	txnID   string
 }
 
 // completedStatement completes a one-row statement: a $100 bank receipt matched to its payment.
 func completedStatement(t *testing.T) completedProof {
+	t.Helper()
+	return completedStatementWith(t, func(completedProof) []string { return nil })
+}
+
+// completedStatementWith runs extra before completion; the line IDs it returns stay outstanding.
+func completedStatementWith(t *testing.T, extra func(completedProof) []string) completedProof {
 	t.Helper()
 	e := newLedgerEnv(t)
 	bank := e.defaultPaymentBank(t)
@@ -31,10 +38,13 @@ func completedStatement(t *testing.T) completedProof {
 	require.NotNil(t, payment.JournalEntryID)
 	status, body := e.do(http.MethodPost, "/bank-transactions/"+txns[0].ID+"/match", fmt.Sprintf(`{"payment_id":%q}`, payment.ID))
 	require.Equal(t, http.StatusNoContent, status, string(body))
+	p := completedProof{e: e, bankGL: *bank.GLAccountID, bankID: bank.ID, payment: payment, txnID: txns[0].ID}
+	outstanding, _ := json.Marshal(append([]string{}, extra(p)...))
 	rec := e.createReconciliation(t, fmt.Sprintf(`{"bank_account_id":%q,"statement_date":"2026-11-30","opening_balance":"0","closing_balance":"100"}`, bank.ID), http.StatusCreated)
-	status, body = e.do(http.MethodPost, "/bank-reconciliations/"+rec.ID+"/complete", `{"outstanding_line_ids":[]}`)
+	status, body = e.do(http.MethodPost, "/bank-reconciliations/"+rec.ID+"/complete", fmt.Sprintf(`{"outstanding_line_ids":%s}`, outstanding))
 	require.Equal(t, http.StatusOK, status, string(body))
-	return completedProof{e: e, recID: rec.ID, bankGL: *bank.GLAccountID, payment: payment, txnID: txns[0].ID}
+	p.recID = rec.ID
+	return p
 }
 
 type proofView struct {
@@ -158,4 +168,51 @@ func TestCompletedReconciliationServesFrozenProof(t *testing.T) {
 		require.Equal(t, http.StatusForbidden, status, string(body))
 		require.NotContains(t, string(body), p.txnID)
 	})
+
+	// Sources are authorized from the frozen proof, not from dates, links or the GL account
+	// that may change after completion.
+	t.Run("re-dated outstanding entry on a hidden matter refuses", func(t *testing.T) {
+		var late string
+		p := completedStatementWith(t, func(p completedProof) []string {
+			late = p.postBankEntry(t, "2026-11-15")
+			return []string{p.bankLine(t, late)}
+		})
+		p.restrict(t, late)
+		require.NoError(t, p.e.db.Exec("UPDATE "+p.e.schema+".journal_entries SET entry_date = '2027-02-01' WHERE id = ?", late).Error)
+		status, body := p.e.as("accountant").do(http.MethodGet, "/bank-reconciliations/"+p.recID, "")
+		require.Equal(t, http.StatusForbidden, status, string(body))
+		require.NotContains(t, string(body), late)
+	})
+
+	t.Run("unlinked row and moved GL account still refuse", func(t *testing.T) {
+		p := completedStatement(t)
+		p.restrict(t, *p.payment.JournalEntryID)
+		other := p.e.account("1999", "ASSET")
+		require.NoError(t, p.e.db.Exec("UPDATE "+p.e.schema+".bank_transactions SET matched_payment_id = NULL WHERE id = ?", p.txnID).Error)
+		require.NoError(t, p.e.db.Exec("UPDATE "+p.e.schema+".bank_accounts SET gl_account_id = ? WHERE id = ?", other, p.bankID).Error)
+		status, body := p.e.as("accountant").do(http.MethodGet, "/bank-reconciliations/"+p.recID, "")
+		require.Equal(t, http.StatusForbidden, status, string(body))
+		require.NotContains(t, string(body), p.txnID)
+	})
+
+	t.Run("unlinked row with a hidden allocation still refuses", func(t *testing.T) {
+		p := completedStatement(t)
+		restricted := true
+		contact, matter := p.e.seedClient(t, "CUSTOMER", &restricted)
+		inv := p.e.sentInvoice(t, "SALES", contact, matter, "10")
+		require.NoError(t, p.e.db.Exec("INSERT INTO "+p.e.schema+".payment_allocations (tenant_id,payment_id,invoice_id,amount) VALUES (?,?,?,10)",
+			p.e.tenant.ID, p.payment.ID, inv.ID).Error)
+		require.NoError(t, p.e.db.Exec("UPDATE "+p.e.schema+".bank_transactions SET matched_payment_id = NULL WHERE id = ?", p.txnID).Error)
+		status, body := p.e.as("accountant").do(http.MethodGet, "/bank-reconciliations/"+p.recID, "")
+		require.Equal(t, http.StatusForbidden, status, string(body))
+	})
+}
+
+// bankLine returns the bank GL line of a journal entry.
+func (p completedProof) bankLine(t *testing.T, entryID string) string {
+	t.Helper()
+	var id string
+	require.NoError(t, p.e.db.Raw("SELECT id FROM "+p.e.schema+".journal_entry_lines WHERE journal_entry_id = ? AND account_id = ?", entryID, p.bankGL).Scan(&id).Error)
+	require.NotEmpty(t, id)
+	return id
 }

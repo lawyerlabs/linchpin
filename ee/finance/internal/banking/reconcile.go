@@ -236,6 +236,9 @@ func (s *Service) hiddenProofSource(ctx context.Context, schema, tenantID, userI
 	if shown != total {
 		return true, nil
 	}
+	if hidden, err := s.hiddenFrozenSource(ctx, schema, tenantID, userID, row.StatementProof); hidden || err != nil {
+		return hidden, err
+	}
 
 	acct, err := s.GetBankAccount(ctx, schema, tenantID, row.BankAccountID)
 	if err != nil {
@@ -267,6 +270,72 @@ func (s *Service) hiddenProofSource(ctx context.Context, schema, tenantID, userI
 		return false, fmt.Errorf("check proof journal access: %w", err)
 	}
 	return hiddenLines > 0, nil
+}
+
+// hiddenFrozenSource authorizes the sources named in the frozen proof by ID, so re-dating an
+// entry, unlinking a row or changing the bank account's GL account cannot drop them from the check.
+func (s *Service) hiddenFrozenSource(ctx context.Context, schema, tenantID, userID string, proof *StatementProof) (bool, error) {
+	if proof == nil {
+		return false, nil
+	}
+	var lineIDs, paymentIDs, entryIDs []string
+	for _, line := range proof.OutstandingLines {
+		lineIDs = append(lineIDs, line.ID)
+	}
+	for _, txn := range proof.Transactions {
+		if txn.MatchedPaymentID != nil {
+			paymentIDs = append(paymentIDs, *txn.MatchedPaymentID)
+		}
+		if txn.JournalEntryID != nil {
+			entryIDs = append(entryIDs, *txn.JournalEntryID)
+		}
+	}
+	if len(lineIDs)+len(paymentIDs)+len(entryIDs) == 0 {
+		return false, nil
+	}
+	db := s.db.WithContext(ctx)
+	visibleMatters, err := contacts.NewGORMRepository(db).VisibleMatterIDs(ctx, schema, tenantID, userID)
+	if err != nil {
+		return false, err
+	}
+	jeTbl, _ := database.QualifiedTable(schema, "journal_entries")
+	jelTbl, _ := database.QualifiedTable(schema, "journal_entry_lines")
+	payTbl, _ := database.QualifiedTable(schema, "payments")
+	allocTbl, _ := database.QualifiedTable(schema, "payment_allocations")
+	invTbl, _ := database.QualifiedTable(schema, "invoices")
+	entryMatters, err := accounting.EntryMattersSQL(schema, "j.tenant_id", "CASE WHEN j.source_type = 'VOID' THEN j.source_id ELSE j.id END")
+	if err != nil {
+		return false, err
+	}
+	// IN over an empty list is false in GORM; a never-matching ID keeps each branch valid.
+	none := []string{uuid.Nil.String()}
+	orNone := func(ids []string) []string {
+		if len(ids) == 0 {
+			return none
+		}
+		return ids
+	}
+	var hidden int64
+	err = db.Table(jeTbl+" AS j").
+		Where("j.tenant_id = ?", tenantID).
+		Where("j.id IN ? OR j.id IN (SELECT journal_entry_id FROM "+jelTbl+" WHERE tenant_id = ? AND id IN ?) OR j.id IN (SELECT journal_entry_id FROM "+payTbl+" WHERE tenant_id = ? AND id IN ?)",
+			orNone(entryIDs), tenantID, orNone(lineIDs), tenantID, orNone(paymentIDs)).
+		Where("EXISTS (SELECT 1 FROM ("+entryMatters+") m WHERE m.matter_id NOT IN (?))", visibleMatters).
+		Count(&hidden).Error
+	if err != nil {
+		return false, fmt.Errorf("check frozen proof journals: %w", err)
+	}
+	if hidden > 0 || len(paymentIDs) == 0 {
+		return hidden > 0, nil
+	}
+	err = db.Table(allocTbl+" AS a").
+		Joins("JOIN "+invTbl+" i ON i.id = a.invoice_id AND i.tenant_id = a.tenant_id").
+		Where("a.tenant_id = ? AND a.payment_id IN ? AND i.matter_id IS NOT NULL AND i.matter_id NOT IN (?)", tenantID, paymentIDs, visibleMatters).
+		Count(&hidden).Error
+	if err != nil {
+		return false, fmt.Errorf("check frozen proof allocations: %w", err)
+	}
+	return hidden > 0, nil
 }
 
 // PreviewReconciliation attaches the currently visible proof to an open statement.
