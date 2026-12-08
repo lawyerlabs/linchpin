@@ -47,6 +47,10 @@ const (
 	SourceTypeInvoice = "INVOICE"
 	// SourceTypePayment marks the posting of a payment. Only payments may set it.
 	SourceTypePayment = "PAYMENT"
+	// SourceTypeAssetDepreciation marks journal entries posted from fixed-asset depreciation.
+	SourceTypeAssetDepreciation = "ASSET_DEPRECIATION"
+	// SourceTypeAssetDisposal marks journal entries posted from fixed-asset disposals.
+	SourceTypeAssetDisposal = "ASSET_DISPOSAL"
 	// SourceTypeBankTransaction marks journal entries created by bank transaction categorization.
 	// Only the banking service may set it.
 	SourceTypeBankTransaction = "BANK_TRANSACTION"

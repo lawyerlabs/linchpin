@@ -42,6 +42,7 @@ func Module() moduleapi.Module {
 			{Label: "Quotes", Path: "/finance/quotes"},
 			{Label: "Invoices", Path: "/finance/invoices"},
 			{Label: "Payments", Path: "/finance/payments"},
+			{Label: "Fixed assets", Path: "/finance/assets"},
 			{Label: "Chart of accounts", Path: "/finance/accounts"},
 			{Label: "Journal", Path: "/finance/journal"},
 			{Label: "Trial balance", Path: "/finance/trial-balance"},
@@ -127,6 +128,20 @@ func Module() moduleapi.Module {
 			{Method: http.MethodGet, Path: "/reports/income-statement", Handler: ledger(incomeStatement), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/reports/general-ledger", Handler: ledger(generalLedger), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/ledger-checks", Handler: ledger(ledgerChecks), Permission: moduleapi.PermViewReports},
+			// --- assets ---
+			{Method: http.MethodGet, Path: "/asset-categories", Handler: ledger(listAssetCategories), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/asset-categories", Handler: ledger(createAssetCategory), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodGet, Path: "/asset-categories/{categoryID}", Handler: ledger(getAssetCategory), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodDelete, Path: "/asset-categories/{categoryID}", Handler: ledger(deleteAssetCategory), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodGet, Path: "/assets", Handler: ledger(listAssets), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPost, Path: "/assets", Handler: ledger(createAsset), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodGet, Path: "/assets/{assetID}", Handler: ledger(getAsset), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPut, Path: "/assets/{assetID}", Handler: ledger(updateAsset), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodDelete, Path: "/assets/{assetID}", Handler: ledger(deleteAsset), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodPost, Path: "/assets/{assetID}/activate", Handler: ledger(activateAsset), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodPost, Path: "/assets/{assetID}/dispose", Handler: ledger(disposeAsset), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodPost, Path: "/assets/{assetID}/depreciation", Handler: ledger(recordDepreciation), Permission: moduleapi.PermCreateEntries},
+			{Method: http.MethodGet, Path: "/assets/{assetID}/depreciation", Handler: ledger(getDepreciationHistory), Permission: moduleapi.PermViewReports},
 		},
 	}
 }

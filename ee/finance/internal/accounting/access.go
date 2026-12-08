@@ -18,12 +18,13 @@ var ErrReportAccess = errors.New("report access denied for restricted ledger ent
 // and payment postings, bank transaction categorizations, and the reversals that voiding creates
 // internally. Any other source links to a record Finance does not port yet. Such entries are
 // refused rather than guessed at.
-var ledgerOwnedSources = []string{"", SourceTypeJournalTemplate, SourceTypeInvoice, SourceTypePayment, SourceTypeBankTransaction, sourceTypeVoid}
+var ledgerOwnedSources = []string{"", SourceTypeJournalTemplate, SourceTypeInvoice, SourceTypePayment, SourceTypeBankTransaction, sourceTypeVoid, SourceTypeAssetDepreciation, SourceTypeAssetDisposal}
 
 // DocumentOwned reports whether a source type belongs to a document (invoice, payment or bank
 // transaction) whose routes alone may create, post or void its entries.
 func DocumentOwned(sourceType string) bool {
-	return sourceType == SourceTypeInvoice || sourceType == SourceTypePayment || sourceType == SourceTypeBankTransaction
+	return sourceType == SourceTypeInvoice || sourceType == SourceTypePayment || sourceType == SourceTypeBankTransaction ||
+		sourceType == SourceTypeAssetDepreciation || sourceType == SourceTypeAssetDisposal
 }
 
 // EntryMattersSQL is entryMattersSQL for other finance packages. The schema must be a valid
