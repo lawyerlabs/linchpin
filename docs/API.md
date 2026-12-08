@@ -63,9 +63,10 @@ Use `GET /tenants/{tenantID}/modules/finance/reports/{report}` with report permi
 
 - Booked: the receivables and payables open in aging at the cutoff, placed in the week of their due date. Overdue amounts fall in week 1; amounts due after week 13 are in `beyond_horizon`. `receivables` and `payables` show that `within_horizon + beyond_horizon` equals the aging total. Week `closing_cash` rolls forward booked flows only.
 - Expected business, current state (not as of the cutoff), reported in `expected_receipts`/`expected_payments` and added only to `closing_with_expected`:
-  - A scheduled recurring template's runs, issued on each run date and due `payment_terms_days` later. An overdue template catches up one run a day from the cutoff, as the scheduler does. No run is issued after `end_date`. A run's amount is computed from the template lines at its exchange rate.
-  - Draft invoices from a recurring template or a converted quote, at their due date. Once sent they are booked.
-- `undated`: accepted quotes not yet converted, approved expenses not yet posted, and active templates the scheduler skips because their matter schedule is unapproved. None has a reliable payment date, so none is placed in a week. Held templates (source not yet verified) are left out, as recurring hides them until verified.
+  - A scheduled recurring template's runs, issued on each run date and due `payment_terms_days` later. An overdue template catches up one run a day from the cutoff, as the scheduler does. No run is issued after `end_date`. A run's amount is computed from the template lines at its exchange rate, with each line's tax code at its rate on the run's issue date, as generation resolves it.
+  - Draft invoices from a recurring template or a converted quote, at their due date. Once sent they are booked, unless issued after the cutoff.
+  - Sent invoices issued after the cutoff, at their due date. Aging does not count them open at the cutoff.
+- `undated`: accepted quotes not yet converted, approved expenses not yet posted, and active templates the scheduler skips or cannot generate: their matter schedule is unapproved, or a line's tax code is inactive or not usable on the document. These are listed at the template's stored rates. None has a reliable payment date, so none is placed in a week. Held templates (source not yet verified) are left out, as recurring hides them until verified.
 
 Credit notes count negative. Add `format=table|csv|pdf|xlsx` for the report rows. If any restricted source would contribute, the whole response is refused with 403.
 
