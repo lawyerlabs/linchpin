@@ -9,6 +9,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
+	import * as NativeSelect from '#lib/components/ui/native-select/index.ts';
 	import * as Table from '#lib/components/ui/table/index.ts';
 
 	const reports = [
@@ -26,7 +27,9 @@
 	let slug = $state(reports[0].slug);
 	let selected = $derived(reports.find((report) => report.slug === slug)!);
 	let start = $state(getStartOfMonth());
-	let end = $state(getTodayISO());
+	let asOf = $state(getTodayISO());
+	let through = $state(getTodayISO());
+	let end = $derived(selected.range ? through : asOf);
 	let query = $derived(new URLSearchParams(selected.range ? { start_date: start, end_date: end } : { as_of_date: end }));
 	let path = $derived(tenant && end && (!selected.range || (start && start <= end))
 		? `${financeBase(tenant)}/reports/${slug}?${query}` : '');
@@ -76,14 +79,16 @@
 	<div class="flex flex-wrap items-end gap-4">
 		<Field.Field class="w-auto">
 			<Field.Label for="report-type">{m.financeReports_report()}</Field.Label>
-			<select id="report-type" class="h-9 rounded-md border bg-background px-3 text-sm" bind:value={slug}>
-				{#each reports as report (report.slug)}<option value={report.slug}>{report.label}</option>{/each}
-			</select>
+			<NativeSelect.Root id="report-type" bind:value={slug}>
+				{#each reports as report (report.slug)}<NativeSelect.Option value={report.slug}>{report.label}</NativeSelect.Option>{/each}
+			</NativeSelect.Root>
 		</Field.Field>
 		{#if selected.range}
-			<Field.Field class="w-auto"><Field.Label for="report-start">{m.matterActivity_from()}</Field.Label><Input id="report-start" type="date" bind:value={start} /></Field.Field>
+			<Field.Field class="w-auto"><Field.Label for="report-start">{m.common_from()}</Field.Label><Input id="report-start" type="date" bind:value={start} /></Field.Field>
+			<Field.Field class="w-auto"><Field.Label for="report-end">{m.matterActivity_through()}</Field.Label><Input id="report-end" type="date" bind:value={through} /></Field.Field>
+		{:else}
+			<Field.Field class="w-auto"><Field.Label for="report-as-of">{m.financeReports_asOf()}</Field.Label><Input id="report-as-of" type="date" bind:value={asOf} /></Field.Field>
 		{/if}
-		<Field.Field class="w-auto"><Field.Label for="report-end">{selected.range ? m.matterActivity_through() : m.financeReports_asOf()}</Field.Label><Input id="report-end" type="date" bind:value={end} /></Field.Field>
 	</div>
 	{#if error}<p role="alert" class="text-destructive">{error}</p>{/if}
 	{#if !tenant}<p>{m.financeReports_workspace()}</p>

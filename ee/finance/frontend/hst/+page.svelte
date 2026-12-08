@@ -400,18 +400,18 @@
 						<Table.Root>
 							<Table.Header><Table.Row>
 								<Table.Head>Entry</Table.Head><Table.Head>Date</Table.Head><Table.Head>Account</Table.Head>
-								<Table.Head>Tax code</Table.Head><Table.Head class="text-right">Debit</Table.Head><Table.Head class="text-right">Credit</Table.Head>
-								<Table.Head>Return line</Table.Head><Table.Head class="text-right">Contribution</Table.Head>
+								<Table.Head>Tax code</Table.Head><Table.Head>Source currency</Table.Head><Table.Head>Amount basis</Table.Head><Table.Head class="text-right">Debit</Table.Head><Table.Head class="text-right">Credit</Table.Head>
+								<Table.Head>Return line</Table.Head><Table.Head class="text-right">Base contribution</Table.Head>
 							</Table.Row></Table.Header>
 							<Table.Body>
 								{#each wp.sources as row (`${row.source_type}:${row.source_id}:${row.journal_line_id}`)}
 									<Table.Row>
 										<Table.Cell>{row.entry_number || 'Statement row'}</Table.Cell><Table.Cell>{row.entry_date}</Table.Cell>
-										<Table.Cell>{row.account_code}</Table.Cell><Table.Cell>{row.tax_code || '—'}</Table.Cell>
-										<Table.Cell class="text-right tabular-nums">{String(row.debit)} {row.currency}</Table.Cell>
-										<Table.Cell class="text-right tabular-nums">{String(row.credit)} {row.currency}</Table.Cell>
+										<Table.Cell>{row.account_code}</Table.Cell><Table.Cell>{row.tax_code || '—'}</Table.Cell><Table.Cell>{row.currency || '—'}</Table.Cell><Table.Cell>{row.source_type === 'UNRESOLVED_BANK' ? 'Statement currency' : 'Base currency'}</Table.Cell>
+										<Table.Cell class="text-right tabular-nums">{String(row.debit)}</Table.Cell>
+										<Table.Cell class="text-right tabular-nums">{String(row.credit)}</Table.Cell>
 										<Table.Cell>{row.return_line || '—'}</Table.Cell>
-										<Table.Cell class="text-right tabular-nums">{row.return_line ? `${String(row.contribution)} ${row.currency}` : '—'}</Table.Cell>
+										<Table.Cell class="text-right tabular-nums">{row.return_line ? String(row.contribution) : '—'}</Table.Cell>
 									</Table.Row>
 								{/each}
 							</Table.Body>
