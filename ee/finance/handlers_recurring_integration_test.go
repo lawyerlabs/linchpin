@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/accounting"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
@@ -425,4 +426,40 @@ func TestRecurringManualDueRollsBackUnexpectedLinkFailure(t *testing.T) {
 	var n int
 	require.NoError(t, e.db.Table(e.schema+".recurring_invoices").Where("id = ?", template.ID).Select("generated_count").Scan(&n).Error)
 	require.Zero(t, n)
+}
+
+// A bad line reports its 1-based index in both Create and Update, including inactive and foreign accounts.
+func TestRecurringRejectsBadSecondLine(t *testing.T) {
+	e := newLedgerEnv(t)
+	contactID, _ := e.seedClient(t, "CUSTOMER", nil)
+	revenue := e.rev
+	inactive := e.account("4990", "REVENUE")
+	status, body := e.do(http.MethodDelete, "/accounts/"+inactive, "")
+	require.Equal(t, http.StatusOK, status, string(body))
+
+	line := func(extra string) string {
+		return `{"description":"x","quantity":"1","unit_price":"10","tax_rate":"0"` + extra + `}`
+	}
+	withLines := func(second string) string {
+		return fmt.Sprintf(`{"name":"T","contact_id":%q,"frequency":"MONTHLY","start_date":"2026-01-01","lines":[%s,%s]}`,
+			contactID, line(`,"account_id":`+fmt.Sprintf("%q", revenue)), second)
+	}
+	for name, second := range map[string]string{
+		"inactive account": line(`,"account_id":` + fmt.Sprintf("%q", inactive)),
+		"unknown account":  line(`,"account_id":"` + uuid.NewString() + `"`),
+		"negative price":   `{"description":"x","quantity":"1","unit_price":"-1","tax_rate":"0"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			status, body := e.do(http.MethodPost, "/recurring-invoices", withLines(second))
+			require.Equal(t, http.StatusBadRequest, status, string(body))
+			require.Contains(t, string(body), "line 2:")
+		})
+	}
+	require.Equal(t, 0, e.countRows("recurring_invoices"))
+
+	ri := e.createRecurring(t, contactID, "2026-01-01")
+	update := `{"lines":[{"description":"x","quantity":"1","unit_price":"10","tax_rate":"0"},{"description":"y","quantity":"1","unit_price":"-5","tax_rate":"0"}]}`
+	status, body = e.do(http.MethodPut, "/recurring-invoices/"+ri.ID, update)
+	require.Equal(t, http.StatusBadRequest, status, string(body))
+	require.Contains(t, string(body), "line 2:")
 }

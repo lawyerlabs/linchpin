@@ -164,6 +164,7 @@ func Module() moduleapi.Module {
 			{Method: http.MethodGet, Path: "/reports/aged-receivables", Handler: ledger(agedReceivables), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/reports/aged-payables", Handler: ledger(agedPayables), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/reports/cash-flow", Handler: ledger(cashFlow), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodGet, Path: "/reports/cash-forecast", Handler: ledger(cashForecast), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/reports/contact-balances", Handler: ledger(contactBalances), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/contacts/{contactID}/statement", Handler: ledger(contactStatement), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodGet, Path: "/contacts/{contactID}/balance-confirmation", Handler: ledger(balanceConfirmation), Permission: moduleapi.PermViewReports},

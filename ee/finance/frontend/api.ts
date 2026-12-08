@@ -101,6 +101,26 @@ export interface FinanceDashboard {
 	restricted: DashboardSection[];
 }
 
+export interface CashForecastWeek {
+	week: number;
+	start_date: string;
+	end_date: string;
+	opening_cash: Money;
+	receipts: Money;
+	payments: Money;
+	expected_receipts: Money;
+	expected_payments: Money;
+	closing_cash: Money;
+	closing_with_expected: Money;
+}
+
+export interface CashForecast {
+	as_of_date: string;
+	currency: string;
+	opening_cash: Money;
+	weeks: CashForecastWeek[];
+}
+
 export interface TrialBalance {
 	as_of_date: string;
 	accounts: AccountBalance[];
@@ -493,6 +513,8 @@ export const financeApi = {
 
 	dashboard: (tenantId: string) =>
 		api.requestModule<FinanceDashboard>('GET', `${base(tenantId)}/dashboard`),
+	cashForecast: (tenantId: string, asOfDate: string) =>
+		api.requestModule<CashForecast>('GET', `${base(tenantId)}/reports/cash-forecast?as_of_date=${encodeURIComponent(asOfDate)}`),
 	trialBalance: (tenantId: string, asOfDate: string) =>
 		api.requestModule<TrialBalance>('GET', `${base(tenantId)}/reports/trial-balance?as_of_date=${encodeURIComponent(asOfDate)}`),
 

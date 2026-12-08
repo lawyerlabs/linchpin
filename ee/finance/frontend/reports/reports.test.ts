@@ -35,6 +35,14 @@ describe('Financial reports', () => {
 		}
 	});
 
+	it('shows the 13-week cash forecast as of a date', async () => {
+		render(ReportsPage);
+		await screen.findByText('123.45');
+		await fireEvent.change(screen.getByLabelText('Report'), { target: { value: 'cash-forecast' } });
+		await fireEvent.input(screen.getByLabelText('As of'), { target: { value: '2026-04-15' } });
+		await waitFor(() => expect(api.requestModule).toHaveBeenCalledWith('GET', '/api/v1/tenants/firm1/modules/finance/reports/cash-forecast?as_of_date=2026-04-15&format=table'));
+	});
+
 	it('drops a pending export and clears rows when the user leaves the firm', async () => {
 		let resolve!: (blob: Blob) => void;
 		vi.mocked(api.fetchModuleFile).mockReturnValue(new Promise<Blob>((done) => { resolve = done; }));
