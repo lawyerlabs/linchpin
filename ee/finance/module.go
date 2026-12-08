@@ -1,3 +1,7 @@
+// These files are governed by ee/LICENSE, not the Apache License. Use requires an official
+// Linchpin build with Finance enabled through the official LawyerLabs licensing service.
+// Removing or bypassing the license check is a breach of that license (ee/LICENSE section 7).
+
 package finance
 
 import (

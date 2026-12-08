@@ -212,7 +212,7 @@ setting `LINCHPIN_LICENSING_URL` or `LINCHPIN_LICENSING_PUBLIC_KEY` stops startu
 test and developer builds. `assistant` registers only `ee/assistant` (`internal/modules/imports_assistant.go`), so
 release images ship the assistant locked until email unlock and do not include Finance; `ee` builds still register
 both. The migrator carries the same tags so the assistant's migrations run. Use of the shipped assistant is licensed
-by ee/LICENSE section 6; bypassing the licence check voids that grant (section 7).
+by the ee/LICENSE section 6 module grant once the assistant is unlocked; bypassing the licence check voids that grant (section 7).
 
 ### Unlock ownership (2026-12-06)
 
