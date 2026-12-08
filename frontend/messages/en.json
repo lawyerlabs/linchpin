@@ -1388,6 +1388,8 @@
   "financeDashboard_description": "Description",
   "financeDashboard_amount": "Amount",
   "financeDashboard_noActivity": "No posted activity yet.",
+  "financeDashboard_restricted": "Hidden because it includes entries on matters you don't have access to.",
+  "financeDashboard_restrictedShort": "Restricted",
   "financeReports_contactBalances": "Contact balances",
   "financeReports_contactStatement": "Contact statement",
   "financeReports_balanceConfirmation": "Balance confirmation",
