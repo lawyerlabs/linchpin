@@ -17,10 +17,10 @@ import (
 
 func (a *cliApp) runHST(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New("tax hst requires list, prepare, get or approve")
+		return errors.New("hst requires list, prepare, get or approve")
 	}
 	action := args[0]
-	fs := flag.NewFlagSet("tax hst "+action, flag.ContinueOnError)
+	fs := flag.NewFlagSet("hst "+action, flag.ContinueOnError)
 	fs.SetOutput(a.stderr)
 	var id, input, note, output string
 	var csv bool
@@ -37,7 +37,7 @@ func (a *cliApp) runHST(ctx context.Context, args []string) error {
 			fs.StringVar(&note, "note", "", "Reviewer note")
 		}
 	default:
-		return fmt.Errorf("unknown tax hst subcommand %q", action)
+		return fmt.Errorf("unknown hst subcommand %q", action)
 	}
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
@@ -108,11 +108,11 @@ func (a *cliApp) runTax(ctx context.Context, args []string) error {
 
 func init() {
 	editionCLICommands = append(editionCLICommands, editionCLICommand{
-		names: []string{"tax"}, run: (*cliApp).runTax, help: []string{
-			"  tax hst list    List GST/HST workpapers",
-			"  tax hst prepare    Prepare a workpaper from a JSON request",
-			"  tax hst get    Read a workpaper or export CSV",
-			"  tax hst approve    Record approval of a workpaper",
+		names: []string{"hst"}, run: (*cliApp).runHST, help: []string{
+			"  hst list    List GST/HST workpapers (also tax hst list)",
+			"  hst prepare    Prepare a workpaper from a JSON request",
+			"  hst get    Read a workpaper or export CSV",
+			"  hst approve    Record approval of a workpaper",
 		},
-	})
+	}, editionCLICommand{names: []string{"tax"}, run: (*cliApp).runTax})
 }

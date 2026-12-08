@@ -839,11 +839,11 @@ func resolveKnownCLICommandPath(knownCommands map[string]bool, rawCommand string
 }
 
 var financeCLICommands = map[apiRoute]string{
-	{"GET", "/tax/hst/workpapers"}:                        "tax hst list",
-	{"POST", "/tax/hst/workpapers"}:                       "tax hst prepare",
-	{"GET", "/tax/hst/workpapers/{workpaperID}"}:          "tax hst get",
-	{"GET", "/tax/hst/workpapers/{workpaperID}/export"}:   "tax hst get",
-	{"POST", "/tax/hst/workpapers/{workpaperID}/approve"}: "tax hst approve",
+	{"GET", "/tax/hst/workpapers"}:                        "hst list",
+	{"POST", "/tax/hst/workpapers"}:                       "hst prepare",
+	{"GET", "/tax/hst/workpapers/{workpaperID}"}:          "hst get",
+	{"GET", "/tax/hst/workpapers/{workpaperID}/export"}:   "hst get",
+	{"POST", "/tax/hst/workpapers/{workpaperID}/approve"}: "hst approve",
 }
 
 func cliCommandForRoute(route apiRoute) (string, bool) {

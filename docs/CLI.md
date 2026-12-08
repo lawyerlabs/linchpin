@@ -87,11 +87,11 @@ Approving requires permission to manage Finance settings and a review note.
 <!-- Begin EE CLI examples -->
 
 ```bash
-oli tax hst list
-oli tax hst prepare --input ./workpaper.json
-oli tax hst get --id <workpaper-id>
-oli tax hst get --id <workpaper-id> --csv --output ./workpaper.csv
-oli tax hst approve --id <workpaper-id> --note "Reviewed supporting detail"
+oli hst list
+oli hst prepare --input ./workpaper.json
+oli hst get --id <workpaper-id>
+oli hst get --id <workpaper-id> --csv --output ./workpaper.csv
+oli hst approve --id <workpaper-id> --note "Reviewed supporting detail"
 ```
 
 <!-- End EE CLI examples -->
@@ -102,7 +102,7 @@ For a regular-method period, put a request such as the following in `workpaper.j
 {"period_start":"2026-10-01","period_end":"2026-12-31","method":"regular"}
 ```
 
-List, prepare, get and approve return JSON by default. Use `get --csv` to export the
+The earlier `tax hst` spelling remains available. List, prepare, get and approve return JSON by default. Use `get --csv` to export the
 workpaper and its supporting detail, and omit `--output` to write the CSV to stdout.
 
 ## Bootstrap a token
