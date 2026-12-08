@@ -67,20 +67,29 @@ func camtRowsFromEntry(statement camtStatement, entry camtEntry, entryNum int) (
 	}
 
 	// A batched entry splits into one row per detail only when every detail carries its own
-	// amount and they sum to the entry; otherwise it stays one row so money is never duplicated.
+	// amount in the entry currency and they sum to the entry; otherwise it stays one entry-level
+	// row so money is never duplicated or pinned on one detail's counterparty.
+	aggregate := []Row{camtRowFromDetail(statement, entry, camtTransactionDetails{}, date, amount)}
 	rows := make([]Row, 0, len(transactionDetails))
 	total := decimal.Zero
 	for _, detail := range transactionDetails {
-		detailAmount, err := camtParseAmount(firstNonEmpty(detail.AmountDetails.TransactionAmount.Amount.Value, detail.AmountDetails.InstructedAmount.Amount.Value), entry.CreditDebitIndicator)
+		detailAmt := detail.AmountDetails.TransactionAmount.Amount
+		if detailAmt.Value == "" {
+			detailAmt = detail.AmountDetails.InstructedAmount.Amount
+		}
+		if detailAmt.Currency != "" && entry.Amount.Currency != "" && detailAmt.Currency != entry.Amount.Currency {
+			return aggregate, nil
+		}
+		detailAmount, err := camtParseAmount(detailAmt.Value, entry.CreditDebitIndicator)
 		if err != nil || detailAmount == "" {
-			return []Row{camtRowFromDetail(statement, entry, transactionDetails[0], date, amount)}, nil
+			return aggregate, nil
 		}
 		d, _ := decimal.NewFromString(detailAmount)
 		total = total.Add(d)
 		rows = append(rows, camtRowFromDetail(statement, entry, detail, date, detailAmount))
 	}
 	if entryTotal, _ := decimal.NewFromString(amount); !total.Equal(entryTotal) {
-		return []Row{camtRowFromDetail(statement, entry, transactionDetails[0], date, amount)}, nil
+		return aggregate, nil
 	}
 	return rows, nil
 }

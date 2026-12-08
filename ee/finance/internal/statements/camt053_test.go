@@ -187,3 +187,16 @@ func TestCAMTEntryEdgeCases(t *testing.T) {
 	require.Len(t, rows, 1) // never duplicate the entry amount
 	assert.Equal(t, "-10", rows[0].Amount)
 }
+
+func TestCAMTForeignCurrencyDetailsStayAggregate(t *testing.T) {
+	d := func(v, c string) camtTransactionDetails {
+		return camtTransactionDetails{AmountDetails: camtAmountDetails{InstructedAmount: camtAmountWrapper{Amount: camtAmount{Value: v, Currency: c}}}, References: camtReferences{EndToEndID: "e2e-" + v}}
+	}
+	e := camtEntry{Amount: camtAmount{Value: "10.00", Currency: "CAD"}, CreditDebitIndicator: "CRDT", BookingDate: camtDateChoice{Date: "2026-02-03"}, AccountServicerReference: "batch-1",
+		EntryDetails: []camtEntryDetails{{TransactionDetails: []camtTransactionDetails{d("4.00", "USD"), d("6.00", "USD")}}}}
+	rows, err := camtRowsFromEntry(camtStatement{}, e, 1)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, "10", rows[0].Amount)
+	assert.NotContains(t, rows[0].Reference+rows[0].Description+rows[0].ExternalID, "e2e-")
+}
