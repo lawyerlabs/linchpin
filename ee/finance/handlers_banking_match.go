@@ -177,13 +177,23 @@ func listReconciliations(c *call, w http.ResponseWriter, r *http.Request) (int, 
 	return http.StatusOK, list, err
 }
 
-func createReconciliation(c *call, w http.ResponseWriter, r *http.Request) (int, any, error) {
+func saveDraftReconciliation(c *call, w http.ResponseWriter, r *http.Request) (int, any, error) {
 	var req banking.CreateReconciliationRequest
 	if err := decodeBody(w, r, &req); err != nil {
 		return 0, nil, err
 	}
-	rec, err := c.banking().CreateReconciliation(r.Context(), c.schema, c.tenantID, c.userID, &req)
-	return http.StatusCreated, rec, err
+	id := ""
+	status := http.StatusCreated
+	if r.Method == http.MethodPut {
+		var err error
+		id, err = pathUUID(r, "reconciliationID")
+		if err != nil {
+			return 0, nil, err
+		}
+		status = http.StatusOK
+	}
+	rec, err := c.banking().SaveDraftReconciliation(r.Context(), c.schema, c.tenantID, c.userID, id, &req)
+	return status, rec, err
 }
 
 func getReconciliation(c *call, w http.ResponseWriter, r *http.Request) (int, any, error) {
@@ -191,7 +201,10 @@ func getReconciliation(c *call, w http.ResponseWriter, r *http.Request) (int, an
 	if err != nil {
 		return 0, nil, err
 	}
-	rec, err := c.banking().GetReconciliation(r.Context(), c.schema, c.tenantID, id)
+	rec, err := c.banking().GetReconciliation(r.Context(), c.schema, c.tenantID, c.userID, id)
+	if err == nil && r.URL.Query().Get("preview") == "true" {
+		err = c.banking().PreviewReconciliation(r.Context(), c.schema, c.tenantID, c.userID, rec)
+	}
 	return http.StatusOK, rec, err
 }
 
