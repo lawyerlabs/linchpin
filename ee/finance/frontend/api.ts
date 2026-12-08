@@ -552,7 +552,7 @@ export const financeApi = {
 	rejectExpense: (tenantId: string, id: string, reason: string) =>
 		api.requestModule<Expense>('POST', `${base(tenantId)}/expenses/${encodeURIComponent(id)}/reject`, { reason }),
 	postExpense: (tenantId: string, id: string) =>
-		api.requestModule<Expense>('POST', `${base(tenantId)}/expenses/${encodeURIComponent(id)}/post`, {})
+		api.requestModule<Expense>('POST', `${base(tenantId)}/expenses/${encodeURIComponent(id)}/post`, {}),
 };
 
 // --- assets types ---
