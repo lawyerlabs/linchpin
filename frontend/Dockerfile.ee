@@ -1,0 +1,45 @@
+# ee frontend image: the practice app plus the Finance pages from ee/finance/frontend.
+# Build from the repository root: docker build -f frontend/Dockerfile.ee .
+# frontend/Dockerfile stays the core (practice-only) build.
+
+# Build stage. The repository layout is kept (/src/frontend beside /src/ee) so the Finance route link
+# that scripts/finance-edition.mjs creates resolves as it does in a checkout.
+FROM oven/bun:1-alpine AS builder
+
+WORKDIR /src/frontend
+
+COPY frontend/package.json frontend/bun.lock frontend/bunfig.toml ./
+COPY frontend/patches ./patches
+RUN bun install --frozen-lockfile
+
+COPY frontend/ ./
+COPY ee/finance/frontend /src/ee/finance/frontend
+RUN bun run build:ee
+
+# Runtime dependencies, as in frontend/Dockerfile.
+FROM oven/bun:1-alpine AS runtime-deps
+
+WORKDIR /app
+COPY frontend/package.json frontend/bun.lock frontend/bunfig.toml ./
+COPY frontend/patches ./patches
+RUN bun install --production --frozen-lockfile
+
+FROM node:22-alpine
+
+WORKDIR /app
+
+COPY --from=builder /src/frontend/build ./build
+COPY --from=builder /src/frontend/package.json ./
+COPY --from=runtime-deps /app/node_modules ./node_modules
+# The Finance pages are under ee/LICENSE.
+COPY LICENSE /app/licenses/LICENSE
+COPY ee/LICENSE /app/licenses/LICENSE-EE
+
+USER node
+
+EXPOSE 3000
+
+ENV NODE_ENV=production
+ENV PORT=3000
+
+CMD ["node", "build"]

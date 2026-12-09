@@ -23,7 +23,7 @@ func TestModuleDescriptorMigrations(t *testing.T) {
 		t.Fatalf("shared SQL = %v, %v; want none", shared, err)
 	}
 	tenant, err := fs.Glob(m.TenantMigrations, "*.sql")
-	want := []string{"001_ledger.sql", "002_tax_codes.sql", "003_invoices.sql", "004_payments.sql", "005_banking.sql", "006_hst.sql", "007_quotes.sql", "008_expenses.sql", "009_assets.sql", "010_recurring.sql", "011_recurring_scheduler.sql", "012_recurring_amounts.sql", "013_finance_import_records.sql"}
+	want := []string{"001_ledger.sql", "002_tax_codes.sql", "003_invoices.sql", "004_payments.sql", "005_banking.sql", "006_hst.sql", "007_quotes.sql", "008_expenses.sql", "009_assets.sql", "010_recurring.sql", "011_recurring_scheduler.sql", "012_recurring_amounts.sql", "013_finance_import_records.sql", "014_expense_receipts.sql"}
 	if err != nil || !slices.Equal(tenant, want) {
 		t.Fatalf("tenant SQL = %v, %v; want %v", tenant, err, want)
 	}
@@ -32,7 +32,7 @@ func TestModuleDescriptorMigrations(t *testing.T) {
 func TestModuleRoutesUsePermittedValues(t *testing.T) {
 	for _, r := range Module().Routes {
 		switch r.Permission {
-		case moduleapi.PermViewReports, moduleapi.PermCreateEntries, moduleapi.PermManageSettings:
+		case moduleapi.PermViewReports, moduleapi.PermCreateEntries, moduleapi.PermApproveEntries, moduleapi.PermManageSettings:
 		default:
 			t.Errorf("route %s %s has permission %q", r.Method, r.Path, r.Permission)
 		}

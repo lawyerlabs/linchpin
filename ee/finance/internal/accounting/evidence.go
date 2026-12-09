@@ -64,16 +64,8 @@ func (s *Service) AttachEvidence(ctx context.Context, schemaName, tenantID, user
 		if err := s.repo.LockEntryMatters(ctx, schemaName, tenantID, userID, entryID); err != nil {
 			return err
 		}
-		doc, err := s.repo.LockEvidenceDocument(ctx, schemaName, tenantID, documentID)
+		doc, err := s.lockMatterDocument(ctx, schemaName, tenantID, userID, documentID)
 		if err != nil {
-			return err
-		}
-		if doc.EntityType != "matter" {
-			return ErrUnsupportedEvidenceEntity
-		}
-		// Authorize the matter before any document-specific check, so a restricted document's
-		// review status and type are not revealed.
-		if err := s.repo.LockWritableMatter(ctx, schemaName, tenantID, doc.EntityID, userID); err != nil {
 			return err
 		}
 		if doc.ReviewStatus != "APPROVED" || !containsString(evidenceDocumentTypes, doc.DocumentType) {
@@ -83,6 +75,46 @@ func (s *Service) AttachEvidence(ctx context.Context, schemaName, tenantID, user
 		return err
 	})
 	return out, err
+}
+
+// lockMatterDocument locks a matter-bound document and takes the core write lock on its matter.
+// The matter is authorized before any document-specific check, so a restricted document's review
+// status and type are not revealed.
+func (s *Service) lockMatterDocument(ctx context.Context, schemaName, tenantID, userID, documentID string) (*documentRef, error) {
+	doc, err := s.repo.LockEvidenceDocument(ctx, schemaName, tenantID, documentID)
+	if err != nil {
+		return nil, err
+	}
+	if doc.EntityType != "matter" {
+		return nil, ErrUnsupportedEvidenceEntity
+	}
+	if err := s.repo.LockWritableMatter(ctx, schemaName, tenantID, doc.EntityID, userID); err != nil {
+		return nil, err
+	}
+	return doc, nil
+}
+
+// LockReceiptDocument applies the evidence access rule to an expense receipt and returns the
+// document's matter. Unlike evidence it needs no review approval. Every refusal (missing, not
+// matter-bound, or a matter the actor cannot write) is ErrDocumentNotFound, so a restricted
+// document's existence is not revealed.
+func (s *Service) LockReceiptDocument(ctx context.Context, schemaName, tenantID, userID, documentID string) (string, error) {
+	if err := validateUUIDs(map[string]string{"document_id": documentID}); err != nil {
+		return "", err
+	}
+	doc, err := s.lockMatterDocument(ctx, schemaName, tenantID, userID, documentID)
+	if errors.Is(err, ErrUnsupportedEvidenceEntity) || errors.Is(err, contacts.ErrMatterNotFound) {
+		return "", ErrDocumentNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	return doc.EntityID, nil
+}
+
+// LockWritableMatter takes the core write lock on a matter for the actor in the caller's transaction.
+func (s *Service) LockWritableMatter(ctx context.Context, schemaName, tenantID, matterID, userID string) error {
+	return s.repo.LockWritableMatter(ctx, schemaName, tenantID, matterID, userID)
 }
 
 // ListEvidence returns the documents linked to an entry that the actor can see. A link whose matter

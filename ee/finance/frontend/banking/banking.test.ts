@@ -120,6 +120,18 @@ describe('finance banking page', () => {
 		expect(mock.completeReconciliation).toHaveBeenCalledWith('t1', 'rec', ['line']);
 	});
 
+	it('does not offer completion to an accountant', async () => {
+		tenantRole.set('accountant');
+		mock.reconciliations.mockResolvedValue([open]);
+		mock.previewReconciliation.mockResolvedValue({ ...open, statement_proof: {
+			ledger_balance: '150', activity: '150', transactions: [{ ...transaction, status: 'MATCHED' }], outstanding_lines: []
+		} });
+		render(Banking);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Review statement proof' }));
+		expect(await screen.findByText(/Only an owner or admin can post/)).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Complete reconciliation' })).toBeNull();
+	});
+
 	it('uses the previous closing balance as an editable decimal string', async () => {
 		mock.reconciliations.mockResolvedValue([{ ...open, status: 'COMPLETED', closing_balance: new Decimal('150.25') }]);
 		mock.createReconciliation.mockResolvedValue(open);

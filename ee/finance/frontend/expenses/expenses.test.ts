@@ -3,18 +3,23 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/sv
 import { page } from '$app/state';
 import Decimal from 'decimal.js';
 
-const { financeMock } = vi.hoisted(() => ({
+const { financeMock, apiMock } = vi.hoisted(() => ({
 	financeMock: {
 		listExpenses: vi.fn(),
 		createExpense: vi.fn(),
 		submitExpense: vi.fn(),
 		approveExpense: vi.fn(),
 		rejectExpense: vi.fn(),
-		postExpense: vi.fn()
-	}
+		postExpense: vi.fn(),
+		listExpenseReceipts: vi.fn(),
+		attachExpenseReceipt: vi.fn(),
+		detachExpenseReceipt: vi.fn()
+	},
+	apiMock: { listFiles: vi.fn(), downloadModuleFile: vi.fn() }
 }));
 
 vi.mock('../api.ts', () => ({ financeApi: financeMock }));
+vi.mock('#lib/api.ts', () => ({ api: apiMock }));
 
 import ExpensesPage from './+page.svelte';
 import { tenantRole } from '#lib/stores/role.ts';
@@ -144,9 +149,84 @@ describe('Finance expenses page', () => {
 		await waitFor(() => expect(screen.getByText('Posted')).toBeVisible());
 	});
 
+	it('does not offer an accountant approve, reject or post', async () => {
+		tenantRole.set('accountant');
+		financeMock.listExpenses.mockResolvedValue([makeExpense({ status: 'SUBMITTED' }), makeExpense({ id: 'e2', expense_number: 'EXP-00002', status: 'APPROVED' })]);
+		render(ExpensesPage);
+		await screen.findByText('EXP-00001');
+		expect(screen.queryByRole('button', { name: 'Approve EXP-00001' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Post EXP-00002' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Reject EXP-00001' })).toBeNull();
+		expect(screen.getAllByText(/Only an owner or admin can post/)).toHaveLength(2);
+	});
+
 	it('shows empty state when no expenses', async () => {
 		financeMock.listExpenses.mockResolvedValue([]);
 		render(ExpensesPage);
 		expect(await screen.findByText('No expenses yet.')).toBeVisible();
+	});
+
+	describe('receipts', () => {
+		const receipt = { expense_id: 'e1', document_id: 'd1', matter_id: 'm1', file_name: 'taxi.pdf', linked_by: 'u1', linked_at: '2026-11-01T00:00:00Z' };
+		const file = (id: string, name: string, type = 'matter') =>
+			({ id, file_name: name, content_type: 'application/pdf', file_size: 1, created_at: '', can_share: true, scopes: [{ type, id: 'm1', name: 'Matter', can_unshare: false }] });
+
+		beforeEach(() => {
+			financeMock.listExpenseReceipts.mockResolvedValue([receipt]);
+			apiMock.listFiles.mockResolvedValue([file('d1', 'taxi.pdf'), file('d2', 'hotel.pdf'), file('d3', 'task.pdf', 'task')]);
+		});
+
+		it('lists receipts and opens them through the core file route', async () => {
+			render(ExpensesPage);
+			await fireEvent.click(await screen.findByRole('button', { name: 'Receipts EXP-00001' }));
+			expect(financeMock.listExpenseReceipts).toHaveBeenCalledWith('t1', 'e1');
+			await fireEvent.click(await screen.findByRole('button', { name: 'Download taxi.pdf' }));
+			expect(apiMock.downloadModuleFile).toHaveBeenCalledWith('/api/v1/tenants/t1/files/d1/download', 'taxi.pdf');
+		});
+
+		it('attaches an existing matter document not yet linked', async () => {
+			financeMock.attachExpenseReceipt.mockResolvedValue({ ...receipt, document_id: 'd2', file_name: 'hotel.pdf' });
+			render(ExpensesPage);
+			await fireEvent.click(await screen.findByRole('button', { name: 'Receipts EXP-00001' }));
+			const select = await screen.findByLabelText('Attach matter document') as HTMLSelectElement;
+			await waitFor(() => expect([...select.options].map((o) => o.value)).toEqual(['', 'd2']));
+			await fireEvent.change(select, { target: { value: 'd2' } });
+			await fireEvent.submit(select.closest('form') as HTMLFormElement);
+			expect(financeMock.attachExpenseReceipt).toHaveBeenCalledWith('t1', 'e1', 'd2');
+			expect(await screen.findByRole('button', { name: 'Download hotel.pdf' })).toBeVisible();
+		});
+
+		it('detaches while unposted and shows a refusal', async () => {
+			financeMock.detachExpenseReceipt.mockResolvedValue(undefined);
+			render(ExpensesPage);
+			await fireEvent.click(await screen.findByRole('button', { name: 'Receipts EXP-00001' }));
+			await fireEvent.click(await screen.findByRole('button', { name: 'Detach taxi.pdf' }));
+			expect(financeMock.detachExpenseReceipt).toHaveBeenCalledWith('t1', 'e1', 'd1');
+			await waitFor(() => expect(screen.queryByRole('button', { name: 'Download taxi.pdf' })).toBeNull());
+
+			financeMock.attachExpenseReceipt.mockRejectedValue(new Error('Receipt could not be attached'));
+			const select = screen.getByLabelText('Attach matter document') as HTMLSelectElement;
+			await fireEvent.change(select, { target: { value: 'd2' } });
+			await fireEvent.submit(select.closest('form') as HTMLFormElement);
+			expect(await screen.findByText('Receipt could not be attached')).toBeVisible();
+		});
+
+		it('hides detach on a posted expense and attach for viewers', async () => {
+			financeMock.listExpenses.mockResolvedValue([makeExpense({ status: 'POSTED' })]);
+			render(ExpensesPage);
+			await fireEvent.click(await screen.findByRole('button', { name: 'Receipts EXP-00001' }));
+			expect(await screen.findByRole('button', { name: 'Download taxi.pdf' })).toBeVisible();
+			expect(screen.queryByRole('button', { name: 'Detach taxi.pdf' })).toBeNull();
+			expect(screen.getByLabelText('Attach matter document')).toBeTruthy();
+			cleanup();
+			apiMock.listFiles.mockClear();
+
+			tenantRole.set('viewer');
+			render(ExpensesPage);
+			await fireEvent.click(await screen.findByRole('button', { name: 'Receipts EXP-00001' }));
+			expect(await screen.findByRole('button', { name: 'Download taxi.pdf' })).toBeVisible();
+			expect(screen.queryByLabelText('Attach matter document')).toBeNull();
+			expect(apiMock.listFiles).not.toHaveBeenCalled();
+		});
 	});
 });

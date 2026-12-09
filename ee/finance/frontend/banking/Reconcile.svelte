@@ -5,9 +5,10 @@
 	import { parseApiError } from '#lib/utils/tenant.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { bankingApi, type BankAccount, type Reconciliation } from './api.ts';
+	import { approvalNeeded } from '../access.ts';
 
-	let { tenant, account, writable, revision, oncomplete }: {
-		tenant: string; account: BankAccount; writable: boolean; revision: number; oncomplete: () => Promise<void>;
+	let { tenant, account, writable, approvable = false, revision, oncomplete }: {
+		tenant: string; account: BankAccount; writable: boolean; approvable?: boolean; revision: number; oncomplete: () => Promise<void>;
 	} = $props();
 
 	let entries = $state<Reconciliation[]>([]);
@@ -105,7 +106,7 @@
 	}
 
 	async function complete() {
-		if (!statement || !writable || busy || !canComplete) return;
+		if (!statement || !writable || !approvable || busy || !canComplete) return;
 		busy = true;
 		error = '';
 		notice = '';
@@ -188,8 +189,10 @@
 				{/each}
 			</fieldset>
 		{/if}
-		{#if writable}
+		{#if writable && approvable}
 			<Button onclick={complete} disabled={busy || !canComplete}>{m.financeBanking_complete()}</Button>
+		{:else if writable}
+			<p class="text-sm text-muted-foreground">{approvalNeeded}</p>
 		{/if}
 	{/if}
 	{#if last}

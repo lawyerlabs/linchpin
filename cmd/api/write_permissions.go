@@ -16,8 +16,9 @@ type writeRule struct {
 	exempt bool // handler enforces its own checks, or the route is user self-service
 }
 
-func canCreateEntriesRule(p tenant.RolePermissions) bool { return p.CanCreateEntries }
-func canViewReportsRule(p tenant.RolePermissions) bool   { return p.CanViewReports }
+func canCreateEntriesRule(p tenant.RolePermissions) bool  { return p.CanCreateEntries }
+func canApproveEntriesRule(p tenant.RolePermissions) bool { return p.CanApproveEntries }
+func canViewReportsRule(p tenant.RolePermissions) bool    { return p.CanViewReports }
 
 // exemptSegments are tenant resources whose handlers enforce their own authorization
 // (invitations, user admin) or that are the caller's own self-service.

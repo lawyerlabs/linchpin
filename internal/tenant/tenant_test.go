@@ -161,12 +161,14 @@ func TestGetRolePermissions(t *testing.T) {
 		canManageUsers    bool
 		canManageSettings bool
 		canViewReports    bool
+		canCreateEntries  bool
+		canApproveEntries bool
 	}{
-		{RoleOwner, true, true, true},
-		{RoleAdmin, true, true, true},
-		{RoleAccountant, false, false, true},
-		{RoleViewer, false, false, true},
-		{"unknown", false, false, false},
+		{RoleOwner, true, true, true, true, true},
+		{RoleAdmin, true, true, true, true, true},
+		{RoleAccountant, false, false, true, true, false},
+		{RoleViewer, false, false, true, false, false},
+		{"unknown", false, false, false, false, false},
 	}
 
 	for _, tt := range tests {
@@ -175,6 +177,8 @@ func TestGetRolePermissions(t *testing.T) {
 			assert.Equal(t, tt.canManageUsers, perms.CanManageUsers)
 			assert.Equal(t, tt.canManageSettings, perms.CanManageSettings)
 			assert.Equal(t, tt.canViewReports, perms.CanViewReports)
+			assert.Equal(t, tt.canCreateEntries, perms.CanCreateEntries)
+			assert.Equal(t, tt.canApproveEntries, perms.CanApproveEntries, "approve_entries is owner and admin only")
 		})
 	}
 }

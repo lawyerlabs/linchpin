@@ -55,8 +55,8 @@ Every firm is a tenant in its own PostgreSQL schema. A firm can run Linchpin on 
 | Edition | Build | Contains |
 | --- | --- | --- |
 | Core | default (`go build ./cmd/api`) | Practice core only. No `ee/` code. |
-| Official release | `-tags "official assistant"` (release images and binaries) | Core plus the AI assistant from `ee/assistant`, locked until an admin unlocks it by email. No Finance. |
-| ee | `-tags ee` (`make build-ee`) | Core plus `ee/assistant` and Finance from `ee/finance`. |
+| Official release | `-tags "official ee"` (release images and binaries) | Core plus the AI assistant and Finance (Beta) from `ee/`, each locked until licensed: the assistant by email unlock, Finance by a paid entitlement. |
+| ee | `-tags ee` (`make build-ee`) | Core plus `ee/assistant` and Finance from `ee/finance`, for development and tests. |
 
 Code under `ee/` is covered by [ee/LICENSE](ee/LICENSE), not Apache 2.0. See [License](#license).
 

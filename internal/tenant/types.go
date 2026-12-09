@@ -152,6 +152,11 @@ type RolePermissions struct {
 	CanManageUsers    bool
 	CanManageSettings bool
 	CanCreateEntries  bool
+	// CanApproveEntries finalizes the ledger: posting and voiding manual journal entries,
+	// approving and posting expenses, completing reconciliations, closing and reopening
+	// periods, and applying the ledger backfill. Kept apart from CanCreateEntries so the
+	// person who records an entry is not the only one who can make it final.
+	CanApproveEntries bool
 	CanViewReports    bool
 	CanManageContacts bool
 }
@@ -164,6 +169,7 @@ func GetRolePermissions(role string) RolePermissions {
 			CanManageUsers:    true,
 			CanManageSettings: true,
 			CanCreateEntries:  true,
+			CanApproveEntries: true,
 			CanViewReports:    true,
 			CanManageContacts: true,
 		}

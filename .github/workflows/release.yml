@@ -64,29 +64,31 @@ jobs:
           mkdir -p dist
 
           # Linux AMD64
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags "official assistant" -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-linux-amd64 ./cmd/api
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags "official assistant" -ldflags="-w -s" -o dist/migrate-linux-amd64 ./cmd/migrate
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags "official ee" -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-linux-amd64 ./cmd/api
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags "official ee" -ldflags="-w -s" -o dist/migrate-linux-amd64 ./cmd/migrate
 
           # Linux ARM64
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags "official assistant" -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-linux-arm64 ./cmd/api
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags "official assistant" -ldflags="-w -s" -o dist/migrate-linux-arm64 ./cmd/migrate
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags "official ee" -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-linux-arm64 ./cmd/api
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags "official ee" -ldflags="-w -s" -o dist/migrate-linux-arm64 ./cmd/migrate
 
           # macOS AMD64
-          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -tags "official assistant" -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-darwin-amd64 ./cmd/api
-          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -tags "official assistant" -ldflags="-w -s" -o dist/migrate-darwin-amd64 ./cmd/migrate
+          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -tags "official ee" -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-darwin-amd64 ./cmd/api
+          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -tags "official ee" -ldflags="-w -s" -o dist/migrate-darwin-amd64 ./cmd/migrate
 
           # macOS ARM64
-          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -tags "official assistant" -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-darwin-arm64 ./cmd/api
-          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -tags "official assistant" -ldflags="-w -s" -o dist/migrate-darwin-arm64 ./cmd/migrate
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -tags "official ee" -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-darwin-arm64 ./cmd/api
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -tags "official ee" -ldflags="-w -s" -o dist/migrate-darwin-arm64 ./cmd/migrate
 
       - name: Create release archives
         run: |
-          # The binaries include ee/assistant, so archives carry its licence beside the root one.
+          # The binaries include the ee modules, so archives carry the ee licence beside the root one,
+          # and the font licence for the Newsreader fonts embedded in the Finance PDFs.
           cp ee/LICENSE dist/LICENSE-EE
+          cp ee/finance/internal/pdf/fonts/OFL.txt dist/LICENSE-FONT-NEWSREADER
           for file in dist/linchpin-*; do
             platform="${file#dist/linchpin-}"
             tar -czf "dist/linchpin-$platform.tar.gz" \
-              -C "$PWD/dist" "linchpin-$platform" "migrate-$platform" LICENSE-EE \
+              -C "$PWD/dist" "linchpin-$platform" "migrate-$platform" LICENSE-EE LICENSE-FONT-NEWSREADER \
               -C "$PWD" migrations LICENSE
           done
 
@@ -145,7 +147,9 @@ jobs:
         if: contains(github.ref_name, '-rc.')
         uses: docker/build-push-action@v6
         with:
-          context: frontend
+          # The ee frontend links the Finance pages from ee/finance/frontend, so it builds from the repo root.
+          context: .
+          file: frontend/Dockerfile.ee
           push: true
           tags: ${{ steps.meta-frontend.outputs.tags }}
           labels: ${{ steps.meta-frontend.outputs.labels }}

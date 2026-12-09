@@ -120,6 +120,11 @@ func backfillLedger(c *call, w http.ResponseWriter, r *http.Request) (int, any, 
 	if err := c.svc.RequireSettingsPermission(ctx, c.schema, c.tenantID, c.userID); err != nil {
 		return 0, nil, err
 	}
+	if req.Apply {
+		if err := c.svc.RequireApprovePermission(ctx, c.schema, c.tenantID, c.userID); err != nil {
+			return 0, nil, err
+		}
+	}
 	settings, err := c.svc.GetSettings(ctx, c.schema, c.tenantID)
 	if err != nil {
 		return 0, nil, err

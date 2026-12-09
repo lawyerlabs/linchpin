@@ -17,7 +17,7 @@ func listExpenses(c *call, w http.ResponseWriter, r *http.Request) (int, any, er
 	if err != nil {
 		return 0, nil, err
 	}
-	list, err := c.expenses().List(r.Context(), c.schema, c.tenantID, expenses.Filter{Status: status, Limit: limit})
+	list, err := c.expenses().List(r.Context(), c.schema, c.tenantID, c.userID, expenses.Filter{Status: status, Limit: limit})
 	return http.StatusOK, list, err
 }
 
@@ -26,7 +26,7 @@ func getExpense(c *call, w http.ResponseWriter, r *http.Request) (int, any, erro
 	if err != nil {
 		return 0, nil, err
 	}
-	e, err := c.expenses().Get(r.Context(), c.schema, c.tenantID, id, false)
+	e, err := c.expenses().Get(r.Context(), c.schema, c.tenantID, c.userID, id, false)
 	return http.StatusOK, e, err
 }
 
@@ -90,4 +90,45 @@ func postExpense(c *call, w http.ResponseWriter, r *http.Request) (int, any, err
 	}
 	e, err := c.expenses().Post(r.Context(), c.schema, c.tenantID, id, c.userID)
 	return http.StatusOK, e, err
+}
+
+func listExpenseReceipts(c *call, w http.ResponseWriter, r *http.Request) (int, any, error) {
+	id, err := pathUUID(r, "expenseID")
+	if err != nil {
+		return 0, nil, err
+	}
+	list, err := c.expenses().ListReceipts(r.Context(), c.schema, c.tenantID, c.userID, id)
+	return http.StatusOK, list, err
+}
+
+func attachExpenseReceipt(c *call, w http.ResponseWriter, r *http.Request) (int, any, error) {
+	id, err := pathUUID(r, "expenseID")
+	if err != nil {
+		return 0, nil, err
+	}
+	var body evidenceBody
+	if err := decodeBody(w, r, &body); err != nil {
+		return 0, nil, err
+	}
+	documentID, err := parseUUID("document_id", body.DocumentID)
+	if err != nil {
+		return 0, nil, err
+	}
+	receipt, err := c.expenses().AttachReceipt(r.Context(), c.schema, c.tenantID, c.userID, id, documentID)
+	return http.StatusCreated, receipt, err
+}
+
+func detachExpenseReceipt(c *call, w http.ResponseWriter, r *http.Request) (int, any, error) {
+	id, err := pathUUID(r, "expenseID")
+	if err != nil {
+		return 0, nil, err
+	}
+	documentID, err := pathUUID(r, "documentID")
+	if err != nil {
+		return 0, nil, err
+	}
+	if err := c.expenses().DetachReceipt(r.Context(), c.schema, c.tenantID, c.userID, id, documentID); err != nil {
+		return 0, nil, err
+	}
+	return http.StatusNoContent, nil, nil
 }

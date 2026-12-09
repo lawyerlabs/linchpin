@@ -1,22 +1,23 @@
 # Finance edition artifacts
 
-Finance (`ee/finance`, ADR-013) ships only in the **ee edition**. This page records which artifacts carry it and the smoke evidence for #80. Publishing an ee artifact is a separate release action, gated on the Enterprise Edition licence review (#81).
+Finance (`ee/finance`, ADR-013) is in Beta. It ships in the official release images and binaries, which build with `-tags "official ee"`, and stays locked until the workspace has a paid entitlement. The core edition does not include it. This page records which artifacts carry it and the smoke evidence for #80.
 
 ## Which artifacts carry Finance
 
 | Artifact | Built by | Build tags | Finance |
 | --- | --- | --- | --- |
-| Release API image (`ghcr.io/…/api`) | `release.yml`, root `Dockerfile` | `official assistant` | No |
-| Release binaries (linux/darwin, amd64/arm64) | `release.yml` | `official assistant` | No |
-| Frontend image | `frontend/Dockerfile` (`bun run build`) | core | No |
+| **Release API image** (`ghcr.io/…/api`) | `release.yml`, root `Dockerfile` | `official ee` | **Yes**, locked until entitled |
+| **Release binaries** (linux/darwin, amd64/arm64) | `release.yml` | `official ee` | **Yes**, locked until entitled; archives add `LICENSE-FONT-NEWSREADER` |
+| **Release frontend image** | `release.yml`, `frontend/Dockerfile.ee` (`bun run build:ee`) | ee | **Yes**: Finance pages under `/finance` |
+| Core frontend image | `frontend/Dockerfile` (`bun run build`) | core | No |
 | Core edition archive | `scripts/build-edition.sh OUT VERSION core` | none | No |
 | **ee edition archive** | `scripts/build-edition.sh OUT VERSION ee` | `ee` | **Yes**: `api`, `migrate`, `LICENSE-EE`, `LICENSE-FONT-NEWSREADER`, `EDITION`, audit copies of module SQL in `modules/` |
 | **ee frontend build** | `bun run build:ee` | ee | **Yes**: Finance pages under `/finance` |
 | **ee CLI** | `make build-ee-cli` (`bin/ee/oli`) | `ee` | **Yes**: `ledger`, `banking`, `hst`, `taxcodes` |
 
-`module-editions.yml` builds both archives on every relevant pull request and uploads them as workflow artifacts, but nothing publishes the ee edition yet. There is no ee Docker image.
+`module-editions.yml` builds both archives on every relevant pull request and uploads them as workflow artifacts. Releases publish the official images and binaries; there is no separate ee archive.
 
-Finance is a paid module. An ee install lists Finance, but it cannot be enabled without an installation credential (operator entitlement or a signed licence file), and its routes return 404 until it is enabled.
+Finance is a paid module. An official or ee install lists Finance, but it cannot be enabled without an installation credential (operator entitlement or a signed licence file), and its routes return 404 until it is enabled. Credential issuance for paying customers is not built yet, so no release install can enable Finance today.
 
 ## Smoke test
 
@@ -51,7 +52,7 @@ ok-all
 
 `scripts/test-build-edition` also passes at this commit (archive contents, checksums, no Finance strings in the core binary).
 
-## Before publishing an ee artifact
+## Still open
 
-- Complete the Enterprise Edition licence review (#81).
-- Decide the distribution channel (a release-attached archive, an ee image, or both) and add it to `release.yml`. The image path needs an ee variant of the root `Dockerfile` with `-tags "official ee"` and the `bun run build:ee` frontend.
+- The Enterprise Edition licence update (#81) must merge before the first release that includes Finance.
+- Issuing paid Finance credentials to customers.

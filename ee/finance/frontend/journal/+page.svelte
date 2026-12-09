@@ -7,7 +7,7 @@
 	import { writableModules } from '#lib/stores/moduleWrite.ts';
 	import { journalProposalHandoff } from '#lib/stores/journalProposal.ts';
 	import * as m from '#lib/paraglide/messages.js';
-	import { canWriteFinance, parseAmount } from '../access.ts';
+	import { approvalNeeded, canApproveFinance, canWriteFinance, parseAmount } from '../access.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
@@ -23,6 +23,7 @@
 	let isLoading = $state(true);
 	// Server checks every write. Expired receipts are readable, so hide controls unless the module is writable.
 	let canEdit = $derived(canWriteFinance($tenantRole, $writableModules));
+	let canApprove = $derived(canApproveFinance($tenantRole, $writableModules));
 
 	let entryDate = $state(new Date().toISOString().slice(0, 10));
 	let description = $state('');
@@ -294,7 +295,9 @@
 						<Table.Cell>{entry.status}</Table.Cell>
 						{#if canEdit}
 							<Table.Cell>
-								{#if entry.status === 'DRAFT'}
+								{#if !canApprove && (entry.status === 'DRAFT' || entry.status === 'POSTED')}
+									<p class="text-sm text-muted-foreground">{approvalNeeded}</p>
+								{:else if entry.status === 'DRAFT'}
 									<Field.Field>
 										<Field.Label for={`reason-${entry.id}`}>Reason</Field.Label>
 										<Input id={`reason-${entry.id}`} bind:value={actionReason[entry.id]} />
