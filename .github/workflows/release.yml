@@ -13,6 +13,9 @@ env:
 jobs:
   release:
     runs-on: [self-hosted, linux, local-ci]
+    # A maintainer approves each run in the release environment before it builds, publishes images or reads its
+    # secrets. The environment only accepts v* tags.
+    environment: release
     timeout-minutes: 90
     permissions:
       pull-requests: read
@@ -242,9 +245,23 @@ jobs:
           grep -q "STAMPED_RELEASE=\"${GITHUB_REF_NAME}\"" dist/selfhost/install.sh
           (cd dist/selfhost && sha256sum docker-compose.yml serve.json install.sh update.sh > SHA256SUMS)
 
+      # A run that failed after creating its draft leaves that draft behind; remove it so a rerun starts clean.
+      # Only a draft is deleted, never a published release, and the tag stays.
+      - name: Remove an unfinished draft from an earlier attempt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ $(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft -q .isDraft 2>/dev/null) == true ]]; then
+            gh release delete "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --yes
+          fi
+
+      # The release is created as a draft with every file attached, then published in one step. Installs that follow
+      # releases/latest never see a release with files still uploading, and immutable releases (which refuse uploads
+      # after publishing) work.
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          draft: true
           files: |
             dist/*.tar.gz
             dist/images.env
@@ -253,6 +270,11 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-') }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
 
   # Updates the owner's own servers to a stable release, one at a time in LINCHPIN_FLEET order, and stops at the first
   # failure. Candidates are proven on the demo before a stable tag can exist, so they never reach this job.
