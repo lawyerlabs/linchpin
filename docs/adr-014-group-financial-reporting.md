@@ -56,3 +56,53 @@ Firms that share an owner want one set of statements for the group. Combining fi
 - The owner-of-every-firm rule excludes accountants and finance staff who aren't owners. A delegated group permission can be added later without changing the host operation.
 - A two-firm synthetic integration test must prove allowed aggregation, revocation in one firm, and refusal for a user who is not an owner of every firm before #76 closes.
 - #77 builds the statements on `ReadGroup` with this policy.
+
+## Implementation (#77, first version)
+
+These rules make the accounting policy above exact. They are implemented in `ee/finance/internal/consolidation` (pure arithmetic) and the group report handlers. Amounts inside the engine are signed debit-positive (debit minus credit); statements flip credit-normal sections for display.
+
+### Period and inputs
+
+- Every statement is built from one consolidation of a period `start_date`..`end_date`. The balance sheet and trial balance take `as_of_date` as the end and an optional `start_date`, which defaults to 1 January of the `as_of_date` year. The income statement takes `start_date` and `end_date`. There is no per-group fiscal-year setting yet.
+- Each firm's source comes from its own per-firm reports, run with the caller as actor in the `ReadGroup` snapshot: the trial balance at the end date for asset, liability and equity accounts, and the income statement for the period for revenue and expense accounts. The ledger has no closing entries, so revenue and expense before `start_date` are collapsed into one **opening retained earnings** equity line per firm (cumulative net income at the end date minus the period's net income).
+- Accounts combine by group code and account type. The group code is the firm's account code unless an account map overrides it. If one group code carries different account types, the report lists an `account_type_conflict` issue and the lines stay separate.
+
+### Translation
+
+- Rates are matched on exact date only. Nothing falls back to a nearby date or another rate type.
+  - **closing** rate dated the end date: asset and liability accounts.
+  - **average** rate dated the end date: revenue and expense activity for the period.
+  - **historical** rate dated the day before `start_date`: every equity account and opening retained earnings.
+- A firm whose base currency equals the group's reporting currency uses rate 1 with source `identity`, and its amounts are copied unrounded. Other translated amounts are rounded per line to 2 decimal places, half away from zero.
+- Each rate a firm needs is listed in the response with its type, date, value, source and rate ID, or with status `missing_rate`. A missing rate leaves that firm's translated cells for the affected accounts empty (`null`), never filled with another rate, and the report is a draft.
+- **Translation difference:** each firm gets one cumulative translation adjustment (CTA) equity line equal to the negative of the sum of its translated lines, so each firm's translated column balances. It also absorbs translation rounding. For a firm in the reporting currency it is exactly zero. If any of the firm's rates is missing, the firm has no CTA amount.
+- **Known limitation of v1:** equity and opening retained earnings use one historical rate dated the day before `start_date`. Translation differences from earlier periods are not tracked separately; they fold into opening equity.
+
+### Eliminations
+
+- A firm's counterparty is the group firm its contact maps name. A firm whose contact maps name more than one counterparty cannot attribute its intercompany accounts, so they are unmatched.
+- Reciprocal pairs, each firm's intercompany account per kind: receivable (A) with payable (B), revenue (A) with expense (B), investment (A) with equity (B). A pair forms only when A's counterparty is B, B's counterparty is A and both accounts are marked.
+- Amounts are compared after translation. A pair is:
+  - `matched` when A's and B's translated amounts net to exactly zero. Each side then gets its own elimination line that reverses it in full: source firm, account, group code, counterparty firm, amount and mapping (`receivable/payable`, `revenue/expense` or `investment/equity`).
+  - `unbalanced` when they do not net to zero. Nothing is eliminated.
+  - `unmatched` when the reciprocal mapping, the counterparty's account or a unique counterparty is missing. Nothing is eliminated.
+  - `missing_rate` when either side has no translated amount. Nothing is eliminated.
+- Unbalanced, unmatched and missing-rate pairs are listed with their amounts and make the report a draft; they are never dropped.
+- The perimeter is wholly owned, so there is no goodwill or non-controlling interest. An investment/equity difference shows as `unbalanced`; it is not plugged.
+- Intercompany revenue and expense before `start_date` stay inside opening retained earnings and are not eliminated.
+
+### Adjustments
+
+- Group adjustments (`finance_group_adjustments`) are in the reporting currency and appear in their own column. An adjustment applies when its effective date is on or before the end date. A revenue or expense line dated before `start_date` applies to opening retained earnings instead, so the income statement only shows adjustments within the period.
+- An adjustment whose debits and credits differ is listed as `unbalanced`, not applied, and the report is a draft. Phase A reads adjustments; it adds no endpoint to create them.
+
+### Status
+
+- A report is `consolidated` only when every rate is present, every intercompany pair is matched, no adjustment is unbalanced and no account type conflicts. Otherwise it is `draft` and lists each issue. The three statements come from the same consolidation, so an issue in any of them makes all three draft.
+- A group with an unsupported structure (partial ownership, non-controlling interest or perimeter change) is refused with 400 and produces no statement.
+
+### Invariants (tested)
+
+- Consolidated debits equal credits.
+- Consolidated assets equal liabilities plus equity, where equity includes opening retained earnings, current period earnings and CTA.
+- Income statement net income equals the period movement in retained earnings: total equity less opening equity (all equity lines at the start) less CTA.
