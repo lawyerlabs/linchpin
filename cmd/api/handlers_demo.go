@@ -148,10 +148,8 @@ func (h *Handlers) DemoStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handlers) validateDemoRequest(w http.ResponseWriter, r *http.Request, allowQuerySecret bool) (string, bool) {
-	if h.licensing != nil {
-		http.NotFound(w, r)
-		return "", false
-	}
+	// Licensing is on in every build, the public demo included, so it cannot gate these endpoints. DEMO_MODE and
+	// the reset secret do: an install without both never reaches them.
 	if os.Getenv("DEMO_MODE") != "true" {
 		respondError(w, http.StatusForbidden, "Demo mode is not enabled")
 		return "", false
