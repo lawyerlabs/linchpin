@@ -56,6 +56,10 @@ func TestSelfhostReleaseStampsInstallerAndPublishesChecksums(t *testing.T) {
 		`sed -i "s/__LINCHPIN_RELEASE__/${GITHUB_REF_NAME}/" dist/selfhost/install.sh`,
 		"sha256sum docker-compose.yml serve.json install.sh update.sh > SHA256SUMS",
 		"dist/selfhost/*",
+		// Installs follow releases/latest, so a release is published only after every file is attached.
+		"draft: true",
+		`gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false`,
+		"environment: release",
 	} {
 		if !strings.Contains(string(workflow), want) {
 			t.Errorf("release.yml no longer contains %q", want)
