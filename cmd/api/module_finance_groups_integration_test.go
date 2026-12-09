@@ -309,6 +309,35 @@ func TestGroupWriteBlocksRevocation(t *testing.T) {
 	_, _ = conn.Exec(context.Background(), "RESET lock_timeout")
 }
 
+// WriteGroup takes the same access locks as the existing group mutations, so configuration
+// writes cannot race a member-firm owner revocation.
+func TestWriteGroupBlocksRevocation(t *testing.T) {
+	g := newGroupEnv(t)
+	id := g.mustGroup()
+	host := financeHost{moduleHost{g.h, finance.ID}}
+	entered, release := make(chan struct{}), make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- host.WriteGroup(contextWithClaims(t.Context(), &auth.Claims{UserID: g.owner, TokenKind: auth.TokenKindAccessToken}), id, func(*gorm.DB, []finance.GroupFirm) error {
+			close(entered)
+			<-release
+			return nil
+		})
+	}()
+	<-entered
+
+	conn, err := g.pool.Acquire(t.Context())
+	require.NoError(t, err)
+	defer conn.Release()
+	_, err = conn.Exec(t.Context(), "SET lock_timeout = '300ms'")
+	require.NoError(t, err)
+	_, err = conn.Exec(t.Context(), "UPDATE public.tenant_users SET role='admin' WHERE tenant_id=$1 AND user_id=$2", g.other.ID, g.owner)
+	require.ErrorContains(t, err, "lock timeout")
+	_, _ = conn.Exec(context.Background(), "RESET lock_timeout")
+	close(release)
+	require.NoError(t, <-done)
+}
+
 // ReadGroup refuses a caller without session claims.
 func TestReadGroupRequiresSession(t *testing.T) {
 	host := financeHost{moduleHost{&Handlers{}, finance.ID}}

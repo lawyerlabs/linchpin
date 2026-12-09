@@ -20,7 +20,7 @@ func TestModuleDescriptorMigrations(t *testing.T) {
 	}
 	// Shared (public) SQL holds only group-level tables (ADR-014); ledger data stays per firm.
 	shared, err := fs.Glob(m.Migrations, "*.sql")
-	if want := []string{"001_reporting_groups.sql"}; err != nil || !slices.Equal(shared, want) {
+	if want := []string{"001_reporting_groups.sql", "002_group_consolidation.sql"}; err != nil || !slices.Equal(shared, want) {
 		t.Fatalf("shared SQL = %v, %v; want %v", shared, err, want)
 	}
 	tenant, err := fs.Glob(m.TenantMigrations, "*.sql")
