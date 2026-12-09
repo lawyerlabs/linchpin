@@ -6,10 +6,11 @@ Container image, compose file and setup steps: [`deploy/licensing`](../deploy/li
 
 Installs use the official authority: its URL and public key are built into the API. Official release images (the
 `official` build tag) always use it and refuse to start if `LINCHPIN_LICENSING_URL` or `LINCHPIN_LICENSING_PUBLIC_KEY`
-is set; only test and developer builds accept the override (both or neither). Release images also carry the
-`assistant` tag: they include the assistant, locked until email unlock, and not Finance. Each install generates
-and stores its installation ID on first start. `LINCHPIN_INSTALLATION_TOKEN` is optional; without it the install
-never calls `/v1/check`, so only the email unlock works. Every installed licensed module needs a verified receipt.
+is set; only test and developer builds accept the override (both or neither). Release images are built with
+`official ee`: they include the assistant, locked until email unlock, and Finance (Beta), locked until a paid grant.
+Each install generates and stores its installation ID on first start. `LINCHPIN_INSTALLATION_TOKEN` is optional;
+without it the install never calls `/v1/check`, so only the email unlock works and paid modules such as Finance stay
+locked. Every installed licensed module needs a verified receipt.
 
 ## Endpoints
 
