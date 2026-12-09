@@ -52,6 +52,8 @@ func newFinanceRouterEnv(t *testing.T) *financeRouterEnv {
 	migrate := func(ctx context.Context, tx pgx.Tx, schema string) error {
 		return database.MigrateTenantSchema(ctx, tx, schema, map[string]moduleapi.Module{finance.ID: finance.Module()})
 	}
+	// Apply Finance's public SQL (reporting groups), as startup does for installed modules.
+	require.NoError(t, database.MigrateModules(t.Context(), pool, map[string]moduleapi.Module{finance.ID: finance.Module()}))
 	a := testutil.CreateTestTenant(t, pool, migrate)
 	b := testutil.CreateTestTenant(t, pool, migrate)
 

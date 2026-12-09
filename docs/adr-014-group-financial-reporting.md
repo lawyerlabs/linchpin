@@ -29,7 +29,7 @@ Firms that share an owner want one set of statements for the group. Combining fi
 
 ### Storage
 
-- Groups and their members live in the public schema, owned by the host: `finance_reporting_groups` and `finance_reporting_group_firms`.
+- Groups and their members live in the public schema: `finance_reporting_groups` and `finance_reporting_group_firms`. The host reads and writes them and holds group authority, but Finance ships the SQL as its public module migrations (`ee/finance/public`). The core edition therefore has no Finance tables, and only builds that install Finance create them.
 - Group-level consolidation data (intercompany mappings, account mapping overrides, translation rates and manual adjustments) also lives in public tables keyed by group. It never writes to a member firm's books.
 
 ### Audit
@@ -52,7 +52,7 @@ Firms that share an owner want one set of statements for the group. Combining fi
 
 ## Consequences
 
-- One new host method and two host tables. Group authority stays in the host, as firm authority does today.
+- One new host method and two public tables shipped by Finance. Group authority stays in the host, as firm authority does today.
 - The owner-of-every-firm rule excludes accountants and finance staff who aren't owners. A delegated group permission can be added later without changing the host operation.
 - A two-firm synthetic integration test must prove allowed aggregation, revocation in one firm, and refusal for a user who is not an owner of every firm before #76 closes.
 - #77 builds the statements on `ReadGroup` with this policy.
