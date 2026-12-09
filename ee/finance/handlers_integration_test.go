@@ -46,6 +46,9 @@ func (h fakeHost) WriteLedger(ctx context.Context, fn func(*gorm.DB, string) err
 func (h fakeHost) ReadGroup(context.Context, string, func(*gorm.DB, []GroupFirm) error) error {
 	return ErrGroupAccess
 }
+func (h fakeHost) WriteGroup(context.Context, string, func(*gorm.DB, []GroupFirm) error) error {
+	return ErrGroupAccess
+}
 func (h fakeHost) GetGroup(context.Context, string) (Group, error) { return Group{}, ErrGroupAccess }
 func (h fakeHost) ListGroups(context.Context) ([]Group, error)     { return nil, ErrGroupAccess }
 func (h fakeHost) CreateGroup(context.Context, GroupInput) (Group, error) {

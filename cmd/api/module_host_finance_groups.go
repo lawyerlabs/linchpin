@@ -111,6 +111,18 @@ func (host financeHost) ReadGroup(ctx context.Context, groupID string, fn func(*
 	})
 }
 
+// WriteGroup runs fn with the member firms in one read-write transaction. It is for public,
+// group-owned Finance configuration; member-ledger writes still use WriteLedger.
+func (host financeHost) WriteGroup(ctx context.Context, groupID string, fn func(*gorm.DB, []finance.GroupFirm) error) error {
+	return host.writeGroupTx(ctx, func(tx *gorm.DB, userID string) error {
+		g, err := host.groupAccess(tx, userID, groupID, true)
+		if err != nil {
+			return err
+		}
+		return fn(tx, g.Firms)
+	})
+}
+
 func (host financeHost) GetGroup(ctx context.Context, groupID string) (finance.Group, error) {
 	var g finance.Group
 	err := host.readGroupTx(ctx, func(tx *gorm.DB, userID string) (err error) {

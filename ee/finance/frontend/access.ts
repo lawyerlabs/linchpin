@@ -21,3 +21,8 @@ export function parseAmount(value: string): DecimalType | null {
 	if (!/^\d+(\.\d+)?$/.test(v)) return null;
 	return new Decimal(v);
 }
+
+// Reporting groups need an owner of every member firm (ADR-014); the server checks each firm live.
+export function canManageGroups(role: string | null, writable: ReadonlySet<string>): boolean {
+	return writable.has('finance') && role === 'owner';
+}

@@ -13,7 +13,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 for f in api migrate migrations/001_core.up.sql LICENSE VERSION SHA256SUMS; do
   [[ -e $tmp/core/$f ]] || fail "core missing $f"
 done
-for f in LICENSE-EE LICENSE-FONT-NEWSREADER EDITION modules/finance/001_ledger.sql modules/finance/public-001_reporting_groups.sql modules/assistant/001_chat_history.sql; do
+for f in LICENSE-EE LICENSE-FONT-NEWSREADER EDITION modules/finance/001_ledger.sql modules/finance/public-001_reporting_groups.sql modules/finance/public-002_group_consolidation.sql modules/assistant/001_chat_history.sql; do
   [[ -e $tmp/ee/$f ]] || fail "ee missing $f"
 done
 [[ $(cat "$tmp/core/VERSION") == 0.0.0-test ]] || fail "core VERSION"

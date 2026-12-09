@@ -28,6 +28,10 @@ type Services interface {
 	// the Finance receipt allows reads (ADR-014). Any failure returns ErrGroupAccess and fn does not
 	// run. Firms are sorted by tenant ID; run per-firm code against each schema with the caller as actor.
 	ReadGroup(ctx context.Context, groupID string, fn func(tx *gorm.DB, firms []GroupFirm) error) error
+	// WriteGroup runs fn in a read-write transaction after the same owner-of-every-firm checks
+	// and revocation locks used by group mutations. Group configuration belongs in public tables,
+	// never in a member firm's ledger.
+	WriteGroup(ctx context.Context, groupID string, fn func(tx *gorm.DB, firms []GroupFirm) error) error
 	// GetGroup is ReadGroup returning the group itself.
 	GetGroup(ctx context.Context, groupID string) (Group, error)
 	// ListGroups returns the groups where the caller is currently an owner of every member firm.

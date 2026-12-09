@@ -33,9 +33,9 @@
 	let contact = $state(page.url.searchParams.get('contact') ?? '');
 	let contacts = $state<Contact[]>([]);
 	let selected = $derived(reports.find((report) => report.slug === slug)!);
-	let start = $state(getStartOfMonth());
-	let asOf = $state(getTodayISO());
-	let through = $state(getTodayISO());
+	let start = $state(page.url.searchParams.get('start_date') ?? getStartOfMonth());
+	let asOf = $state(page.url.searchParams.get('as_of_date') ?? getTodayISO());
+	let through = $state(page.url.searchParams.get('end_date') ?? getTodayISO());
 	let end = $derived(selected.range ? through : asOf);
 	let query = $derived(new URLSearchParams(selected.range ? { start_date: start, end_date: end } : { as_of_date: end }));
 	let resource = $derived(selected.contact ? `contacts/${encodeURIComponent(contact)}/${slug === 'contact-statement' ? 'statement' : slug}` : `reports/${slug}`);
