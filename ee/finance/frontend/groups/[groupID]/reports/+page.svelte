@@ -66,15 +66,15 @@
 			const blob = await api.fetchModuleFile(current + '&format=' + format);
 			if (seq === generation && path === current) saveBlob(blob, `${slug}-${report.start_date}_${report.end_date}.${format}`);
 		} catch (err) {
-			if (seq === generation) error = groupError(err);
+			if (seq === generation) { report = null; error = groupError(err); }
 		} finally {
 			if (seq === generation) downloading = '';
 		}
 	}
 
 	const firmName = (id: string | undefined) => report?.firms.find((f) => f.tenant_id === id)?.name || m.financeGroups_firmNotListed();
-	// null is a value the API could not compute (a missing rate); an absent key means no amount for that firm.
-	const text = (v: unknown) => (v === null ? null : v === undefined ? '' : String(v));
+	// An absent firm cell is not a zero: the API did not supply an amount.
+	const text = (v: unknown) => (v == null ? null : String(v));
 
 	// Statement sections in display order. Totals are single rows; sections are arrays.
 	function rows(r: ConsolidatedReport): { row: StatementRow; total: boolean }[] {
@@ -180,8 +180,8 @@
 		<ul class="list-disc pl-5 text-sm">
 			{#each report.firms as f (f.tenant_id)}
 				<li>{f.name} ({f.base_currency}):
-					<a class="underline" href={`/finance/reports?tenant=${encodeURIComponent(f.tenant_id)}&report=trial-balance`}>{m.financeGroups_firmTrialBalance({ firm: f.name })}</a>,
-					<a class="underline" href={`/finance/reports?tenant=${encodeURIComponent(f.tenant_id)}&report=income-statement`}>{m.financeGroups_firmIncome({ firm: f.name })}</a>
+					<a class="underline" href={`/finance/reports?tenant=${encodeURIComponent(f.tenant_id)}&report=trial-balance&as_of_date=${encodeURIComponent(report.end_date)}`}>{m.financeGroups_firmTrialBalance({ firm: f.name })}</a>,
+					<a class="underline" href={`/finance/reports?tenant=${encodeURIComponent(f.tenant_id)}&report=income-statement&start_date=${encodeURIComponent(report.start_date)}&end_date=${encodeURIComponent(report.end_date)}`}>{m.financeGroups_firmIncome({ firm: f.name })}</a>
 				</li>
 			{/each}
 		</ul>

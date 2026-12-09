@@ -42,7 +42,12 @@
 			firms = memberships.filter((x) => x.role === 'owner').map((x) => ({ id: x.tenant.id, name: x.tenant.name }));
 			error = '';
 		} catch (err) {
-			if (run === seq) error = groupError(err);
+			if (run === seq) {
+				groups = [];
+				firms = [];
+				editing = null;
+				error = groupError(err);
+			}
 		} finally {
 			if (run === seq) loading = false;
 		}
@@ -66,6 +71,9 @@
 			await load();
 			return true;
 		} catch (err) {
+			groups = [];
+			firms = [];
+			editing = null;
 			error = groupError(err);
 			return false;
 		} finally {

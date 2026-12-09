@@ -91,6 +91,8 @@
 			saved = true;
 			return true;
 		} catch (err) {
+			group = null;
+			config = null;
 			error = groupError(err);
 			return false;
 		} finally {

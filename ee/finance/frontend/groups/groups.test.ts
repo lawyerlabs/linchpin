@@ -119,6 +119,15 @@ describe('Reporting groups list', () => {
 		expect(screen.queryByText(/Hidden Firm/)).toBeNull();
 	});
 
+	it('clears group membership names after permission is revoked during a write', async () => {
+		route({ [`GET ${base}`]: [group], [`DELETE ${base}/g1`]: new HttpError('South LLP revoked', 403) });
+		render(GroupsPage);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Delete Holdings' }));
+		expect(await screen.findByText(/This reporting group is unavailable/)).toBeVisible();
+		expect(screen.queryByText(/South LLP/)).toBeNull();
+		expect(screen.queryByRole('table')).toBeNull();
+	});
+
 	it('hides group changes from anyone but a Finance owner', async () => {
 		tenantRole.set('admin');
 		route({ [`GET ${base}`]: [group] });
@@ -161,6 +170,15 @@ describe('Group consolidation settings', () => {
 		expect(screen.queryByRole('table')).toBeNull();
 	});
 
+	it('clears settings after permission is revoked during a save', async () => {
+		route({ [`GET ${base}/g1`]: group, [`GET ${base}/g1/consolidation`]: config, [`PUT ${base}/g1/consolidation`]: new HttpError('South LLP revoked', 403) });
+		render(SettingsPage);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Remove rate USD/CAD closing 2026-03-31' }));
+		expect(await screen.findByText(/This reporting group is unavailable/)).toBeVisible();
+		expect(screen.queryByText(/South LLP/)).toBeNull();
+		expect(screen.queryByRole('table')).toBeNull();
+	});
+
 	it('is read-only for a non-owner', async () => {
 		tenantRole.set('accountant');
 		route({ [`GET ${base}/g1`]: group, [`GET ${base}/g1/consolidation`]: config });
@@ -194,13 +212,16 @@ describe('Consolidated reports', () => {
 		expect(screen.getByText(/unmatched: receivable\/payable intercompany pair/)).toBeVisible();
 		expect(screen.getAllByText('Bank of Canada').length).toBeGreaterThan(0);
 		expect(screen.getByRole('columnheader', { name: 'South LLP translated (CAD)' })).toBeVisible();
+		expect(screen.getByRole('link', { name: 'South LLP trial balance' })).toHaveAttribute('href', expect.stringContaining('as_of_date=2026-03-31'));
+		expect(screen.getByRole('link', { name: 'South LLP income statement' })).toHaveAttribute('href', expect.stringContaining('start_date=2026-01-01&end_date=2026-03-31'));
 	});
 
 	it('shows a missing value as an em dash with a label, never as 0', async () => {
-		mocks.api.requestModule.mockResolvedValue(draft);
+		mocks.api.requestModule.mockResolvedValue({ ...draft, statement: { rows: [row('1000', { f1: '100' }, { f1: '100', f2: null }, null)] } });
 		await open();
 		const cell = await screen.findByLabelText('No value: 1000 Cash, South LLP CAD');
 		expect(cell).toHaveTextContent('—');
+		expect(screen.getByLabelText('No value: 1000 Cash, South LLP')).toHaveTextContent('—');
 		expect(screen.getByLabelText('No value: 1000 Cash, Consolidated')).toHaveTextContent('—');
 		expect(screen.getByRole('rowheader', { name: '1000 Cash' }).closest('tr')).not.toHaveTextContent(/\b0\.00\b/);
 	});
@@ -216,6 +237,16 @@ describe('Consolidated reports', () => {
 			await waitFor(() => expect(mocks.api.fetchModuleFile).toHaveBeenCalledWith(path + '&format=' + format));
 			await waitFor(() => expect(mocks.saveBlob).toHaveBeenCalledWith(blob, `consolidated-trial-balance-2026-01-01_2026-03-31.${format}`));
 		}
+	});
+
+	it('clears prior report data when an export is refused', async () => {
+		mocks.api.requestModule.mockResolvedValue(draft);
+		mocks.api.fetchModuleFile.mockRejectedValue(new HttpError('South LLP lost access', 403));
+		await open();
+		await fireEvent.click(await screen.findByRole('button', { name: 'Export CSV' }));
+		expect(await screen.findByText(/This reporting group is unavailable/)).toBeVisible();
+		expect(screen.queryByText(/South LLP/)).toBeNull();
+		expect(screen.queryByRole('table')).toBeNull();
 	});
 
 	it('shows a refused report generically, without firm names or amounts', async () => {
