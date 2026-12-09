@@ -76,7 +76,6 @@ These rules make the accounting policy above exact. They are implemented in `ee/
 - A firm whose base currency equals the group's reporting currency uses rate 1 with source `identity`, and its amounts are copied unrounded. Other translated amounts are rounded per line to 2 decimal places, half away from zero.
 - Each rate a firm needs is listed in the response with its type, date, value, source and rate ID, or with status `missing_rate`. A missing rate leaves that firm's translated cells for the affected accounts empty (`null`), never filled with another rate, and the report is a draft.
 - **Translation difference:** each firm gets one cumulative translation adjustment (CTA) equity line equal to the negative of the sum of its translated lines, so each firm's translated column balances. It also absorbs translation rounding. For a firm in the reporting currency it is exactly zero. If any of the firm's rates is missing, the firm has no CTA amount.
-- **Known limitation of v1:** equity and opening retained earnings use one historical rate dated the day before `start_date`. Translation differences from earlier periods are not tracked separately; they fold into opening equity.
 
 ### Eliminations
 
@@ -88,7 +87,6 @@ These rules make the accounting policy above exact. They are implemented in `ee/
   - `unmatched` when the reciprocal mapping, the counterparty's account or a unique counterparty is missing. Nothing is eliminated.
   - `missing_rate` when either side has no translated amount. Nothing is eliminated.
 - Unbalanced, unmatched and missing-rate pairs are listed with their amounts and make the report a draft; they are never dropped.
-- The perimeter is wholly owned, so there is no goodwill or non-controlling interest. An investment/equity difference shows as `unbalanced`; it is not plugged.
 - Intercompany revenue and expense before `start_date` stay inside opening retained earnings and are not eliminated.
 
 ### Adjustments
@@ -100,6 +98,15 @@ These rules make the accounting policy above exact. They are implemented in `ee/
 
 - A report is `consolidated` only when every rate is present, every intercompany pair is matched, no adjustment is unbalanced and no account type conflicts. Otherwise it is `draft` and lists each issue. The three statements come from the same consolidation, so an issue in any of them makes all three draft.
 - A group with an unsupported structure (partial ownership, non-controlling interest or perimeter change) is refused with 400 and produces no statement.
+
+### Known limitations of v1
+
+These reports are management reports. They are not financial statements prepared under IFRS or ASPE until the limits below are lifted.
+
+1. **Equity rate.** Equity and opening retained earnings use the rate dated the day before `start_date` (the prior period's closing rate) as an approximation. This is not the true historical rate: IAS 21 practice translates share capital and pre-acquisition reserves at the contribution or acquisition date rates. Translation differences from earlier periods fold into opening equity; they are not kept as a separate cumulative translation reserve (which IFRS reclassifies to profit or loss on disposal).
+2. **Unrealised intragroup profit.** Profit on intragroup assets still held, such as inventory or fixed assets, is not eliminated, although IFRS 10 requires it. Only matched balances and matched income/expense pairs are eliminated.
+3. **No goodwill or non-controlling interest.** The perimeter is wholly owned. An acquired subsidiary whose investment differs from its equity stays `unbalanced`, and the report stays draft; nothing is plugged.
+4. **Current-rate method only.** Every firm is translated as an IAS 21 foreign operation (a self-sustaining operation under ASPE 1651). The temporal method for ASPE integrated operations is not supported.
 
 ### Invariants (tested)
 
