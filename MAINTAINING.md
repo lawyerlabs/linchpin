@@ -121,8 +121,8 @@ Self-hosting is covered in [SELF_HOSTING.md](SELF_HOSTING.md). For any deploymen
 3. Update to the new release's `images.env` and start. Migrations run first.
 4. Verify: the API health endpoint, a login, and the screen that changed.
 
-The module licensing authority (`cmd/licensing`) is configured as described in
-[docs/licensing-authority.md](docs/licensing-authority.md).
+The module licensing authority runs from the private `lawyerlabs/shared` repository (`layer-licence/`), which has
+its deploy and operator guide. What installs expect from it: [docs/licensing-authority.md](docs/licensing-authority.md).
 
 A migration is not undone by rolling back images. If a change included a migration and has to be
 reverted, restore the pre-deploy backup.

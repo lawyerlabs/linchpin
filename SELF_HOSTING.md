@@ -465,7 +465,7 @@ tailnet, with no host ports exposed. Uploaded files live in the
   stops a release image starting; only test and developer builds accept them.
   The installation ID is generated and stored in the database on first start.
   `LINCHPIN_INSTALLATION_TOKEN` (at least 32 characters) is only needed for paid
-  or managed modules. Running the authority yourself:
+  or managed modules. How installs use the authority:
   [Licensing authority](docs/licensing-authority.md).
 
 For environment variables and other deployment options, see
