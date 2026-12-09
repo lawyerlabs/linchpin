@@ -107,6 +107,7 @@ These reports are management reports. They are not financial statements prepared
 2. **Unrealised intragroup profit.** Profit on intragroup assets still held, such as inventory or fixed assets, is not eliminated, although IFRS 10 requires it. Only matched balances and matched income/expense pairs are eliminated.
 3. **No goodwill or non-controlling interest.** The perimeter is wholly owned. An acquired subsidiary whose investment differs from its equity stays `unbalanced`, and the report stays draft; nothing is plugged.
 4. **Current-rate method only.** Every firm is translated as an IAS 21 foreign operation (a self-sustaining operation under ASPE 1651). The temporal method for ASPE integrated operations is not supported.
+5. **One counterparty per firm.** A firm can map its intercompany contacts to only one counterparty firm. In a group of three or more where a firm trades with two others, its pairs stay `unmatched` and the report stays draft.
 
 ### Invariants (tested)
 
