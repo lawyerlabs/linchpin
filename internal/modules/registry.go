@@ -5,14 +5,14 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lawyerlabs/linchpin/internal/database"
-	"github.com/lawyerlabs/linchpin/pkg/licence"
+	"github.com/lawyerlabs/linchpin/pkg/license"
 	"github.com/lawyerlabs/linchpin/pkg/moduleapi"
 )
 
 type Registry map[string]moduleapi.Module
 
 func (r Registry) Register(m moduleapi.Module) {
-	if !licence.ValidModuleID(m.ID) || m.Version == "" || m.Migrations == nil {
+	if !license.ValidModuleID(m.ID) || m.Version == "" || m.Migrations == nil {
 		panic("incomplete module descriptor")
 	}
 	if _, ok := r[m.ID]; ok {
@@ -20,7 +20,7 @@ func (r Registry) Register(m moduleapi.Module) {
 	}
 	names := make(map[string]bool, len(m.Jobs))
 	for _, job := range m.Jobs {
-		if !licence.ValidModuleID(job.Name) || job.Every <= 0 || job.Run == nil || names[job.Name] {
+		if !license.ValidModuleID(job.Name) || job.Every <= 0 || job.Run == nil || names[job.Name] {
 			panic("invalid or duplicate job on module " + m.ID)
 		}
 		names[job.Name] = true

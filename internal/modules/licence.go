@@ -19,21 +19,21 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lawyerlabs/linchpin/internal/database"
-	"github.com/lawyerlabs/linchpin/pkg/licence"
+	"github.com/lawyerlabs/linchpin/pkg/license"
 )
 
-// The receipt format lives in pkg/licence so the licensing authority can share it.
+// The receipt format lives in pkg/license so the licensing authority can share it.
 type (
-	Scope = licence.Scope
-	Grant = licence.Grant
+	Scope = license.Scope
+	Grant = license.Grant
 )
 
 // PerpetualModule is the only module whose receipts may never expire.
-const PerpetualModule = licence.PerpetualModule
+const PerpetualModule = license.PerpetualModule
 
 var (
-	Sign   = licence.Sign
-	Verify = licence.Verify
+	Sign   = license.Sign
+	Verify = license.Verify
 )
 
 var ErrModuleAdminRequired = database.ErrModuleAdminRequired

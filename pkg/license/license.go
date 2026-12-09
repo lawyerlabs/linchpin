@@ -1,7 +1,7 @@
-// Package licence is the signed module receipt shared by Linchpin installs and the licensing authority.
+// Package license is the signed module receipt shared by Linchpin installs and the licensing authority.
 // The authority signs a Grant with its Ed25519 key; an install verifies it against the scope it asked for.
 // Changing the encoding or validation here changes the wire format both sides depend on.
-package licence
+package license
 
 import (
 	"crypto/ed25519"
