@@ -217,7 +217,7 @@ module grant once that module is enabled; bypassing the licence check voids that
 
 ### Unlock ownership (2026-12-06)
 
-- The email unlock handlers (`cmd/api/handlers_unlock.go`) and the licensing authority (`cmd/licensing`) stay in core.
+- The email unlock handlers (`cmd/api/handlers_unlock.go`) and the licensing authority (`cmd/licensing`) stay in core. (The authority later moved to the private `lawyerlabs/shared` repository, `layer-licence/`; installs share only the receipt format in `pkg/license`.)
   They are licensing plumbing, not AI logic. Any module can reuse them, and only `modules.PerpetualModule` ties them to
   the assistant.
 - The module does not implement the unlock. Core checks the receipt and gates module routes.

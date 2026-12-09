@@ -1,4 +1,4 @@
-# Build context for images built from the repository root (Dockerfile, deploy/licensing/Dockerfile,
+# Build context for images built from the repository root (Dockerfile,
 # frontend/Dockerfile.ee). Host build output and dependencies must not replace what the image installs.
 .worktrees
 **/node_modules

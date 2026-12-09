@@ -71,7 +71,7 @@ jobs:
           grep -q -- '--- PASS: TestOfficialBuildUsesDefaults' official.log
           grep -q -- '--- PASS: TestAssistantBuildRegistersOnlyAssistant' official.log
           go test -tags 'official assistant' -count=1 ./internal/modules/...
-      - run: go test ./pkg/moduleapi ./internal/modules ./cmd/licensing
+      - run: go test ./pkg/moduleapi ./pkg/license ./internal/modules
       - name: Install Bun
         run: bash scripts/install-bun.sh "${{ env.BUN_VERSION }}"
       - name: Install frontend dependencies
