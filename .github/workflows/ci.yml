@@ -170,7 +170,7 @@ jobs:
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
-          version: latest
+          version: v2.15.0  # pinned: a new release can fail every PR without any code change (v2.16.0 added false-positive gosec G602)
           # The pool keeps its own Go caches; the Actions cache round trip is slower here.
           skip-cache: true
 
