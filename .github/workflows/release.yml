@@ -247,18 +247,24 @@ jobs:
 
       # A run that failed after creating its draft leaves that draft behind; remove it so a rerun starts clean.
       # Only a draft is deleted, never a published release, and the tag stays.
+      # The runners have no gh CLI, so these steps call the REST API with curl and jq.
       - name: Remove an unfinished draft from an earlier attempt
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ $(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft -q .isDraft 2>/dev/null) == true ]]; then
-            gh release delete "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --yes
-          fi
+          api() { curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$@"; }
+          # Drafts are not returned by the get-by-tag endpoint, so list releases and match the tag.
+          api "https://api.github.com/repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            | jq -r --arg tag "$GITHUB_REF_NAME" '.[] | select(.draft and .tag_name == $tag) | .id' \
+            | while read -r id; do
+                api -X DELETE "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/$id"
+              done
 
       # The release is created as a draft with every file attached, then published in one step. Installs that follow
       # releases/latest never see a release with files still uploading, and immutable releases (which refuse uploads
       # after publishing) work.
       - name: Create GitHub Release
+        id: gh-release
         uses: softprops/action-gh-release@v2
         with:
           draft: true
@@ -274,7 +280,11 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
+          RELEASE_ID: ${{ steps.gh-release.outputs.id }}
+        run: |
+          api() { curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$@"; }
+          api -X PATCH "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -d '{"draft":false}' \
+            | jq -e --arg tag "$GITHUB_REF_NAME" '.draft == false and .tag_name == $tag' >/dev/null
 
   # Updates the owner's own servers to a stable release, one at a time in LINCHPIN_FLEET order, and stops at the first
   # failure. Candidates are proven on the demo before a stable tag can exist, so they never reach this job.
@@ -292,10 +302,11 @@ jobs:
       contents: read
 
     steps:
+      # The release is public and published, so its files download without a token (the runners have no gh CLI).
       - name: Get the release's image pins
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern images.env --dir "$RUNNER_TEMP"
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/images.env" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/images.env"
 
       - name: Join the tailnet
         # Pinned to a commit: this action receives the Tailscale OAuth secret.
