@@ -19,3 +19,12 @@ describe('finance access', () => {
 		expect(canApproveFinance('owner', new Set())).toBe(false);
 	});
 });
+
+describe('reporting group access', () => {
+	it('lets only a Finance owner manage groups', async () => {
+		const { canManageGroups } = await import('./access.ts');
+		expect(canManageGroups('owner', on)).toBe(true);
+		for (const role of ['admin', 'accountant', 'viewer', null]) expect(canManageGroups(role, on)).toBe(false);
+		expect(canManageGroups('owner', new Set())).toBe(false);
+	});
+});
