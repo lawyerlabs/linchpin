@@ -289,6 +289,15 @@ export interface CreateExpenseInput {
 	requires_receipt?: boolean;
 }
 
+export interface ExpenseReceipt {
+	expense_id: string;
+	document_id: string;
+	matter_id: string;
+	file_name: string;
+	linked_by: string;
+	linked_at: string;
+}
+
 export interface ExpenseFilter {
 	status?: ExpenseStatus;
 	limit?: number;
@@ -653,6 +662,12 @@ export const financeApi = {
 		api.requestModule<Expense>('POST', `${base(tenantId)}/expenses/${encodeURIComponent(id)}/reject`, { reason }),
 	postExpense: (tenantId: string, id: string) =>
 		api.requestModule<Expense>('POST', `${base(tenantId)}/expenses/${encodeURIComponent(id)}/post`, {}),
+	listExpenseReceipts: (tenantId: string, id: string) =>
+		api.requestModule<ExpenseReceipt[]>('GET', `${base(tenantId)}/expenses/${encodeURIComponent(id)}/receipts`),
+	attachExpenseReceipt: (tenantId: string, id: string, documentId: string) =>
+		api.requestModule<ExpenseReceipt>('POST', `${base(tenantId)}/expenses/${encodeURIComponent(id)}/receipts`, { document_id: documentId }),
+	detachExpenseReceipt: (tenantId: string, id: string, documentId: string) =>
+		api.requestModule<void>('DELETE', `${base(tenantId)}/expenses/${encodeURIComponent(id)}/receipts/${encodeURIComponent(documentId)}`),
 	// --- recurring ---
 	listRecurring: (tenantId: string, activeOnly = false) =>
 		api.requestModule<RecurringInvoice[]>('GET', `${base(tenantId)}/recurring-invoices${activeOnly ? '?active_only=true' : ''}`),

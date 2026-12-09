@@ -64,6 +64,24 @@ Owners and administrators can preview historical postings with `{"apply":false}`
 
 Bank import accepts the existing JSON row request or one multipart file named `file` of up to 10 MiB. Multipart supports generic CSV, OFX/QFX and camt.053. Optional query parameters are `format` (default `auto`), `dry_run` (default `false`), `skip_duplicates` (default `true`) and `all_or_nothing` (default `true`). The response includes row errors and a `committed` flag. A preview returns row outcomes without inserting transactions.
 
+### Expense receipts (EE)
+
+```http
+GET /tenants/{tenantID}/modules/finance/expenses/{expenseID}/receipts
+POST /tenants/{tenantID}/modules/finance/expenses/{expenseID}/receipts
+DELETE /tenants/{tenantID}/modules/finance/expenses/{expenseID}/receipts/{documentID}
+```
+
+A receipt links an existing core document to an expense. Listing needs report permission; attaching and detaching need entry permission. `POST` takes `{"document_id":"..."}` and returns `201` with the receipt (`expense_id`, `document_id`, `matter_id`, `file_name`, `linked_by`, `linked_at`). Download the file through the core route `GET /tenants/{tenantID}/files/{documentID}/download`.
+
+The document must be active and belong to a matter the caller can write, as for journal evidence. It does not need review approval. A missing document, a document in another workspace, a task document and a document on a matter the caller cannot access all return the same `404`. Linking a document twice returns `409`.
+
+Receipts can be attached in any status. Once an expense is posted, detaching returns `409`: the receipts are the posted entry's support.
+
+Approving an expense with `requires_receipt` set returns `409` until it has at least one receipt whose document is still `ACTIVE`. New expenses require a receipt unless the request sets `requires_receipt` to `false`.
+
+If an expense has a receipt on a matter the caller cannot see, the expense is left out of `GET /expenses`, and the expense, its receipts and its actions return `404`. Its posted journal entry carries the receipt's matter, so ledger reports and the cash forecast treat it as a restricted entry and refuse with `403`.
+
 ### Financial reports (EE)
 
 Use `GET /tenants/{tenantID}/modules/finance/reports/{report}` with report permission. For `aged-receivables`, `aged-payables`, `balance-sheet` and `trial-balance`, supply `as_of_date`. For `cash-flow`, `general-ledger` and `income-statement`, supply inclusive `start_date` and `end_date`. Dates use YYYY-MM-DD. General ledger also accepts `account_id`.

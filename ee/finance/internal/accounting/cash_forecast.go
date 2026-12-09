@@ -373,7 +373,9 @@ SELECT 'quote' AS kind, q.quote_number AS reference, c.name, TRUE AS receipt, RO
 FROM %.quotes q JOIN %.contacts c ON c.id = q.contact_id AND c.tenant_id = q.tenant_id
 WHERE q.tenant_id = @tenant AND q.status = 'ACCEPTED' AND q.converted_to_invoice_id IS NULL
 UNION ALL
-SELECT 'expense', e.expense_number, e.merchant, FALSE, e.base_amount, FALSE
+SELECT 'expense', e.expense_number, e.merchant, FALSE, e.base_amount,
+  EXISTS (SELECT 1 FROM %.finance_expense_receipts r WHERE r.tenant_id = e.tenant_id AND r.expense_id = e.id
+    AND r.matter_id NOT IN (SELECT id FROM visible_matters))
 FROM %.expenses e WHERE e.tenant_id = @tenant AND e.status = 'APPROVED'
 ORDER BY 1, 2`), scope.matters, sql.Named("tenant", tenantID)).Scan(&commitments).Error; err != nil {
 		return nil, nil, err

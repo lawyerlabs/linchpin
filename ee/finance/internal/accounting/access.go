@@ -74,12 +74,16 @@ func (r *GORMRepository) scopeFor(ctx context.Context, schemaName, tenantID, use
 	return &actorScope{schema: schemaName, matters: visible}, nil
 }
 
-// entryMattersSQL lists the matters an entry belongs to: those of its evidence links, that of the
-// invoice it posts, and those of the invoices a payment it posts is allocated to. Reversals carry
-// none of these, so they inherit the original's (the alias's source_id).
+// entryMattersSQL lists the matters an entry belongs to: those of its evidence links, those of the
+// receipts on the expense it posts, that of the invoice it posts, and those of the invoices a
+// payment it posts is allocated to. Reversals carry none of these, so they inherit the original's
+// (the alias's source_id).
 func entryMattersSQL(schema, tenant, entryID string) string {
 	return "SELECT ev.matter_id FROM " + qualifiedTableAfterSchemaValidated(schema, "finance_journal_evidence") + " ev" +
 		" WHERE ev.tenant_id = " + tenant + " AND ev.journal_entry_id = " + entryID +
+		" UNION ALL SELECT er.matter_id FROM " + qualifiedTableAfterSchemaValidated(schema, "finance_expense_receipts") + " er" +
+		" JOIN " + qualifiedTableAfterSchemaValidated(schema, "expenses") + " x ON x.id = er.expense_id AND x.tenant_id = er.tenant_id" +
+		" WHERE x.tenant_id = " + tenant + " AND x.journal_entry_id = " + entryID +
 		" UNION ALL SELECT inv.matter_id FROM " + qualifiedTableAfterSchemaValidated(schema, "invoices") + " inv" +
 		" WHERE inv.tenant_id = " + tenant + " AND inv.journal_entry_id = " + entryID + " AND inv.matter_id IS NOT NULL" +
 		" UNION ALL SELECT pinv.matter_id FROM " + qualifiedTableAfterSchemaValidated(schema, "payments") + " p" +
