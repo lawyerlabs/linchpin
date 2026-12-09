@@ -121,12 +121,17 @@ POST   /tenants/{tenantID}/modules/finance/groups
 GET    /tenants/{tenantID}/modules/finance/groups/{groupID}
 PUT    /tenants/{tenantID}/modules/finance/groups/{groupID}
 DELETE /tenants/{tenantID}/modules/finance/groups/{groupID}
+GET    /tenants/{tenantID}/modules/finance/groups/{groupID}/consolidation
+PUT    /tenants/{tenantID}/modules/finance/groups/{groupID}/consolidation
 GET    /tenants/{tenantID}/modules/finance/groups/{groupID}/reports/trial-balance?as_of_date=YYYY-MM-DD
+GET    /tenants/{tenantID}/modules/finance/groups/{groupID}/reports/consolidated-trial-balance?as_of_date=YYYY-MM-DD
 ```
 
 `POST` takes `{"name":"...","reporting_currency":"CAD","firm_ids":["...","..."]}` (2 to 50 distinct firms). `PUT` takes `name`, `firm_ids` or both; `firm_ids` replaces the members. The list returns only groups where the caller is now an owner of every member firm. Each check runs live on every firm: the firm and the membership are active, the role is owner, and Finance is enabled. Writes hold the same row locks as ledger writes, so a revocation waits for them. A missing group, an unknown firm or failure of any check in any firm returns the same 403 `Reporting group unavailable`, which names no firm. Invalid input returns 400.
 
 The group trial balance returns each firm's own trial balance at the cutoff, read in one snapshot with each firm's report rules, plus `combined`: balances added by account code and type and netted to one side. Its `basis` is `combined`. It is not consolidated: there are no eliminations or currency translation. `combined` is `null` when the firms' base currencies differ. If any firm's report would be refused, for example because of a restricted source, the whole report returns 403. Each report writes an audit event (`finance.group-report`) in every member firm, with the user, group, report and cutoff and no amounts.
+
+`PUT .../consolidation` replaces group-owned consolidation configuration: the supported perimeter flag, account and contact maps, intercompany account maps and dated closing/average/historical translation rates. It runs through the group owner lock and validates account and contact IDs in their member-firm schemas; invalid references return 400 without naming a firm. The consolidated trial-balance endpoint translates each firm into the group's reporting currency using a closing rate on the cutoff, applies the default code/type mapping, and returns line-level source and translated columns with a `final` or `draft` status. Missing rates or an unsupported perimeter return a visible draft rather than a result labelled consolidated.
 
 ### Bank reconciliation drafts (EE)
 
