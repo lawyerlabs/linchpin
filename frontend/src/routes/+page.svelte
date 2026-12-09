@@ -76,7 +76,7 @@
 				<Button size="lg" variant="outline" href={LOGIN_URL}>{m.landing_heroSecondaryCta()}</Button>
 			</div>
 		</div>
-		<img class="hero-image" src="/showcase/hero-filing-cabinet.webp" width="725" height="1264" alt={m.landing_heroImageAlt()} fetchpriority="high" />
+		<img class="hero-image" src="/showcase/hero-filing-cabinet.webp" width="543" height="853" alt={m.landing_heroImageAlt()} fetchpriority="high" />
 	</section>
 
 	<section class="practice">
@@ -297,6 +297,7 @@
 		width: auto;
 		max-height: 18rem;
 		margin: 0 auto;
+		filter: drop-shadow(0 20px 26px rgba(26, 58, 92, 0.18));
 	}
 
 	@media (width >= 64rem) {
