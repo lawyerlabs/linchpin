@@ -200,7 +200,15 @@ func (s *Service) Approve(ctx context.Context, schema, tenantID, id, userID stri
 	if e.Status != StatusSubmitted {
 		return nil, fmt.Errorf("%w: only SUBMITTED expenses can be approved", ErrInvalidStatusTransition)
 	}
-	// shortcut: receipt rule skipped until core documents accept entity_type 'expense'; restore legacy requireApprovedReceipt then.
+	if e.RequiresReceipt {
+		has, err := s.hasActiveReceipt(ctx, schema, tenantID, id)
+		if err != nil {
+			return nil, err
+		}
+		if !has {
+			return nil, fmt.Errorf("%w: attach a receipt before approving this expense", ErrInvalidStatusTransition)
+		}
+	}
 	now := time.Now().UTC()
 	e.Status = StatusApproved
 	e.ApprovedAt = &now

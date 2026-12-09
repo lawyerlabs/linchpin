@@ -148,6 +148,26 @@ func (s *Service) lockReceiptMatters(ctx context.Context, schema, tenantID, user
 	return nil
 }
 
+// hasActiveReceipt reports whether the expense has a receipt whose document is still ACTIVE. Approve
+// calls it after Get has locked the expense and its receipt matters, so a detach cannot race it.
+func (s *Service) hasActiveReceipt(ctx context.Context, schema, tenantID, expenseID string) (bool, error) {
+	t, err := s.receipts(ctx, schema)
+	if err != nil {
+		return false, err
+	}
+	docs, err := database.QualifiedTable(schema, "documents")
+	if err != nil {
+		return false, err
+	}
+	var n int64
+	err = t.Joins("JOIN "+docs+" d ON d.id = r.document_id AND d.tenant_id = r.tenant_id AND d.lifecycle_status = 'ACTIVE'").
+		Where("r.tenant_id = ? AND r.expense_id = ?", tenantID, expenseID).Count(&n).Error
+	if err != nil {
+		return false, fmt.Errorf("count expense receipts: %w", err)
+	}
+	return n > 0, nil
+}
+
 // receipts selects from finance_expense_receipts aliased r; writes use the unaliased table.
 func (s *Service) receipts(ctx context.Context, schema string) (*gorm.DB, error) {
 	q, err := database.QualifiedTable(schema, "finance_expense_receipts")

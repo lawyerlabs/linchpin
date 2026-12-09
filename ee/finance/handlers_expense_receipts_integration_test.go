@@ -179,3 +179,31 @@ func TestExpenseReceiptRestrictedMatterHidesExpense(t *testing.T) {
 	status, body = granted.do(http.MethodGet, "/reports/trial-balance?as_of_date=2026-11-30", "")
 	require.Equal(t, http.StatusOK, status, string(body))
 }
+
+func TestExpenseApprovalRequiresReceipt(t *testing.T) {
+	e := newLedgerEnv(t)
+	expAcct, payAcct := e.seedExpenseAccounts(t)
+	expense := func(merchant string, requiresReceipt bool) expenseDoc {
+		return e.createExpenseRaw(t, fmt.Sprintf(`{"expense_date":"2026-11-01","merchant":%q,"amount":"8.00",`+
+			`"expense_account_id":%q,"payment_account_id":%q,"requires_receipt":%t}`, merchant, expAcct, payAcct, requiresReceipt), http.StatusCreated)
+	}
+	exp := expense("Staples", true)
+	e.expenseAction(t, exp.ID, "submit", "", http.StatusOK)
+	e.expenseAction(t, exp.ID, "approve", "", http.StatusConflict)
+
+	// A receipt whose document has been archived does not count.
+	docID, _ := e.seedReceipt(t, false)
+	status, body := e.do(http.MethodPost, "/expenses/"+exp.ID+"/receipts", fmt.Sprintf(`{"document_id":%q}`, docID))
+	require.Equal(t, http.StatusCreated, status, string(body))
+	require.NoError(t, e.db.Exec(fmt.Sprintf(`UPDATE %s.documents SET lifecycle_status = 'ARCHIVED' WHERE id = ?`, e.schema), docID).Error)
+	e.expenseAction(t, exp.ID, "approve", "", http.StatusConflict)
+
+	require.NoError(t, e.db.Exec(fmt.Sprintf(`UPDATE %s.documents SET lifecycle_status = 'ACTIVE' WHERE id = ?`, e.schema), docID).Error)
+	exp = e.expenseAction(t, exp.ID, "approve", "", http.StatusOK)
+	require.Equal(t, string(expenses.StatusApproved), exp.Status)
+
+	// An expense that does not require a receipt is approved without one.
+	free := expense("Parking", false)
+	e.expenseAction(t, free.ID, "submit", "", http.StatusOK)
+	e.expenseAction(t, free.ID, "approve", "", http.StatusOK)
+}

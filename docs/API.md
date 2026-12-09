@@ -67,6 +67,8 @@ The document must be active and belong to a matter the caller can write, as for 
 
 Receipts can be attached in any status. Once an expense is posted, detaching returns `409`: the receipts are the posted entry's support.
 
+Approving an expense with `requires_receipt` set returns `409` until it has at least one receipt whose document is still `ACTIVE`. New expenses require a receipt unless the request sets `requires_receipt` to `false`.
+
 If an expense has a receipt on a matter the caller cannot see, the expense is left out of `GET /expenses`, and the expense, its receipts and its actions return `404`. Its posted journal entry carries the receipt's matter, so ledger reports and the cash forecast treat it as a restricted entry and refuse with `403`.
 
 ### Financial reports (EE)
