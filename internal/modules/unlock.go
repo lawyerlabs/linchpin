@@ -66,7 +66,7 @@ func (u *Unlock) Confirm(ctx context.Context, workspace, email, code string) (st
 	if err != nil {
 		return "", Grant{}, err
 	}
-	g, err := Verify(u.key, receipt, Scope{u.installation, workspace, PerpetualModule})
+	g, err := Verify(u.key, receipt, Scope{Installation: u.installation, Workspace: workspace, Module: PerpetualModule})
 	if err != nil {
 		// A receipt the authority signed but we cannot verify is an authority fault, not user input.
 		return "", Grant{}, ErrUnlockReceipt
