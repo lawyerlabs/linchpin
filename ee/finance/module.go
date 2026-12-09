@@ -185,6 +185,8 @@ func Module() moduleapi.Module {
 			{Method: http.MethodGet, Path: "/groups/{groupID}", Handler: group(getGroup), Permission: moduleapi.PermViewReports},
 			{Method: http.MethodPut, Path: "/groups/{groupID}", Handler: group(updateGroup), Permission: moduleapi.PermManageSettings},
 			{Method: http.MethodDelete, Path: "/groups/{groupID}", Handler: group(deleteGroup), Permission: moduleapi.PermManageSettings},
+			{Method: http.MethodGet, Path: "/groups/{groupID}/consolidation", Handler: group(getGroupConsolidation), Permission: moduleapi.PermViewReports},
+			{Method: http.MethodPut, Path: "/groups/{groupID}/consolidation", Handler: group(putGroupConsolidation), Permission: moduleapi.PermManageSettings},
 			{Method: http.MethodGet, Path: "/groups/{groupID}/reports/trial-balance", Handler: group(groupTrialBalance), Permission: moduleapi.PermViewReports},
 			// --- banking part 2 ---
 			{Method: http.MethodGet, Path: "/bank-match-rules", Handler: ledger(listBankMatchRules), Permission: moduleapi.PermViewReports},

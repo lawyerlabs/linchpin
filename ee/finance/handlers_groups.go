@@ -87,6 +87,32 @@ func deleteGroup(s Services, _ string, _ http.ResponseWriter, r *http.Request) (
 	return http.StatusNoContent, nil, s.DeleteGroup(r.Context(), id)
 }
 
+func getGroupConsolidation(s Services, _ string, _ http.ResponseWriter, r *http.Request) (int, any, error) {
+	id, err := groupID(r)
+	if err != nil {
+		return 0, nil, err
+	}
+	var out GroupConsolidationConfig
+	err = s.ReadGroup(r.Context(), id, func(tx *gorm.DB, _ []GroupFirm) error {
+		var e error
+		out, e = getGroupConsolidationConfig(tx, id)
+		return e
+	})
+	return http.StatusOK, out, err
+}
+func putGroupConsolidation(s Services, _ string, w http.ResponseWriter, r *http.Request) (int, any, error) {
+	id, err := groupID(r)
+	if err != nil {
+		return 0, nil, err
+	}
+	var in GroupConsolidationConfig
+	if err = decodeBody(w, r, &in); err != nil {
+		return 0, nil, err
+	}
+	err = s.WriteGroup(r.Context(), id, func(tx *gorm.DB, f []GroupFirm) error { return putGroupConsolidationConfig(r.Context(), tx, id, f, in) })
+	return http.StatusNoContent, nil, err
+}
+
 // groupID treats a malformed ID like a missing group, so the answer is the same 403.
 func groupID(r *http.Request) (string, error) {
 	id, err := pathUUID(r, "groupID")
