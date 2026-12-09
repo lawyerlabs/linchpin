@@ -15,7 +15,7 @@ func registerModuleRoutes(r chi.Router, h *Handlers) {
 	r.Get("/modules", h.listModules)
 	for id, m := range modules.Installed {
 		for _, route := range m.Routes {
-			host := moduleHost{h, id}
+			host := newModuleHost(h, id)
 			var handler http.Handler = route.Handler(host)
 			if route.Permission != "" {
 				check, ok := modulePermissions[route.Permission]
@@ -100,6 +100,8 @@ func (h *Handlers) setModule(w http.ResponseWriter, r *http.Request) {
 			respondError(w, 403, "Workspace owner or admin required")
 		case errors.Is(err, modules.ErrNoEntitlement):
 			respondError(w, 403, "No current workspace entitlement")
+		case errors.Is(err, modules.ErrNoCredential):
+			respondError(w, 403, "This module needs an installation credential")
 		default:
 			respondError(w, 503, "Module licensing unavailable")
 		}
@@ -115,6 +117,7 @@ var modulePermissions = map[moduleapi.Permission]func(tenant.RolePermissions) bo
 	moduleapi.PermManageUsers:    func(p tenant.RolePermissions) bool { return p.CanManageUsers },
 	moduleapi.PermManageSettings: canManageSettings,
 	moduleapi.PermCreateEntries:  canCreateEntriesRule,
+	moduleapi.PermApproveEntries: canApproveEntriesRule,
 	moduleapi.PermViewReports:    canViewReportsRule,
 	moduleapi.PermManageContacts: func(p tenant.RolePermissions) bool { return p.CanManageContacts },
 }

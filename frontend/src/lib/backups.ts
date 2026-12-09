@@ -2,7 +2,7 @@ import type { BackupRepositoryStatus, BackupStatus } from '#lib/api.ts';
 import * as m from '#lib/paraglide/messages.js';
 
 /** The Backups section of the self-hosting guide, which explains off-site copies. */
-export const BACKUP_GUIDE_URL = 'https://github.com/lawyerlabs/linchpin/blob/main/docs/SETUP_HUMAN.md#backups';
+export const BACKUP_GUIDE_URL = 'https://github.com/lawyerlabs/linchpin/blob/main/SELF_HOSTING.md#backups';
 
 /** True when there is something to tell an owner: hosted and dev installs report `not_configured`. */
 export function backupsReported(status: BackupStatus | null | undefined): status is BackupStatus {

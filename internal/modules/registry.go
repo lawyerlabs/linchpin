@@ -17,6 +17,13 @@ func (r Registry) Register(m moduleapi.Module) {
 	if _, ok := r[m.ID]; ok {
 		panic("duplicate module " + m.ID)
 	}
+	names := make(map[string]bool, len(m.Jobs))
+	for _, job := range m.Jobs {
+		if !moduleIDPattern.MatchString(job.Name) || job.Every <= 0 || job.Run == nil || names[job.Name] {
+			panic("invalid or duplicate job on module " + m.ID)
+		}
+		names[job.Name] = true
+	}
 	r[m.ID] = m
 }
 
@@ -25,6 +32,16 @@ var Installed = Registry{}
 func Guard(ctx context.Context, pool *pgxpool.Pool) error {
 	return database.GuardModules(ctx, pool, Installed)
 }
+
+// Migrate applies shared module SQL first, then tenant SQL to every existing firm.
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
-	return database.MigrateModules(ctx, pool, Installed)
+	if err := database.MigrateModules(ctx, pool, Installed); err != nil {
+		return err
+	}
+	return database.MigrateTenantSchemas(ctx, pool, Installed)
+}
+
+// CheckTenants is read-only; it fails if any firm lacks shipped tenant module SQL.
+func CheckTenants(ctx context.Context, pool *pgxpool.Pool) error {
+	return database.CheckTenantModules(ctx, pool, Installed)
 }

@@ -46,13 +46,13 @@ This is a branch verification baseline, not a production-readiness claim. Curren
 | Backup and restore drills | `Beta` | Operator scripts (`scripts/db-backup*.sh`, `db-restore-drill.sh`) create PostgreSQL custom-format backups with checksums, sync offsite, and run restore drills into a separate database. Live provider credentials and verified restore drills on the target host remain open (`app-bookkeeping#6`). |
 | Settings and admin workflows | `Beta` | Tenant settings, user administration, passkeys, and security audit events. Production admin depth is still thin. |
 | Demo seeded flows | `Demo-only` | Upstream Playwright demo suite in `.github/workflows/e2e.yml` runs manually via `workflow_dispatch` against seeded demo data. |
-| Finance (ledger, invoicing, payments, banking, tax, reporting) | `Not in this repository` | Finance is a separate module. It is not implemented in this repository, and this practice core does not include its tables, routes, or commands. |
+| Finance (ledger, invoicing, payments, banking, tax, reporting) | `Beta` | Separate module in `ee/finance` ([ADR-013](./adr-013-finance-module.md)). Official release images and binaries include it, locked until the workspace has a paid entitlement. The core edition does not include its tables, routes, or commands. |
 | Direct bank feeds, e-invoice exchange, OCR, automatic tax filing | `Blocked` | Requires external partnerships, licensing, certification, or additional infrastructure. |
 
 ## What The Project Can Honestly Claim Today
 
 - Linchpin in this repository is a self-hosted, multi-tenant practice-management core: matters, tasks and boards, contacts, files and sharing, document metadata, email/SMTP, plugins (Registry V2), webhooks, AI chat and MCP server, auth/RBAC, and a Go operator CLI (`oli`).
-- Finance (ledger, invoicing, payments, banking, tax, and reporting) is a separate module. It is not implemented in this repository.
+- Finance (ledger, invoicing, payments, banking, tax, and reporting) is a separate module in `ee/finance`, in Beta. Official release images and binaries include it, locked until the workspace has a paid entitlement; the core edition does not include it.
 - The latest verified fork baseline is reviewed on 2026-11-27: `.github/workflows/ci.yml` passes contributor attribution checks, Go build/vet/`golangci-lint`/race unit tests (including `go test -timeout=3m ./docs -count=1`), 4-shard PostgreSQL integration tests, frontend lint/paraglide/type-check/unit tests (in `America/Toronto` and `UTC`)/build, and Docker builds.
 - `coverage.yml` is a manual report-only workflow rather than a 100% statement-coverage gate, and `e2e.yml` is a manual upstream suite not yet updated for fork screens.
 - The codebase is **not** yet production-hardened for live client records: TLS and network restrictions on the evaluation stack, encrypted off-host backups and restore drills (`app-bookkeeping#6`), second-operator review, and runtime bearer auth and SDK contract gates for plugins (`docs/plans/2026-10-18-plugin-sdk-runtime-contract.md`) remain open.

@@ -39,7 +39,7 @@ Linchpin is a full-stack practice management application (contacts, matters, tas
 /internal/         - Business logic packages
   /contacts/       - Contacts
   /plugin/         - Plugin marketplace system
-  /webhooks/       - Outbound webhooks
+  /webhooks/       - Outbound webhook code (no API routes wired yet)
   /modules/        - First-party module contract (Finance is a separate module)
 /frontend/         - SvelteKit application
   /src/lib/        - Shared utilities, API client
@@ -68,7 +68,6 @@ Bookkeeping (accounts, journal, invoices, payments, banking, tax, fixed assets) 
 
 ### Tenant-Scoped (requires tenant ID)
 - GET/POST /api/v1/tenants/{id}/contacts
-- GET/POST /api/v1/tenants/{id}/webhooks
 
 ### Admin
 - GET/POST /api/v1/admin/plugins
@@ -155,7 +154,8 @@ bun run dev
 
 ## License
 
-MIT License - See LICENSE file
+Apache License 2.0 with Linchpin terms. See LICENSE and NOTICE. Releases up to and including v0.1.0 are MIT.
+Files under ee/ are not open source and are governed by ee/LICENSE.
 
 ## AI Chat Agent
 

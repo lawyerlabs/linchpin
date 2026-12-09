@@ -387,24 +387,13 @@ class ApiClient {
     return this.parseDecimals(data) as T;
   }
 
-  private async downloadFile(
-    path: string,
-    fileName: string,
-    errorMessage: string,
-  ) {
-    const response = await fetch(`${getApiBase()}${path}`, {
-      method: "GET",
-      headers: this.accessToken
-        ? { Authorization: `Bearer ${this.accessToken}` }
-        : {},
-    });
-
+  async fetchModuleFile(path: string): Promise<Blob> {
+    const response = await this.fetchWithAuth(path, { method: "GET", headers: {} });
     if (!response.ok) {
-      const error = await response.json().catch(() => ({}) as ApiError);
-      throw new Error(error.error || errorMessage);
+      const error = await response.json().catch(() => ({} as ApiError));
+      throw new HttpError(error.error || "Failed to download file", response.status);
     }
-
-    saveBlob(await response.blob(), fileName);
+    return response.blob();
   }
 
   private parseDecimals(obj: unknown, key?: string): unknown {
@@ -675,6 +664,10 @@ class ApiClient {
 
   async setChatRetention(tenantId: string, days: number) {
     return this.request<Tenant>('PUT', `/api/v1/tenants/${tenantId}`, { chat_retention_days: days });
+  }
+
+  async setFinanceAssistantProvider(tenantId: string, enabled: boolean) {
+    return this.request<Tenant>('PUT', `/api/v1/tenants/${tenantId}`, { finance_assistant_provider: enabled });
   }
 
   async setAIEnabled(tenantId: string, enabled: boolean) {
@@ -1110,7 +1103,7 @@ class ApiClient {
   }
 
   async downloadWorkspaceFile(tenantId: string, file: WorkspaceFile) {
-    return this.downloadFile(`/api/v1/tenants/${tenantId}/files/${file.id}/download`, file.file_name, "Failed to download file");
+    saveBlob(await this.fetchModuleFile(`/api/v1/tenants/${tenantId}/files/${file.id}/download`), file.file_name);
   }
 
   // Contact endpoints
@@ -1675,6 +1668,17 @@ class ApiClient {
   async post<T>(path: string, body: unknown): Promise<T> {
     return this.request<T>('POST', path, body);
   }
+
+  /** Authenticated request to a module's API path. Module DTOs stay in the module, not here. */
+  // Modules download authenticated files (e.g. PDFs) through this; a plain link would lack the token.
+  async downloadModuleFile(path: string, fileName: string) {
+    saveBlob(await this.fetchModuleFile(path), fileName);
+  }
+
+  async requestModule<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
+    // Ledger writes are not idempotent; a retried POST after a lost response would duplicate them.
+    return this.request<T>(method, path, body, false, method === 'GET' ? undefined : NO_RETRY);
+  }
 }
 
 // Types
@@ -1690,6 +1694,7 @@ export interface Tenant {
   chat_agents?: ChatAgent[];
   chat_retention_days?: number;
   ai_enabled?: boolean;
+  finance_assistant_provider?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -1933,6 +1938,7 @@ export interface AIChatHistoryMessage {
 }
 
 export interface AIChatRequest {
+  finance_context?: boolean;
   save_conversation?: boolean;
   conversation_id?: string;
   message: string;
@@ -1971,7 +1977,15 @@ export interface AgentModelAssignment {
   updated_at: string;
 }
 
+export interface JournalProposal {
+  entry_date: string;
+  description: string;
+  reference: string;
+  lines: { account_code: string; debit: Decimal | string; credit: Decimal | string }[];
+}
+
 export interface AIChatReply {
+  journal_proposal?: JournalProposal;
   text: string;
   navigate?: { path: string; label: string };
   conversation_id?: string;

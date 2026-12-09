@@ -8,9 +8,9 @@ Self-hosted practice management for Ontario law firms and other small profession
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16+-4169E1?logo=postgresql&logoColor=white)](https://postgresql.org/)
 [![SvelteKit](https://img.shields.io/badge/SvelteKit-3-FF3E00?logo=svelte&logoColor=white)](https://kit.svelte.dev/)
 
-> **Installing Linchpin for your firm?** You don't need to read the code. Follow [Run Linchpin for Your Firm](docs/SETUP_HUMAN.md), a plain-language guide for firms without technical staff. Practice management is free.
+> **Installing Linchpin for your firm?** You don't need to read the code. Follow [Run Linchpin for Your Firm](SELF_HOSTING.md), a plain-language guide for firms without technical staff. Practice management is free.
 >
-> **Using an AI agent?** Copy and paste this link to your agent (such as Claude Code or Codex) and ask it to install Linchpin for your firm: `https://github.com/lawyerlabs/linchpin/blob/main/docs/SETUP_WITH_AGENT.md`. It installs on a server, not your own computer: a new one rented for Linchpin (safest if you're unsure) or one you already have.
+> **Using an AI agent?** Copy and paste this link to your agent (such as Claude Code or Codex) and ask it to install Linchpin for your firm: `https://github.com/lawyerlabs/linchpin/blob/main/INSTALL_WITH_AN_AGENT.md`. It installs on a server, not your own computer: a new one rented for Linchpin (safest if you're unsure) or one you already have.
 
 > **⚠️ Development Status**
 > This project is under active development and not yet production-ready. APIs may change, and features may be incomplete.
@@ -25,8 +25,8 @@ Self-hosted practice management for Ontario law firms and other small profession
 Linchpin is **practice-first** ([ADR-004](docs/adr-004-practice-core.md)). The matter is the hub. Work, files and people hang off it.
 
 - **Practice core** is always present: clients and matters, matter access, task boards, reviews and workspace files.
-- **The core is practice-only.** It has no ledger, invoicing, payments, banking, GST/HST or financial reports. Workspace SMTP settings, the email log and tenant plugins stay in the core. Tenant outbound webhooks return later (#383).
-- **Trust accounting** for the Law Society of Ontario is a planned module ([ADR-006](docs/adr-006-trust-module.md), #159). It is not built yet.
+- **The core is practice-only.** It has no ledger, invoicing, payments, banking, GST/HST or financial reports. Workspace SMTP settings, the email log and tenant plugins stay in the core. Outbound webhook code exists but no API route is wired to it yet.
+- **Trust accounting** for the Law Society of Ontario is a planned module ([ADR-006](docs/adr-006-trust-module.md)). It is not built yet.
 
 Every firm is a tenant in its own PostgreSQL schema. A firm can run Linchpin on its own private server, as described in [Run it for your firm](#run-it-for-your-firm).
 
@@ -39,7 +39,7 @@ Every firm is a tenant in its own PostgreSQL schema. A firm can run Linchpin on 
 - **Clients and matters**: tenant-scoped matters, with matter-level access for staff.
 - **Tasks and boards**: matter tasks on boards. Columns can hand work to a member or an AI agent.
 - **Reviews**: drafts wait for a person to approve them before they take effect.
-- **Files**: workspace and matter files that can be shared with a matter or task, plus evidence attachments with review, retention and legal holds.
+- **Files**: workspace and matter files that can be shared with a matter or task.
 - **AI agents**: a free Workspace Guide in the app; the matter assistant, saved history and agent drafts come from the separate assistant module ([ADR-012](docs/adr-012-ai-assistant-module.md)). Agent members run tasks with scoped, revocable credentials ([ADR-010](docs/adr-010-agent-runner-access.md)). An MCP server (`mcp-server/`) serves outside AI clients.
 
 ### Platform
@@ -50,15 +50,25 @@ Every firm is a tenant in its own PostgreSQL schema. A firm can run Linchpin on 
 - **Integrations**: a plugin runtime with UI slots ([Plugins](docs/PLUGINS.md), [Plugin Builder Guide](docs/PLUGIN_BUILDER_GUIDE.md)).
 - **Backups (self-host)**: nightly encrypted restic backups of the database, uploaded files and settings, with an optional off-site copy.
 
+### Editions
+
+| Edition | Build | Contains |
+| --- | --- | --- |
+| Core | default (`go build ./cmd/api`) | Practice core only. No `ee/` code. |
+| Official release | `-tags "official ee"` (release images and binaries) | Core plus the AI assistant and Finance (Beta) from `ee/`, each locked until licensed: the assistant by email unlock, Finance by a paid entitlement. |
+| ee | `-tags ee` (`make build-ee`) | Core plus `ee/assistant` and Finance from `ee/finance`, for development and tests. |
+
+Code under `ee/` is covered by [ee/LICENSE](ee/LICENSE), not Apache 2.0. See [License](#license).
+
 ### Not built yet
 
-Tenant outbound webhooks (#383), trust accounting (#159), firm document templates ([ADR-011](docs/adr-011-document-templates.md), #278), and scripted restore for self-hosted installs (#290). [Current Product Limits](docs/CURRENT_PRODUCT_LIMITS.md) lists the rest.
+Trust accounting, firm document templates ([ADR-011](docs/adr-011-document-templates.md)), scripted restore for self-hosted installs, and API routes for the existing outbound webhook code. [Current Product Limits](docs/CURRENT_PRODUCT_LIMITS.md) lists the rest.
 
 ---
 
 ## Run it for your firm
 
-[Self-Hosting](docs/SETUP_HUMAN.md) is a plain-language guide for a firm without technical staff. It covers a private network with Tailscale, a DigitalOcean server, the install script, staff accounts, backups and updates. The files are in [`deploy/selfhost/`](deploy/selfhost/).
+[Self-Hosting](SELF_HOSTING.md) is a plain-language guide for a firm without technical staff. It covers a private network with Tailscale, a DigitalOcean server, the install script, staff accounts, backups and updates. The files are in [`deploy/selfhost/`](deploy/selfhost/).
 
 [Deployment](docs/DEPLOYMENT.md) covers other ways to run it.
 
@@ -67,6 +77,8 @@ Tenant outbound webhooks (#383), trust accounting (#159), firm document template
 The core schema starts from one migration, `migrations/001_core.up.sql`. Use a fresh, empty database. Databases migrated by earlier releases are not upgraded in place.
 
 ```bash
+export DB_PASSWORD=linchpin
+docker volume create linchpin-local_postgres_data   # docker-compose.yml expects this volume
 docker-compose up -d db
 export DATABASE_URL="postgres://linchpin:linchpin@localhost:5432/linchpin?sslmode=disable"
 go run ./cmd/migrate -db "$DATABASE_URL" -path migrations -direction up
@@ -80,6 +92,8 @@ Sign in as `demo1@example.com` with password `demo12345`.
 
 ```bash
 # Prerequisites: Go 1.26+, Bun 1.3.5+ (or Node.js 22+), PostgreSQL 16+
+export DB_PASSWORD=linchpin
+docker volume create linchpin-local_postgres_data   # once; docker-compose.yml expects this volume
 docker-compose up -d db
 export DATABASE_URL="postgres://linchpin:linchpin@localhost:5432/linchpin?sslmode=disable"
 go run ./cmd/migrate -db "$DATABASE_URL" -path migrations -direction up
@@ -125,17 +139,27 @@ linchpin/
 │   └── licensing/      # module licensing authority
 ├── internal/
 │   ├── tasks/          # matter tasks, boards, reviews, handoffs, agent runs
-│   ├── workspace/      # workspace, accountant review queue, assignments
-│   ├── documents/      # files and evidence, review, retention, legal holds
+│   ├── workspace/      # matter assignments
+│   ├── documents/      # workspace files and sharing
 │   ├── modules/        # module registry, editions, licences
 │   ├── ai/             # chat agent and LLM-safe DTOs
 │   ├── credentials/    # encrypted tenant credentials
 │   ├── auth/ passkey/ apitoken/   # sign-in, sessions, RBAC, tokens
+│   ├── webhooks/       # outbound webhooks (no routes wired yet)
 │   └── contacts/ email/ tenant/ plugin/ ...
+├── pkg/moduleapi/      # contract between the core and in-process modules
+├── ee/                 # not open source; see ee/LICENSE
+│   ├── assistant/      # AI assistant module
+│   └── finance/        # Finance module (ee builds only)
 ├── migrations/         # core schema (001_core)
 ├── frontend/           # SvelteKit web app
 ├── mcp-server/         # TypeScript/Bun MCP server
-├── deploy/selfhost/    # private-server install, update and backup
+├── deploy/
+│   ├── selfhost/       # private-server install, update and backup
+│   ├── demo/           # demo server deployment
+│   ├── licensing/      # licensing authority deployment
+│   └── fleet/          # updates the owner's own servers on each stable release
+├── scripts/            # build, test, backup and release scripts
 └── docs/               # documentation and ADRs
 ```
 
@@ -144,7 +168,7 @@ linchpin/
 | Document | Description |
 | --- | --- |
 | [Documentation index](docs/README.md) | Where everything lives |
-| [Self-Hosting](docs/SETUP_HUMAN.md) | Plain-language guide for running Linchpin for one firm |
+| [Self-Hosting](SELF_HOSTING.md) | Plain-language guide for running Linchpin for one firm |
 | [Deployment](docs/DEPLOYMENT.md) | Local, Docker and production operation |
 | [Architecture](docs/ARCHITECTURE.md) | System boundaries, tenant flow and test gates |
 | [API Reference](docs/API.md) | REST API (Swagger UI at `/swagger/` on a running server) |
@@ -156,25 +180,29 @@ linchpin/
 
 ### Architecture decisions
 
-| ADR | Decision |
-| --- | --- |
-| [001](docs/adr-001-cli-bank-statement-import.md) | CLI agent bank statement import |
-| [003](docs/adr-003-optional-trust-distribution.md) | Optional trust distribution (superseded by 006) |
-| [004](docs/adr-004-practice-core.md) | Practice core |
-| [005](docs/adr-005-module-contract.md) | In-process modules, entitlement and distribution |
-| [006](docs/adr-006-trust-module.md) | Trust accounting module |
-| [007](docs/adr-007-tenant-credentials.md) | Tenant credentials (BYOK) |
-| [008](docs/adr-008-payroll.md) | Payroll through journal import and an Ontario calculator |
-| [009](docs/adr-009-practice-navigation.md) | Practice-first navigation, with the matter as the hub |
-| [010](docs/adr-010-agent-runner-access.md) | How an AI agent runner gets access to matter work |
-| [011](docs/adr-011-document-templates.md) | Firm document templates |
-| [012](docs/adr-012-ai-assistant-module.md) | AI assistant module, free Workspace Guide and AI off switch |
+In this table, "Not built" means the decision stands but no code for it is in this repository.
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [001](docs/adr-001-cli-bank-statement-import.md) | CLI agent bank statement import | Accepted. Banking code is not in this repository (Finance, [ADR-013](docs/adr-013-finance-module.md)) |
+| [003](docs/adr-003-optional-trust-distribution.md) | Optional trust distribution | Superseded by 006 |
+| [004](docs/adr-004-practice-core.md) | Practice core | Accepted |
+| [005](docs/adr-005-module-contract.md) | In-process modules, entitlement and distribution | Accepted, amended 2026-12-07 |
+| [006](docs/adr-006-trust-module.md) | Trust accounting module | Accepted. Not built |
+| [007](docs/adr-007-tenant-credentials.md) | Tenant credentials (BYOK) | Accepted |
+| [008](docs/adr-008-payroll.md) | Payroll through journal import and an Ontario calculator | Accepted. Not built |
+| [009](docs/adr-009-practice-navigation.md) | Practice-first navigation, with the matter as the hub | Accepted |
+| [010](docs/adr-010-agent-runner-access.md) | How an AI agent runner gets access to matter work | Accepted |
+| [011](docs/adr-011-document-templates.md) | Firm document templates | Proposed. Not built |
+| [012](docs/adr-012-ai-assistant-module.md) | AI assistant module, free Workspace Guide and AI off switch | Accepted, amended 2026-12-06 |
+| [013](docs/adr-013-finance-module.md) | Finance module | Accepted. In progress under `ee/finance` |
+| [014](docs/adr-014-group-financial-reporting.md) | Group financial reporting across firms | Proposed. Owners of every firm; one snapshot across firms |
 
 ---
 
 ## Configuration
 
-These are the main API settings. [Deployment](docs/DEPLOYMENT.md) and [Self-Hosting](docs/SETUP_HUMAN.md) cover the rest.
+These are the main API settings. [Deployment](docs/DEPLOYMENT.md) and [Self-Hosting](SELF_HOSTING.md) cover the rest.
 
 | Variable | Description | Default |
 | --- | --- | --- |
@@ -188,6 +216,8 @@ These are the main API settings. [Deployment](docs/DEPLOYMENT.md) and [Self-Host
 | `PASSWORD_RESET_BASE_URL` | Frontend reset URL used in password reset emails | unset |
 | `PASSWORD_RESET_SMTP_*` | Installation SMTP settings for password reset email | unset |
 | `PASSWORD_RESET_EXPOSE_TOKEN` | Return reset tokens in API responses for local/dev only | `false` |
+| `LINCHPIN_LICENSING_URL`, `LINCHPIN_LICENSING_PUBLIC_KEY` | Another licensing authority, for test and developer builds only. Release images refuse to start if either is set | unset (official authority) |
+| `LINCHPIN_INSTALLATION_TOKEN` | Installation token for paid or managed modules, at least 32 characters | unset |
 
 ---
 

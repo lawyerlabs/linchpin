@@ -1,4 +1,4 @@
-.PHONY: all build build-cli build-ee run test test-coverage test-affected test-backend-coverage test-integration test-integration-coverage test-cli-coverage verify-cli-coverage verify-total-coverage verify-contributors verify lint install-golangci-lint clean docker-build docker-up docker-down migrate help
+.PHONY: all build build-cli build-ee build-ee-cli run test test-coverage test-affected test-backend-coverage test-integration test-integration-coverage test-cli-coverage verify-cli-coverage verify-total-coverage verify-contributors verify lint install-golangci-lint clean docker-build docker-up docker-down migrate help
 
 # Variables
 BINARY_API=api
@@ -25,7 +25,7 @@ build: build-cli
 	$(GO) build -o bin/$(BINARY_MIGRATE) ./cmd/migrate
 
 # Build the ee edition (includes ee/ modules).
-build-ee:
+build-ee: build-ee-cli
 	$(GO) build -tags ee -ldflags "-X main.Version=$(VERSION)" -o bin/$(BINARY_API)-ee ./cmd/api
 	$(GO) build -tags ee -o bin/$(BINARY_MIGRATE)-ee ./cmd/migrate
 
@@ -33,6 +33,11 @@ build-ee:
 build-cli:
 	$(GO) build -o bin/oa ./cmd/oa
 	ln -sf oa bin/oli
+
+# Keep the EE CLI separate from the core binary.
+build-ee-cli:
+	$(GO) build -tags ee -o bin/ee/oa ./cmd/oa
+	ln -sf oa bin/ee/oli
 
 # Run the API server locally
 run:

@@ -161,9 +161,14 @@ func isStableCoreSemver(s string) bool {
 	return true
 }
 
+// newInstalledDemoResetService keeps the seam's original signature while resetting each firm with the installed modules.
+func newInstalledDemoResetService(ctx context.Context, pool *pgxpool.Pool, seedScript demo.SeedScriptFunc) (*demo.ResetService, error) {
+	return demo.NewResetServiceWithModules(ctx, pool, seedScript, modules.Installed)
+}
+
 var (
 	newDemoStatusReader = demo.NewStatusReader
-	newDemoResetService = demo.NewResetService
+	newDemoResetService = newInstalledDemoResetService
 	mainDepsProvider    = defaultAPIMainDeps
 	apiMainExit         = os.Exit
 	configFatalExit     = os.Exit
@@ -290,6 +295,8 @@ func runAPI(ctx context.Context, deps apiMainDeps) error {
 		}()
 		defer func() { cancel(); <-done }()
 	}
+	stopJobs := startModuleJobs(ctx, app.handlers)
+	defer stopJobs()
 	srv := deps.newServer(cfg, app)
 	sigChan := make(chan os.Signal, 1)
 	deps.signalNotify(sigChan, syscall.SIGINT, syscall.SIGTERM)
@@ -305,6 +312,7 @@ func runAPI(ctx context.Context, deps apiMainDeps) error {
 		}
 	case <-sigChan:
 		log.Info().Msg("Draining requests and outgoing deliveries")
+		stopJobs()
 		err := srv.Shutdown(context.Background())
 		if err != nil {
 			return fmt.Errorf("server shutdown failed: %w", err)
@@ -326,6 +334,9 @@ func buildProductionAPIApplication(ctx context.Context, cfg *Config, pool apiPoo
 	}
 
 	if err := modules.Guard(ctx, pgxPool); err != nil {
+		return nil, err
+	}
+	if err := modules.CheckTenants(ctx, pgxPool); err != nil {
 		return nil, err
 	}
 	return buildInstalledAPIApplication(ctx, cfg, pgxPool)
@@ -382,7 +393,7 @@ func buildInstalledAPIApplication(ctx context.Context, cfg *Config, pgxPool *pgx
 		log.Warn().Msg(credentials.EnvMasterKey + " is not set: provider keys and features that need them are unavailable")
 	}
 	credentialService := credentials.NewService(pgxPool, masterKeys)
-	tenantService := tenant.NewService(pgxPool)
+	tenantService := tenant.NewServiceWithRepository(tenant.NewRepository(pgxPool).WithModules(modules.Installed))
 	contactsService := contacts.NewService(pgxPool)
 	emailService := email.NewService(pgxPool).WithSealer(optionalSealer(credentialService))
 	pluginService := plugin.NewService(pgxPool, "./plugins")
@@ -411,7 +422,7 @@ func buildInstalledAPIApplication(ctx context.Context, cfg *Config, pgxPool *pgx
 		chatHistory = &ai.History{DB: taskDB}
 	}
 	// Create handlers
-	handlers := &Handlers{chatHistory: chatHistory, licensing: licensing, unlock: modules.NewUnlockFromEnv(), moduleDB: taskDB,
+	handlers := &Handlers{chatHistory: chatHistory, licensing: licensing, unlock: licensing.Unlock(), moduleDB: taskDB,
 		agentMembers:             tenant.NewGORMRepository(taskDB),
 		taskRepo:                 taskRepo,
 		taskSearch:               taskRepo,

@@ -9,15 +9,23 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"net/http/httptest"
+	"net/mail"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/lawyerlabs/linchpin/internal/email"
 	"github.com/lawyerlabs/linchpin/internal/modules"
 	"github.com/lawyerlabs/linchpin/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
+
+var sixDigits = regexp.MustCompile(`\d{6}`)
+
+// mailedCode reads the code from an app code mail, whose app name may itself contain digits.
+var mailedCode = regexp.MustCompile(`code is (\d{6})\.`)
 
 func TestEmailUnlock(t *testing.T) {
 	db := testutil.SetupTestDB(t)
@@ -28,10 +36,13 @@ func TestEmailUnlock(t *testing.T) {
 	a := newAuthority(db, key, nil, nil)
 	a.pepper = []byte("test-pepper-of-at-least-32-bytes")
 	var code string
-	a.send = func(_ context.Context, _, c string) error { code = c; return nil }
+	a.send = func(_ context.Context, _ *mail.Address, m email.Message) error {
+		code = sixDigits.FindString(m.Text)
+		return nil
+	}
 	u := unlockRequest{Installation: uuid.NewString(), Workspace: uuid.NewString(), Email: "owner@example.com"}
 	t.Cleanup(func() {
-		db.Exec(context.Background(), "DELETE FROM unlock_codes WHERE installation=$1", u.Installation)
+		db.Exec(context.Background(), "DELETE FROM email_codes WHERE scope=$1", unlockScope(u))
 		db.Exec(context.Background(), "DELETE FROM unlock_leads WHERE installation=$1", u.Installation)
 	})
 	call := func(h func(w *httptest.ResponseRecorder), want int) string {
@@ -63,7 +74,7 @@ func TestEmailUnlock(t *testing.T) {
 	first := post("/v1/unlock/start", u, 202)
 	require.Len(t, code, 6)
 	var hash []byte
-	require.NoError(t, db.QueryRow(ctx, "SELECT code_hash FROM unlock_codes WHERE installation=$1", u.Installation).Scan(&hash))
+	require.NoError(t, db.QueryRow(ctx, "SELECT code_hash FROM email_codes WHERE scope=$1", unlockScope(u)).Scan(&hash))
 	require.Len(t, hash, 32, "only an HMAC-SHA256 digest is stored")
 	require.NotContains(t, string(hash), code, "no plaintext code is stored")
 
@@ -75,17 +86,17 @@ func TestEmailUnlock(t *testing.T) {
 
 	// A new code resets the attempts; an expired one fails.
 	require.Equal(t, first, post("/v1/unlock/start", u, 202), "same answer for a known address")
-	_, err = db.Exec(ctx, "UPDATE unlock_codes SET expires_at=now()-interval '1 second' WHERE installation=$1", u.Installation)
+	_, err = db.Exec(ctx, "UPDATE email_codes SET expires_at=now()-interval '1 second' WHERE scope=$1", unlockScope(u))
 	require.NoError(t, err)
 	confirm(code, 403)
 
 	// The next start purges every expired code, including other requests'.
 	stale := unlockRequest{Installation: uuid.NewString(), Workspace: u.Workspace, Email: "stale@example.com"}
-	require.NoError(t, a.saveCode(ctx, stale, []byte("s"), make([]byte, 32), time.Now().Add(-time.Minute)))
-	defer db.Exec(context.Background(), "DELETE FROM unlock_codes WHERE installation=$1", stale.Installation)
+	require.NoError(t, a.saveCode(ctx, unlockScope(stale), stale.Email, []byte("s"), make([]byte, 32), time.Now().Add(-time.Minute)))
+	defer db.Exec(context.Background(), "DELETE FROM email_codes WHERE scope=$1", unlockScope(stale))
 	post("/v1/unlock/start", u, 202)
 	var left int
-	require.NoError(t, db.QueryRow(ctx, "SELECT count(*) FROM unlock_codes WHERE installation=$1", stale.Installation).Scan(&left))
+	require.NoError(t, db.QueryRow(ctx, "SELECT count(*) FROM email_codes WHERE scope=$1", unlockScope(stale)).Scan(&left))
 	require.Zero(t, left, "expired codes are purged")
 	confirm(wrong(), 403)
 	receipt := confirm(code, 200)

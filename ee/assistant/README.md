@@ -11,7 +11,7 @@ A test (`TestNoCoreInternalImports`) fails if any package depends on core `inter
   - `001_chat_history.sql`: `public.chat_conversations`, `public.chat_turns` (with `attachments`) and their indexes.
   - `002_product_feedback_receipts.sql`: `public.product_feedback_receipts`, one row per approved feedback send.
 - `Module.DraftGenerator`: writes ADR-010 agent drafts through `AIServices.DraftModel()` with core's former prompt and
-  part order (JSON metadata, then a `Source document:<id> (<name>)` label and the file for each document). The host
+  part order (JSON metadata, then a `Source document:<id> ("<name>")` label (the name Go-quoted, so it cannot inject lines) and the file for each document). The host
   keeps access checks, limits, the attempt reservation and revalidation.
 - Routes, mounted by the host at `/api/v1/tenants/{tenantID}/modules/assistant/...` behind the licensing gate (404
   when not entitled, 403 for writes when read-only):
@@ -34,8 +34,7 @@ A test (`TestNoCoreInternalImports`) fails if any package depends on core `inter
 
 ## Paid build
 
-In a release checkout of the core, with `internal/modules.RequireLicence` set to `true`, and this module resolvable
-by Go:
+In a release checkout of the core, with this module resolvable by Go:
 
 ```sh
 scripts/generate-module-imports.sh github.com/lawyerlabs/linchpin/ee/assistant
@@ -97,3 +96,8 @@ chat retention setting, as at core 884873e.
 
 - Retention: `public.tenants.chat_retention_days` and the expiry cleanup stay in core, which runs them only when this
   module is installed.
+
+
+### Finance mode
+
+Firm owners and admins can enable Finance mode's provider sharing in the workspace AI settings. Each Finance mode request starts fresh. The host lists Finance's declared read-only tools and authorizes each call before dispatch. Invoice summaries include only invoice number, status, currency, due date and total. Model replies and proposals are excluded from chat history. The journal proposal tool returns fields for the normal editor. The editor uses the regular finance API to save a draft, and posting is a separate user action.

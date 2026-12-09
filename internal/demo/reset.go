@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/lawyerlabs/linchpin/pkg/moduleapi"
 )
 
 // ResetAdvisoryLockKey serializes demo reset schema cleanup and seed writes.
@@ -32,12 +33,19 @@ type ResetService struct {
 	seedScript SeedScriptFunc
 }
 
-// NewResetService creates a demo reset service.
+// NewResetService creates a demo reset service that applies no tenant module migrations.
 func NewResetService(ctx context.Context, pool *pgxpool.Pool, seedScript SeedScriptFunc) (*ResetService, error) {
+	return NewResetServiceWithModules(ctx, pool, seedScript, nil)
+}
+
+// NewResetServiceWithModules creates a demo reset service that migrates each reset firm with the installed modules'
+// tenant SQL after seeding. Reset fails, rather than succeeding, if any firm migration fails.
+func NewResetServiceWithModules(ctx context.Context, pool *pgxpool.Pool, seedScript SeedScriptFunc, installed map[string]moduleapi.Module) (*ResetService, error) {
 	repository, err := NewResetRepositoryFromPool(ctx, pool)
 	if err != nil {
 		return nil, err
 	}
+	repository.tenantModules = installed
 	return NewResetServiceWithRepository(repository, seedScript), nil
 }
 

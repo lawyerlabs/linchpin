@@ -13,6 +13,9 @@ env:
 jobs:
   release:
     runs-on: [self-hosted, linux, local-ci]
+    # A maintainer approves each run in the release environment before it builds, publishes images or reads its
+    # secrets. The environment only accepts v* tags.
+    environment: release
     timeout-minutes: 90
     permissions:
       pull-requests: read
@@ -64,28 +67,32 @@ jobs:
           mkdir -p dist
 
           # Linux AMD64
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-linux-amd64 ./cmd/api
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-w -s" -o dist/migrate-linux-amd64 ./cmd/migrate
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags "official ee" -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-linux-amd64 ./cmd/api
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags "official ee" -ldflags="-w -s" -o dist/migrate-linux-amd64 ./cmd/migrate
 
           # Linux ARM64
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-linux-arm64 ./cmd/api
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-w -s" -o dist/migrate-linux-arm64 ./cmd/migrate
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags "official ee" -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-linux-arm64 ./cmd/api
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags "official ee" -ldflags="-w -s" -o dist/migrate-linux-arm64 ./cmd/migrate
 
           # macOS AMD64
-          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-darwin-amd64 ./cmd/api
-          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -ldflags="-w -s" -o dist/migrate-darwin-amd64 ./cmd/migrate
+          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -tags "official ee" -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-darwin-amd64 ./cmd/api
+          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -tags "official ee" -ldflags="-w -s" -o dist/migrate-darwin-amd64 ./cmd/migrate
 
           # macOS ARM64
-          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-darwin-arm64 ./cmd/api
-          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -ldflags="-w -s" -o dist/migrate-darwin-arm64 ./cmd/migrate
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -tags "official ee" -ldflags="-w -s -X main.Version=${{ steps.version.outputs.VERSION }}" -o dist/linchpin-darwin-arm64 ./cmd/api
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -tags "official ee" -ldflags="-w -s" -o dist/migrate-darwin-arm64 ./cmd/migrate
 
       - name: Create release archives
         run: |
+          # The binaries include the ee modules, so archives carry the ee licence beside the root one,
+          # and the font licence for the Newsreader fonts embedded in the Finance PDFs.
+          cp ee/LICENSE dist/LICENSE-EE
+          cp ee/finance/internal/pdf/fonts/OFL.txt dist/LICENSE-FONT-NEWSREADER
           for file in dist/linchpin-*; do
             platform="${file#dist/linchpin-}"
             tar -czf "dist/linchpin-$platform.tar.gz" \
-              -C "$PWD/dist" "linchpin-$platform" "migrate-$platform" \
-              -C "$PWD" migrations
+              -C "$PWD/dist" "linchpin-$platform" "migrate-$platform" LICENSE-EE LICENSE-FONT-NEWSREADER \
+              -C "$PWD" migrations LICENSE
           done
 
       - name: Log in to Container Registry
@@ -143,7 +150,9 @@ jobs:
         if: contains(github.ref_name, '-rc.')
         uses: docker/build-push-action@v6
         with:
-          context: frontend
+          # The ee frontend links the Finance pages from ee/finance/frontend, so it builds from the repo root.
+          context: .
+          file: frontend/Dockerfile.ee
           push: true
           tags: ${{ steps.meta-frontend.outputs.tags }}
           labels: ${{ steps.meta-frontend.outputs.labels }}
@@ -236,9 +245,29 @@ jobs:
           grep -q "STAMPED_RELEASE=\"${GITHUB_REF_NAME}\"" dist/selfhost/install.sh
           (cd dist/selfhost && sha256sum docker-compose.yml serve.json install.sh update.sh > SHA256SUMS)
 
+      # A run that failed after creating its draft leaves that draft behind; remove it so a rerun starts clean.
+      # Only a draft is deleted, never a published release, and the tag stays.
+      # The runners have no gh CLI, so these steps call the REST API with curl and jq.
+      - name: Remove an unfinished draft from an earlier attempt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api() { curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$@"; }
+          # Drafts are not returned by the get-by-tag endpoint, so list releases and match the tag.
+          api "https://api.github.com/repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            | jq -r --arg tag "$GITHUB_REF_NAME" '.[] | select(.draft and .tag_name == $tag) | .id' \
+            | while read -r id; do
+                api -X DELETE "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/$id"
+              done
+
+      # The release is created as a draft with every file attached, then published in one step. Installs that follow
+      # releases/latest never see a release with files still uploading, and immutable releases (which refuse uploads
+      # after publishing) work.
       - name: Create GitHub Release
+        id: gh-release
         uses: softprops/action-gh-release@v2
         with:
+          draft: true
           files: |
             dist/*.tar.gz
             dist/images.env
@@ -247,6 +276,15 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-') }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ steps.gh-release.outputs.id }}
+        run: |
+          api() { curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$@"; }
+          api -X PATCH "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -d '{"draft":false}' \
+            | jq -e --arg tag "$GITHUB_REF_NAME" '.draft == false and .tag_name == $tag' >/dev/null
 
   # Updates the owner's own servers to a stable release, one at a time in LINCHPIN_FLEET order, and stops at the first
   # failure. Candidates are proven on the demo before a stable tag can exist, so they never reach this job.
@@ -264,10 +302,11 @@ jobs:
       contents: read
 
     steps:
+      # The release is public and published, so its files download without a token (the runners have no gh CLI).
       - name: Get the release's image pins
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern images.env --dir "$RUNNER_TEMP"
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/images.env" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/images.env"
 
       - name: Join the tailnet
         # Pinned to a commit: this action receives the Tailscale OAuth secret.

@@ -207,6 +207,51 @@ func LockModuleAccess(tx *gorm.DB, workspace, id string) (bool, string, error) {
 	return row.Enabled, row.Receipt, err
 }
 
+// TenantAccessRow is the tenant state read inside a caller's transaction.
+type TenantAccessRow struct {
+	SchemaName string
+	Timezone   string
+	IsActive   bool
+}
+
+// LockTenantAccess reads the tenant row in tx. With lock set it takes FOR SHARE so revocation waits.
+func LockTenantAccess(tx *gorm.DB, tenantID string, lock bool) (TenantAccessRow, error) {
+	var t TenantAccessRow
+	q := "SELECT schema_name, is_active, COALESCE(settings->>'timezone', '') AS timezone FROM public.tenants WHERE id = ?"
+	if lock {
+		q += " FOR SHARE"
+	}
+	return t, tx.Raw(q, tenantID).Scan(&t).Error
+}
+
+// MemberAccessRow is the membership and user state read inside a caller's transaction.
+type MemberAccessRow struct {
+	Role     string
+	IsActive bool
+}
+
+// LockMemberAccess reads the membership and user rows in tx. With lock set it takes FOR SHARE OF tu, us.
+func LockMemberAccess(tx *gorm.DB, tenantID, userID string, lock bool) (MemberAccessRow, error) {
+	var u MemberAccessRow
+	q := `SELECT tu.role, tu.is_active AND us.is_active AS is_active
+		FROM public.tenant_users tu JOIN public.users us ON us.id = tu.user_id
+		WHERE tu.tenant_id = ? AND tu.user_id = ?`
+	if lock {
+		q += " FOR SHARE OF tu, us"
+	}
+	return u, tx.Raw(q, tenantID, userID).Scan(&u).Error
+}
+
+// ReadModuleAccess reads the module row in tx without a lock, for read-only transactions.
+func ReadModuleAccess(tx *gorm.DB, workspace, id string) (bool, string, error) {
+	var row struct {
+		Enabled bool
+		Receipt string
+	}
+	err := tx.Raw("SELECT enabled, receipt FROM public.tenant_modules WHERE tenant_id = ? AND module_id = ?", workspace, id).Scan(&row).Error
+	return row.Enabled, row.Receipt, err
+}
+
 func SaveModuleOperation(tx *gorm.DB, workspace, module, id string, result json.RawMessage) error {
 	if err := tx.Exec("INSERT INTO public.module_requirements(module_id) VALUES(?) ON CONFLICT DO NOTHING", module).Error; err != nil {
 		return err

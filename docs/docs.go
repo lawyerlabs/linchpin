@@ -6621,6 +6621,54 @@ const docTemplate = `{
                 }
             }
         },
+        "/tenants/{tenantID}/modules/finance/ledger/backfill": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Finance"
+                ],
+                "summary": "Preview or apply missing historical postings (EE finance)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "tenantID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Set apply to true to post",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/finance.ledgerBackfillRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Invoice and payment counts",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "$ref": "#/definitions/github_com_lawyerlabs_linchpin_ee_finance_internal_accounting.BackfillResult"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/tenants/{tenantID}/modules/{moduleID}": {
             "put": {
                 "security": [
@@ -10935,10 +10983,255 @@ const docTemplate = `{
                     }
                 }
             }
+        },
+        "/tenants/{tenantID}/modules/finance/assets/import": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Finance"
+                ],
+                "summary": "Preview or import fixed assets from CSV (EE finance)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "tenantID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Validate without writing",
+                        "name": "preview",
+                        "in": "query"
+                    },
+                    {
+                        "type": "file",
+                        "description": "CSV file",
+                        "name": "file",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "Malformed CSV or request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflicting import key",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid CSV row data",
+                        "schema": {
+                            "$ref": "#/definitions/finance.CSVImportRowsErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/tenants/{tenantID}/modules/finance/expenses/import": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Finance"
+                ],
+                "summary": "Preview or import expenses from CSV (EE finance)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "tenantID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Validate without writing",
+                        "name": "preview",
+                        "in": "query"
+                    },
+                    {
+                        "type": "file",
+                        "description": "CSV file",
+                        "name": "file",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "Malformed CSV or request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflicting import key",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid CSV row data",
+                        "schema": {
+                            "$ref": "#/definitions/finance.CSVImportRowsErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/tenants/{tenantID}/modules/finance/recurring-invoices/import": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Finance"
+                ],
+                "summary": "Preview or import recurring invoice templates from CSV (EE finance)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "tenantID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Validate without writing",
+                        "name": "preview",
+                        "in": "query"
+                    },
+                    {
+                        "type": "file",
+                        "description": "CSV file",
+                        "name": "file",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "Malformed CSV or request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflicting import key",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid CSV row data",
+                        "schema": {
+                            "$ref": "#/definitions/finance.CSVImportRowsErrorResponse"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
-        "cmd_api.ContactSearchResult": {
+        "finance.CSVImportRowError": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string"
+                },
+                "row": {
+                    "type": "integer"
+                },
+                "template_key": {
+                    "type": "string"
+                }
+            }
+        },        "finance.CSVImportRowsErrorResponse": {
+            "type": "object",
+            "properties": {
+                "errors": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/finance.CSVImportRowError"
+                    }
+                }
+            }
+        },        "cmd_api.ContactSearchResult": {
             "type": "object",
             "properties": {
                 "contact_type": {
@@ -11166,6 +11459,9 @@ const docTemplate = `{
                 "created_at": {
                     "type": "string"
                 },
+                "finance_assistant_provider": {
+                    "type": "boolean"
+                },
                 "id": {
                     "type": "string"
                 },
@@ -11211,6 +11507,31 @@ const docTemplate = `{
             "properties": {
                 "email": {
                     "type": "string"
+                }
+            }
+        },
+        "finance.ledgerBackfillRequest": {
+            "type": "object",
+            "properties": {
+                "apply": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "github_com_lawyerlabs_linchpin_ee_finance_internal_accounting.BackfillResult": {
+            "type": "object",
+            "properties": {
+                "apply": {
+                    "type": "boolean"
+                },
+                "posted": {
+                    "type": "integer"
+                },
+                "skipped": {
+                    "type": "integer"
+                },
+                "would_post": {
+                    "type": "integer"
                 }
             }
         },
@@ -13351,6 +13672,10 @@ const docTemplate = `{
                 "email": {
                     "type": "string"
                 },
+                "finance_assistant_provider": {
+                    "description": "FinanceAssistantProvider is an explicit opt-in to share finance context with the model.",
+                    "type": "boolean"
+                },
                 "firm_size": {
                     "type": "string"
                 },
@@ -13430,6 +13755,9 @@ const docTemplate = `{
                 },
                 "chat_retention_days": {
                     "type": "integer"
+                },
+                "finance_assistant_provider": {
+                    "type": "boolean"
                 },
                 "name": {
                     "type": "string"

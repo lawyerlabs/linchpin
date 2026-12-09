@@ -5,7 +5,7 @@ The `backup` service in `../docker-compose.yml` runs this image
 `.github/workflows/release.yml`). It holds `pg_dump` 16, restic and `linchpin-backup.sh`. The server never builds
 it; installs pull it like the other images.
 
-The firm-facing guide is `docs/SETUP_HUMAN.md`. This file is for maintainers and for the restore tooling.
+The firm-facing guide is `SELF_HOSTING.md`. This file is for maintainers and for the restore tooling.
 
 ## What runs when
 

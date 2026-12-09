@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import { api, type Tenant } from '#lib/api.ts';
 	import { aiEnabled } from '#lib/stores/ai.ts';
+	import { readableModules, writableModules } from '#lib/stores/moduleWrite.ts';
 	import { authStore, isAuthenticated as authState } from '#lib/stores/auth.ts';
 	import { loadTenantRole, resetTenantRole, tenantMatterLabels, tenantRole } from '#lib/stores/role.ts';
 	import BackupHealthBanner from '#lib/components/BackupHealthBanner.svelte';
@@ -41,7 +42,7 @@
 	let search = $state<WorkspaceSearch>();
 	let addons = $state<Awaited<ReturnType<typeof api.listModules>>>([]);
 	const assistantModule = $derived(addons.find((module) => module.id === 'assistant'));
-	const routeModule = $derived(/^\/modules\/([^/]+)/.exec(page.url.pathname)?.[1]);
+	const routeModule = $derived(/^\/modules\/([^/]+)/.exec(page.url.pathname)?.[1] ?? (/^\/finance(\/|$)/.test(page.url.pathname) ? 'finance' : undefined));
 	let nav = $derived(buildNavigation(pluginNavItems, () => $tenantMatterLabels.plural, addons));
 	let sidebarOpen = $state(true);
 
@@ -50,6 +51,8 @@
 		const tenantId = tenantParam;
 		addons = [];
 		aiEnabled.set(false);
+		writableModules.set(new Set());
+		readableModules.set(new Set());
 		if (!tenantId || !isAuthenticated) return;
 
 		let current = true;
@@ -64,11 +67,15 @@
 				if (current && request === sequence) {
 					addons = installed.filter(module => module.access.read);
 					aiEnabled.set(tenant.ai_enabled !== false);
+					writableModules.set(new Set(installed.filter(module => module.access.write).map(module => module.id)));
+					readableModules.set(new Set(addons.map(module => module.id)));
 				}
 			} catch {
 				if (current && request === sequence) {
 					addons = [];
 					aiEnabled.set(false);
+					writableModules.set(new Set());
+					readableModules.set(new Set());
 				}
 			}
 		}

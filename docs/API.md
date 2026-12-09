@@ -37,6 +37,112 @@ POST /tenants/{tenantId}/modules/assistant/unlock/confirm
 
 Email unlock for the AI assistant. Owners and administrators only, interactive sessions only (API tokens get 403). Self-hosted installs only; hosted and public demo installs get 404. `start` takes `{"email":"..."}` and returns 202 `{"status":"code_sent"}`. `confirm` takes `{"email":"...","code":"123456"}`, verifies the receipt, stores it and enables the module, returning 204. Codes are single-use and enforced by the licensing authority. Status mapping: 400 bad input, 403 bad or used code, 429 rate limited, 502 send failed, 503 email not configured on the authority. The server never logs the email address.
 
+### Finance operator routes (EE)
+
+The routes below use the workspace's finance entitlement and the signed-in member's live permissions.
+
+Finance writes need `create_entries` (owner, admin, accountant). Ledger-final actions need `approve_entries` (owner and admin only), so an accountant can prepare work but an owner or admin finalizes it:
+
+- `POST .../journal-entries/{id}/post` and `.../void`
+- `POST .../journal-entry-templates/{id}/apply`, `.../{id}/generate` and `.../generate-due` when the body sets `"post":true` (drafts need only `create_entries`)
+- `POST .../expenses/{id}/approve` and `.../post`
+- `POST .../bank-reconciliations/{id}/complete`
+- `POST .../periods/close` and `.../periods/reopen`
+- `POST .../ledger/backfill` with `{"apply":true}`
+
+A member without `approve_entries` gets 403. Drafts, invoices, payments, quotes, imports, matching, categorization and asset depreciation keep `create_entries`.
+
+```http
+GET /tenants/{tenantID}/modules/finance/ledger-checks
+POST /tenants/{tenantID}/modules/finance/ledger/backfill
+POST /tenants/{tenantID}/modules/finance/bank-accounts/{accountID}/import
+```
+
+Ledger checks require report access. The response includes reconciled totals and findings. A report containing restricted financial data returns 403.
+
+Owners and administrators can preview historical postings with `{"apply":false}` (manage settings) and apply them with `{"apply":true}` (manage settings and `approve_entries`). The response gives invoice and payment counts (`would_post`, `posted`, `skipped`). A preview counts eligible visible records. Applying posts on the original dates and enforces ordinary ledger validation. Closed periods and documents with an existing unlinked journal entry are skipped. A posting failure rolls back the entire request. Repeating a successful request skips documents that already have linked entries.
+
+Bank import accepts the existing JSON row request or one multipart file named `file` of up to 10 MiB. Multipart supports generic CSV, OFX/QFX and camt.053. Optional query parameters are `format` (default `auto`), `dry_run` (default `false`), `skip_duplicates` (default `true`) and `all_or_nothing` (default `true`). The response includes row errors and a `committed` flag. A preview returns row outcomes without inserting transactions.
+
+### Expense receipts (EE)
+
+```http
+GET /tenants/{tenantID}/modules/finance/expenses/{expenseID}/receipts
+POST /tenants/{tenantID}/modules/finance/expenses/{expenseID}/receipts
+DELETE /tenants/{tenantID}/modules/finance/expenses/{expenseID}/receipts/{documentID}
+```
+
+A receipt links an existing core document to an expense. Listing needs report permission; attaching and detaching need entry permission. `POST` takes `{"document_id":"..."}` and returns `201` with the receipt (`expense_id`, `document_id`, `matter_id`, `file_name`, `linked_by`, `linked_at`). Download the file through the core route `GET /tenants/{tenantID}/files/{documentID}/download`.
+
+The document must be active and belong to a matter the caller can write, as for journal evidence. It does not need review approval. A missing document, a document in another workspace, a task document and a document on a matter the caller cannot access all return the same `404`. Linking a document twice returns `409`.
+
+Receipts can be attached in any status. Once an expense is posted, detaching returns `409`: the receipts are the posted entry's support.
+
+Approving an expense with `requires_receipt` set returns `409` until it has at least one receipt whose document is still `ACTIVE`. New expenses require a receipt unless the request sets `requires_receipt` to `false`.
+
+If an expense has a receipt on a matter the caller cannot see, the expense is left out of `GET /expenses`, and the expense, its receipts and its actions return `404`. Its posted journal entry carries the receipt's matter, so ledger reports and the cash forecast treat it as a restricted entry and refuse with `403`.
+
+### Financial reports (EE)
+
+Use `GET /tenants/{tenantID}/modules/finance/reports/{report}` with report permission. For `aged-receivables`, `aged-payables`, `balance-sheet` and `trial-balance`, supply `as_of_date`. For `cash-flow`, `general-ledger` and `income-statement`, supply inclusive `start_date` and `end_date`. Dates use YYYY-MM-DD. General ledger also accepts `account_id`.
+
+`GET /tenants/{tenantID}/modules/finance/dashboard` (report permission) returns the firm Finance dashboard through one cutoff: `as_of_date`, or today in the firm's timezone (UTC when unset). It covers the 12 calendar months ending with the cutoff's month; the current month is marked `partial` and ends at the cutoff. Cards (cash, receivables, overdue receivables, payables, month-to-date net income) and each month's revenue, expenses, net income and net cash use the aging, income statement and cash-flow reports for the same dates. `top_customers` lists up to five customers by revenue posted by their sales invoices less credit notes over the 12 months. `recent_activity` lists the ten latest posted entries by date, entry number and ID. The dashboard has six sections: `income` (monthly revenue, expenses and net income, and month-to-date net income), `cash` (monthly net cash and the cash card), `receivables` (receivables and overdue receivables), `payables`, `top_customers` and `recent_activity`. If a section would include an entry on a matter the caller can't see, that section's fields are `null` and its name is listed in `restricted`; the other sections are returned as usual. `restricted` is `[]` when nothing is withheld.
+
+`GET /tenants/{tenantID}/modules/finance/reports/cash-forecast` (report permission) returns a 13-week cash forecast in base currency from the cutoff (`as_of_date`, or the firm's today). Week *n* covers cutoff+7(n−1)+1 through cutoff+7n. `opening_cash` is the cash-flow report's closing cash at the cutoff.
+
+- Booked: the receivables and payables open in aging at the cutoff, placed in the week of their due date. Overdue amounts fall in week 1; amounts due after week 13 are in `beyond_horizon`. `receivables` and `payables` show that `within_horizon + beyond_horizon` equals the aging total. Week `closing_cash` rolls forward booked flows only.
+- Expected business, current state (not as of the cutoff), reported in `expected_receipts`/`expected_payments` and added only to `closing_with_expected`:
+  - A scheduled recurring template's runs, issued on each run date and due `payment_terms_days` later. An overdue template catches up one run a day from the cutoff, as the scheduler does. No run is issued after `end_date`. A run's amount is computed from the template lines at its exchange rate, with each line's tax code at its rate on the run's issue date, as generation resolves it.
+  - Draft invoices from a recurring template or a converted quote, at their due date. Once sent they are booked, unless issued after the cutoff.
+  - Sent invoices issued after the cutoff, at their due date. Aging does not count them open at the cutoff.
+- `undated`: accepted quotes not yet converted, approved expenses not yet posted, and active templates the scheduler skips or cannot generate: their matter schedule is unapproved, or a line's tax code is inactive or not usable on the document. These are listed at the template's stored rates. None has a reliable payment date, so none is placed in a week. Held templates (source not yet verified) are left out, as recurring hides them until verified.
+
+Credit notes count negative. Add `format=table|csv|pdf|xlsx` for the report rows. If any restricted source would contribute, the whole response is refused with 403.
+
+The default response is structured JSON. Use `format=table` for the display rows or `format=csv`, `format=pdf` or `format=xlsx` for downloads. The screen and downloads use the same rows and visibility checks. Oversized formatted results return 413. Narrow the period or filter the general ledger by account.
+
+Aging groups outstanding balances by contact and days since the due date, in the firm's base currency. Cash flow shows opening cash, inflows, outflows and closing cash by cash account using posted ledger movements. Transfers between cash accounts appear on both accounts and net to zero across the firm.
+
+### Contact statements and balance confirmations (EE)
+
+With report permission, `GET /tenants/{tenantID}/modules/finance/contacts/{contactID}/statement?start_date=&end_date=` returns a contact's opening balance, dated invoices, credit notes, payments, payment reversals, credit applications and voids, running balances and closing balance, in the firm's base currency. Receivables and payables are separate sections; a contact of type `BOTH` gets both. Payables are positive when the firm owes the contact, as in aged payables. Same-day lines are ordered: documents, payments, credit applications, reversals, voids, then reference. A credit applied between two documents of the same contact nets to zero and is omitted.
+
+`GET .../contacts/{contactID}/balance-confirmation?as_of_date=` returns the contact's receivable and payable aging buckets on that date. `GET .../reports/contact-balances?as_of_date=` lists contacts with a non-zero receivable or payable.
+
+Opening balances use the aging on the day before `start_date`; closing balances and confirmations use the aging on `end_date` or `as_of_date`, so they equal the aging reports. Each endpoint accepts the same `format` values as the financial reports. A statement or confirmation is refused with 403 if activity on a matter the caller cannot see contributes to its opening balance, period lines or closing balance; the firm-wide list is refused if either aging report would be.
+
+### Reporting groups (EE)
+
+A reporting group joins two or more firms for group reports (ADR-014). Only a signed-in owner of every member firm can use a group; workspace API tokens and agent tokens get 403. The `{tenantID}` in the URL can be any of the caller's firms with Finance.
+
+```http
+GET    /tenants/{tenantID}/modules/finance/groups
+POST   /tenants/{tenantID}/modules/finance/groups
+GET    /tenants/{tenantID}/modules/finance/groups/{groupID}
+PUT    /tenants/{tenantID}/modules/finance/groups/{groupID}
+DELETE /tenants/{tenantID}/modules/finance/groups/{groupID}
+GET    /tenants/{tenantID}/modules/finance/groups/{groupID}/consolidation
+PUT    /tenants/{tenantID}/modules/finance/groups/{groupID}/consolidation
+GET    /tenants/{tenantID}/modules/finance/groups/{groupID}/reports/trial-balance?as_of_date=YYYY-MM-DD
+GET    /tenants/{tenantID}/modules/finance/groups/{groupID}/reports/consolidated-trial-balance?as_of_date=YYYY-MM-DD[&start_date=YYYY-MM-DD][&format=...]
+GET    /tenants/{tenantID}/modules/finance/groups/{groupID}/reports/consolidated-balance-sheet?as_of_date=YYYY-MM-DD[&start_date=YYYY-MM-DD][&format=...]
+GET    /tenants/{tenantID}/modules/finance/groups/{groupID}/reports/consolidated-income-statement?start_date=YYYY-MM-DD&end_date=YYYY-MM-DD[&format=...]
+```
+
+`POST` takes `{"name":"...","reporting_currency":"CAD","firm_ids":["...","..."]}` (2 to 50 distinct firms). `PUT` takes `name`, `firm_ids` or both; `firm_ids` replaces the members. The list returns only groups where the caller is now an owner of every member firm. Each check runs live on every firm: the firm and the membership are active, the role is owner, and Finance is enabled. Writes hold the same row locks as ledger writes, so a revocation waits for them. A missing group, an unknown firm or failure of any check in any firm returns the same 403 `Reporting group unavailable`, which names no firm. Invalid input returns 400.
+
+The group trial balance returns each firm's own trial balance at the cutoff, read in one snapshot with each firm's report rules, plus `combined`: balances added by account code and type and netted to one side. Its `basis` is `combined`. It is not consolidated: there are no eliminations or currency translation. `combined` is `null` when the firms' base currencies differ. If any firm's report would be refused, for example because of a restricted source, the whole report returns 403. Each report writes an audit event (`finance.group-report`) in every member firm, with the user, group, report and cutoff and no amounts.
+
+`PUT .../consolidation` replaces group-owned consolidation configuration: the supported perimeter flag, account and contact maps, intercompany account maps and dated closing/average/historical translation rates. It runs through the group owner lock and validates account and contact IDs in their member-firm schemas; invalid references return 400 without naming a firm.
+
+The three consolidated statements follow the rules in [ADR-014 "Implementation"](adr-014-group-financial-reporting.md#implementation-77-first-version). The trial balance and balance sheet run from `start_date` (default 1 January of the `as_of_date` year) to `as_of_date`; the income statement runs from `start_date` to `end_date`. Each firm's source column is that firm's own trial balance and income statement, run in one snapshot with the caller as actor, so a firm report that would be refused refuses the group report (403, naming no firm). Each row carries `source` and `translated` per firm ID, `elimination`, `adjustment` and `consolidated`; a cell is `null` when its rate is missing. Asset and liability accounts translate at the closing rate dated the end, revenue and expense at the average rate dated the end, and equity and opening retained earnings at the historical rate dated the day before the start, matched exactly. Each firm's translation difference is its own `cta` row. The response lists `firms` (with links to their source reports), `rates` (type, date, value, source, rate ID or `missing_rate`), `intercompany_pairs` (`matched`, `unmatched`, `unbalanced` or `missing_rate`), `eliminations` (firm, account, counterparty firm, amount and mapping), `adjustments` and `issues`. `status` is `consolidated` only with no issues; otherwise it is `draft`. A group flagged as an unsupported structure returns 400. `format` accepts `json` (default), `table`, `csv`, `xlsx` and `pdf`; downloads have the same `Content-Disposition` and `Cache-Control: private, no-store` as the per-firm reports. Each request writes one `finance.group-report` audit event in every member firm with the report, period and format, and no amounts.
+
+### Bank reconciliation drafts (EE)
+
+Use `GET /tenants/{tenantID}/modules/finance/bank-reconciliations/{id}?preview=true` to review an open statement and its outstanding ledger lines. Use `PUT` on the same resource to correct its statement date, opening balance and closing balance before completion. Supply the original `bank_account_id`. A later statement starts after the last completed statement and uses its closing balance as the opening balance.
+
+`GET` on a completed reconciliation returns the proof frozen at completion. `proof_review` is `CURRENT` when the live ledger still matches it, `CHANGED` after a later difference (a backdated bank GL entry, a changed allocation or matched source, an edited statement row or journal description), and `UNVERIFIED` for statements completed before proofs were fingerprinted. It returns 403 only when the viewer cannot see a source frozen into the proof: a statement row, its matched journal or payment allocations, or a bank GL line summed into the ledger balance. Statements completed before sources were recorded are shown only to viewers who can see every matter.
+
 ## Workspace agent members
 
 ```http
@@ -161,6 +267,15 @@ data: {"text":"You have 3 tasks due this week.","navigate":{"path":"/boards","la
 Tool rounds run between model calls, so a stream may pause while the assistant looks up data. `done.text` is the authoritative reply text: a model can emit short text alongside a tool call, and that text may appear in `delta` events without being part of the final reply. Clients should replace the streamed text with `done.text`.
 
 Closing the connection cancels the model request. The turn is bounded by the server request timeout.
+
+### Matter Assistant Finance mode
+
+An owner or admin can set `{"finance_assistant_provider":true}` or `false` in a standalone authenticated `PUT /tenants/{tenantId}` request from an interactive session. The workspace defaults to off. `GET /tenants/{tenantId}` reports the current consent. Enabling it allows the assigned Matter Assistant provider to receive Finance mode prompts and requested invoice summaries.
+
+Send `{"agent":"matter","finance_context":true,"message":"…","history":[]}` to `POST /tenants/{tenantId}/modules/assistant/chat`. Finance turns reject attachments, page context, prior history and conversation IDs. The reply has `Cache-Control: private, no-store` and the assistant never saves the turn. With SSE, only the final `done` event carries the answer. The host requires live workspace membership, report access, assistant and finance module access, and finance provider opt-in. The read-only `get_invoice` tool requires an invoice UUID supplied in the current message and returns invoice number, status, due date, currency and total for a visible invoice. Hidden and missing invoices produce the same tool result. Revocation takes effect before subsequent model calls. The provider may already have received data from calls sent before revocation.
+
+A reply may include a `journal_proposal` with `entry_date`, `description`, `reference` and proposed `lines` (each with `account_code`, `debit`, and `credit`). The journal editor lets the user review and edit these fields. Saving uses the standard journal create endpoint and produces a draft. Posting uses the separate standard post endpoint, which needs `approve_entries`; the assistant never posts.
+
 
 
 All endpoints (except `/auth/*`, `/invitations/*`, and demo reset/status endpoints when enabled) require a Bearer token:

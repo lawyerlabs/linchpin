@@ -18,6 +18,7 @@ type Repository interface {
 	GetTenantBySlug(ctx context.Context, slug string) (*Tenant, error)
 	SetChatAgent(ctx context.Context, tenantID, agentID string, enabled bool) error
 	SetAIEnabled(ctx context.Context, tenantID string, enabled bool) error
+	SetFinanceAssistantProvider(ctx context.Context, enabled bool, event *TenantAuditEvent) (*Tenant, error)
 	UpdatePracticeProfile(ctx context.Context, tenantID string, name, vertical *string, settings map[string]any) error
 	DeleteTenant(ctx context.Context, tenantID, schemaName string) error
 	CompleteOnboarding(ctx context.Context, tenantID string) error

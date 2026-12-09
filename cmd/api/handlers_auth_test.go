@@ -113,6 +113,18 @@ func (m *mockTenantRepository) SetAIEnabled(_ context.Context, tenantID string, 
 	return nil
 }
 
+func (m *mockTenantRepository) SetFinanceAssistantProvider(ctx context.Context, enabled bool, event *tenant.TenantAuditEvent) (*tenant.Tenant, error) {
+	t, ok := m.tenants[event.TenantID]
+	if !ok {
+		return nil, tenant.ErrTenantNotFound
+	}
+	if err := m.CreateTenantAuditEvent(ctx, event); err != nil {
+		return nil, err
+	}
+	t.Settings.FinanceAssistantProvider = enabled
+	return t, nil
+}
+
 func (m *mockTenantRepository) SetChatAgent(_ context.Context, tenantID, agentID string, enabled bool) error {
 	t, ok := m.tenants[tenantID]
 	if !ok {

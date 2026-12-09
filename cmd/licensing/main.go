@@ -15,6 +15,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/mail"
 	"os"
 	"strings"
 	"time"
@@ -30,12 +31,12 @@ type authority struct {
 	db      *pgxpool.Pool
 	signing ed25519.PrivateKey
 	billing []byte
-	// send mails an unlock code; nil when SMTP is not configured.
-	send func(ctx context.Context, to, code string) error
+	// send mails a code from the given sender (nil: the configured one); nil when SMTP is not configured.
+	send func(ctx context.Context, from *mail.Address, msg email.Message) error
 	// pepper is a server secret mixed into every code hash.
-	pepper                         []byte
-	clientIP                       *auth.ClientIPResolver
-	ipLimit, emailLimit, sendLimit *limiter
+	pepper                                      []byte
+	clientIP                                    *auth.ClientIPResolver
+	ipLimit, emailLimit, sendLimit, verifyLimit *limiter
 }
 type event struct {
 	modules.Scope
@@ -139,19 +140,11 @@ func run() error {
 	if len(secret) < 32 {
 		return errors.New("set LINCHPIN_BILLING_EVENT_SECRET to a random secret of at least 32 bytes")
 	}
-	url := os.Getenv("LINCHPIN_LICENSING_DATABASE_URL")
-	if url == "" {
-		return errors.New("missing licensing database URL")
-	}
-	pool, err := pgxpool.New(context.Background(), url)
+	pool, err := openStore(context.Background())
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
-	err = ensureSchema(context.Background(), pool)
-	if err != nil {
-		return err
-	}
 	clientIP, err := auth.NewClientIPResolver(os.Getenv("LINCHPIN_LICENSING_TRUSTED_PROXY_CIDRS"))
 	if err != nil {
 		return err
@@ -166,6 +159,8 @@ func run() error {
 	mux.HandleFunc("POST /v1/check", a.check)
 	mux.HandleFunc("POST /v1/unlock/start", a.unlockStart)
 	mux.HandleFunc("POST /v1/unlock/confirm", a.unlockConfirm)
+	mux.HandleFunc("POST /v1/codes/start", a.codesStart)
+	mux.HandleFunc("POST /v1/codes/verify", a.codesVerify)
 	addr := os.Getenv("LINCHPIN_LICENSING_LISTEN")
 	if addr == "" {
 		addr = "127.0.0.1:8091"
@@ -173,9 +168,28 @@ func run() error {
 	server := http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second}
 	return server.ListenAndServe()
 }
+
+// openStore connects to the licensing database and creates its schema.
+func openStore(ctx context.Context) (*pgxpool.Pool, error) {
+	url := os.Getenv("LINCHPIN_LICENSING_DATABASE_URL")
+	if url == "" {
+		return nil, errors.New("missing licensing database URL")
+	}
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		return nil, err
+	}
+	if err = ensureSchema(ctx, pool); err != nil {
+		pool.Close()
+		return nil, err
+	}
+	return pool, nil
+}
+
 func newAuthority(db *pgxpool.Pool, signing ed25519.PrivateKey, billing []byte, clientIP *auth.ClientIPResolver) authority {
 	// Per IP (or IPv6 /64): 10 codes then one every 6 minutes. Per email: 3 then one every 10 minutes. All: 30 a minute.
-	return authority{db: db, signing: signing, billing: billing, clientIP: clientIP, ipLimit: newLimiter(6*time.Minute, 10), emailLimit: newLimiter(10*time.Minute, 3), sendLimit: newLimiter(2*time.Second, 30)}
+	// App verifies per IP: 20 then one every 6 seconds, to slow guessing across many emails or refs.
+	return authority{db: db, signing: signing, billing: billing, clientIP: clientIP, ipLimit: newLimiter(6*time.Minute, 10), emailLimit: newLimiter(10*time.Minute, 3), sendLimit: newLimiter(2*time.Second, 30), verifyLimit: newLimiter(6*time.Second, 20)}
 }
 
 func main() {
@@ -185,6 +199,17 @@ func main() {
 			log.Fatal(err)
 		}
 		fmt.Printf("LINCHPIN_LICENSING_SIGNING_SEED=%s\nLINCHPIN_LICENSING_PUBLIC_KEY=%s\n", base64.StdEncoding.EncodeToString(key.Seed()), base64.StdEncoding.EncodeToString(pub))
+		return
+	}
+	if len(os.Args) >= 2 && os.Args[1] == "app" {
+		pool, err := openStore(context.Background())
+		if err == nil {
+			err = appCommand(context.Background(), pool, os.Args[2:], os.Stdout)
+			pool.Close()
+		}
+		if err != nil {
+			log.Fatal(err)
+		}
 		return
 	}
 	if err := run(); err != nil {

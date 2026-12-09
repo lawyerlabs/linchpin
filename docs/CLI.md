@@ -37,6 +37,41 @@ make test-cli-coverage
 
 The focused target writes `coverage-cli.out`, fails if any `cmd/oa` function is below 100.0%, and is cleaned by `make clean`.
 
+
+## Finance ledger and bank statements
+
+Build the EE CLI with `make build-ee-cli` and put `bin/ee` on your PATH.
+
+These commands require the Finance module in the configured workspace. Ledger
+checks require report access. Backfill requires permission to manage Finance
+settings; `--apply` also needs `approve_entries`, so use an owner's or admin's
+token. Statement import requires permission to create entries.
+
+<!-- Begin EE CLI examples -->
+
+```bash
+oli ledger check --json
+oli ledger backfill
+oli ledger backfill --apply
+oli banking transactions import --account-id <bank-account-id> --file ./statement.qfx --format qfx --dry-run
+oli banking transactions import --account-id <bank-account-id> --file ./statement.qfx --format qfx --json
+oli assets import --file ./assets.csv --preview
+oli expenses import --file ./expenses.csv
+oli recurring-invoices import --file ./recurring-invoices.csv
+```
+
+<!-- End EE CLI examples -->
+
+`ledger check` reconciles the receivables and payables control accounts with their
+sub-ledgers. `ledger backfill` previews posting entries for sent invoices,
+credit notes and payments that have no journal entry. Use `--apply` to post.
+Both commands support `--json`.
+
+Statement imports accept a file up to 10 MiB or `--file -` for stdin. Use
+`--format auto` (default), `generic` (CSV), `camt053`, `ofx`, or `qfx`.
+Imports skip duplicates and reject the entire import on a row error by default.
+Use `--skip-duplicates=false` or `--all-or-nothing=false` to change those behaviors.
+
 ## Operational checks
 
 ```bash
@@ -75,6 +110,35 @@ go run ./cmd/oa admin backup status --json
 ```
 
 `admin backup status` asks the API how the self-hosted backups are doing. It uses the saved API token from `auth init` and, like the other admin commands, requires the token user's current tenant membership to be `owner` or `admin`. It prints the state (`ok`, `stale`, `failing` or `not_configured`), the last full backup, the last attempt, whether off-site backup is set up, and each repository's result and error code. `stale` means no full backup has succeeded in the last 26 hours. Installations without a backup status file, such as development and hosted installs, report `not_configured`. Error text, file paths and repository locations are never shown. `admin backups` is an alias for `admin backup`.
+
+
+## GST/HST workpapers
+
+Build the EE CLI with `make build-ee-cli` and put `bin/ee` on your PATH.
+
+These commands require the Finance module. Preparing requires permission to create entries.
+Approving requires permission to manage Finance settings and a review note.
+
+<!-- Begin EE CLI examples -->
+
+```bash
+oli hst list
+oli hst prepare --input ./workpaper.json
+oli hst get --id <workpaper-id>
+oli hst get --id <workpaper-id> --csv --output ./workpaper.csv
+oli hst approve --id <workpaper-id> --note "Reviewed supporting detail"
+```
+
+<!-- End EE CLI examples -->
+
+For a regular-method period, put a request such as the following in `workpaper.json`.
+
+```json
+{"period_start":"2026-10-01","period_end":"2026-12-31","method":"regular"}
+```
+
+The earlier `tax hst` spelling remains available. List, prepare, get and approve return JSON by default. Use `get --csv` to export the
+workpaper and its supporting detail, and omit `--output` to write the CSV to stdout.
 
 ## Bootstrap a token
 
@@ -412,3 +476,23 @@ oli agent run --base-url https://linchpin.example.com
 The command accepts `OA_BASE_URL` as its API address and polls every 30 seconds. Use HTTPS for a remote API or HTTP on loopback during local development. Linchpin loads the assigned task and accessible documents and calls the workspace provider. The runner submits the returned draft for human review using the task's current draft version. Logs contain run and task IDs and status.
 
 Stop with Ctrl+C or SIGTERM. The runner cancels its in-flight HTTP request and attempts a terminal update before exiting. A transient task read is retried once. Generation and submission are sent once because repeating them after a lost response could incur another provider charge or submit a second draft.
+
+## Finance tax codes
+
+Build the EE CLI with `make build-ee-cli` and put `bin/ee` on your PATH.
+
+These commands require the Finance module in the configured workspace.
+Listing requires report access. Creating, updating and setting defaults require permission to manage Finance settings.
+
+<!-- Begin EE CLI examples -->
+
+```bash
+oli taxcodes list --include-inactive --json
+oli taxcodes defaults
+oli taxcodes create --code HST13 --name "HST 13%" --kind TAXABLE --rate 13
+oli taxcodes update --id <tax-code-id> --rate 13.5 --rate-effective-from 2027-01-01
+oli taxcodes set-account-default --account-id <account-id> --tax-code-id <tax-code-id>
+oli taxcodes set-contact-default --contact-id <contact-id> --clear
+```
+
+<!-- End EE CLI examples -->

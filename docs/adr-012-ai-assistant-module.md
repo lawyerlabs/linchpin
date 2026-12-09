@@ -160,6 +160,13 @@ self-hosted installs. This amendment supersedes the paid-entitlement parts of th
   the roster's rule: an unset agent counts as enabled. It does not include the AI off switch, which model calls
   check separately. Unknown agent IDs return `ErrInvalid`.
 
+### Finance mode amendment
+
+- Finance provider sharing defaults to off. An owner or admin can enable or revoke it for the firm from Team → Agents. Finance mode sends the current request and any authorized invoice summary to the provider assigned to Matter Assistant.
+- Finance declares `get_invoice` as a read-only tool. The host lists and invokes it through the assistant's existing AI services. Finance itself has no AI services. The tool requires a UUID from the current user request and checks interactive session, workspace membership, reporting permission, both module entitlements, and matter visibility at invocation. Missing and hidden invoices receive the same response. The allowlist is invoice number, status, due date, currency and total.
+- Finance mode is stateless between requests. Linchpin neither saves nor replays Finance mode messages, results or proposals. The host checks consent and previously read records again before sending a follow-up to the provider.
+- A journal proposal fills the existing editor for the user to review and edit. The user's explicit save creates a draft through the normal finance API. Posting remains a separate user action through the standard post endpoint.
+
 ### Receipt contract and future billing
 
 Paid plans are on the roadmap, so the boundary is fixed now:
@@ -191,9 +198,34 @@ Payment and billing, email unlock on hosted, expiry or check-ins for the unlock,
 - Anyone who edits a self-hosted binary can bypass the unlock. This is accepted: the unlock is for lead capture, not
   enforcement.
 
+### Self-hoster licensing defaults (2026-12-07)
+
+Licensing is always on. The API has the official authority's URL and public key built in, overridden only by setting
+both. The installation ID is generated and bound in the database on first start, then reused. The installation token
+is optional: without it the email unlock still works and the install never calls `/v1/check`. Every installed
+licensed module (assistant and finance) needs a verified receipt; there is no bypass, so finance needs a token.
+
+### Official release builds (2026-12-07)
+
+Release images and binaries build with `-tags "official ee"`. `official` pins the licensing authority:
+setting `LINCHPIN_LICENSING_URL` or `LINCHPIN_LICENSING_PUBLIC_KEY` stops startup, so the override exists only for
+test and developer builds. `ee` registers `ee/assistant` and `ee/finance`, so
+release images ship the assistant locked until email unlock and Finance (Beta) locked until a paid entitlement. The
+`assistant` tag alone still registers only the assistant (`internal/modules/imports_assistant.go`). The migrator
+carries the same tags so the modules' migrations run. Use of a shipped module is licensed by the ee/LICENSE section 6
+module grant once that module is enabled; bypassing the licence check voids that grant (section 7).
+
 ### Unlock ownership (2026-12-06)
 
 - The email unlock handlers (`cmd/api/handlers_unlock.go`) and the licensing authority (`cmd/licensing`) stay in core.
   They are licensing plumbing, not AI logic. Any module can reuse them, and only `modules.PerpetualModule` ties them to
   the assistant.
 - The module does not implement the unlock. Core checks the receipt and gates module routes.
+
+### Shared email codes (2026-12-07)
+
+The licensing authority also serves `/v1/codes/start` and `/v1/codes/verify` for other apps that need an emailed
+one-time code (login, sign-up or feature unlock). It runs in the same binary, database and container and reuses the
+unlock code generation, hashing, attempt lock, rate limits and SMTP account. Each app is registered with its own key,
+sender, subject and optional consent label; leads are kept only for apps with a label. Codes of both kinds share one
+`email_codes` table keyed by scope. The `/v1/unlock/*` contract and receipts are unchanged.

@@ -28,6 +28,9 @@ function columnCounts(container: HTMLElement): string[] {
 	);
 }
 
+// Rendering 200+ kanban cards blocks for ~2s alone and over 5s when the full suite runs in parallel.
+const HEAVY_BOARD_TIMEOUT = 20_000;
+
 describe('WorkflowBoard', () => {
 	beforeEach(() => {
 		setLocale(baseLocale, { reload: false });
@@ -239,10 +242,10 @@ describe('WorkflowBoard', () => {
 			return { items: cards.slice(offset, offset + 200), total: cards.length, limit: 200, offset };
 		});
 		render(WorkflowBoard, { props: { tenantId: TENANT_ID, gateway } });
-		expect(await screen.findByText('Task 201')).toBeInTheDocument();
+		expect(await screen.findByText('Task 201', {}, { timeout: HEAVY_BOARD_TIMEOUT })).toBeInTheDocument();
 		expect(list).toHaveBeenCalledWith(TENANT_ID, expect.objectContaining({ offset: 200, board_id: task.board_id }));
 		expect(screen.getByTestId('workflow-total-count')).toHaveTextContent('201 tasks');
-	});
+	}, HEAVY_BOARD_TIMEOUT);
 
 	it('allows a viewer to read a permitted card with no edit controls', async () => {
 		const gateway = createFixtureWorkflowGateway({
@@ -661,15 +664,14 @@ describe('WorkflowBoard', () => {
 
 		render(WorkflowBoard, { props: { tenantId: TENANT_ID, gateway: createApiWorkflowGateway(api) } });
 
-		await waitFor(() => {
-			expect(screen.getByTestId('workflow-total-count')).toHaveTextContent('205 tasks');
-		});
+		// The count badge updates before the 205 cards finish rendering, so wait for the last card itself.
+		expect(await screen.findByTestId('workflow-card-bulk-204', {}, { timeout: HEAVY_BOARD_TIMEOUT })).toBeInTheDocument();
+		expect(screen.getByTestId('workflow-total-count')).toHaveTextContent('205 tasks');
 		expect(listTasksSpy.mock.calls.filter(([, filter]) => !filter?.pending_review).map(([, filter]) => [filter?.limit, filter?.offset])).toEqual([
 			[200, 0],
 			[200, 200]
 		]);
-		expect(screen.getByTestId('workflow-card-bulk-204')).toBeInTheDocument();
-	});
+	}, HEAVY_BOARD_TIMEOUT);
 
 	it('ignores a second move to a different column while the first move is still pending', async () => {
 		const gateway = createFixtureWorkflowGateway({ tenantId: TENANT_ID, referenceDate: '2026-12-02' });

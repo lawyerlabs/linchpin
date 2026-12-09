@@ -54,6 +54,15 @@ func (p *recordingDraftProvider) Complete(_ context.Context, _ string, parts []m
 }
 
 func TestAgentGenerateDraftScoped(t *testing.T) {
+	previous, hadPrevious := modules.Installed[aiModuleID]
+	delete(modules.Installed, aiModuleID)
+	t.Cleanup(func() {
+		delete(modules.Installed, aiModuleID)
+		if hadPrevious {
+			modules.Installed[aiModuleID] = previous
+		}
+	})
+
 	ctx := t.Context()
 	pool := testutil.SetupTestDB(t)
 	firm := testutil.CreateTestTenant(t, pool)

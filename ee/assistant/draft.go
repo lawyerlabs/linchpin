@@ -3,6 +3,7 @@ package assistant
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 
 	"github.com/lawyerlabs/linchpin/pkg/moduleapi"
 )
@@ -29,7 +30,7 @@ func generateDraft(ctx context.Context, ai moduleapi.AIServices, in moduleapi.Dr
 	for i := range in.Files {
 		f := &in.Files[i]
 		parts = append(parts,
-			moduleapi.ContentPart{Text: "Source document:" + f.ID + " (" + f.Name + ")"},
+			moduleapi.ContentPart{Text: "Source document:" + f.ID + " (" + strconv.Quote(f.Name) + ")"},
 			moduleapi.ContentPart{File: f})
 	}
 	return ai.DraftModel().Generate(ctx, draftPrompt, parts)

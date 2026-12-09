@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# Smoke-test the core and ee edition artifacts (#80): build both with build-edition.sh, start each
+# API against a fresh PostgreSQL with the artifact's own migrations, and check that Finance routes,
+# the EE oli commands and the Finance frontend ship only with ee.
+# Usage: scripts/smoke-edition [--no-frontend]   Needs docker, jq, curl, go and bun.
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/.." && pwd)
+cd "$repo"
+frontend=1
+[[ ${1:-} == --no-frontend ]] && frontend=0
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/smoke-edition.XXXXXX")
+pg=smoke-edition-$$
+pids=()
+cleanup() {
+  for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done
+  docker rm -f "$pg" >/dev/null 2>&1 || true
+  (cd frontend && node scripts/finance-edition.mjs core) >/dev/null 2>&1 || true
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+fail() { echo "FAIL: $*" >&2; exit 1; }
+pass() { echo "ok   $*"; }
+
+sha=$(git rev-parse --short HEAD)
+version="0.0.0-smoke+$sha"
+sh scripts/build-edition.sh "$tmp/core" "$version" core
+sh scripts/build-edition.sh "$tmp/ee" "$version" ee
+
+docker run -d --name "$pg" -e POSTGRES_PASSWORD=smoke -p 127.0.0.1::5432 postgres:16-alpine >/dev/null
+port=$(docker port "$pg" 5432/tcp | head -1 | sed 's/.*://')
+for _ in $(seq 60); do docker exec "$pg" pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
+sleep 2
+
+api_port=18080
+for edition in core ee; do
+  docker exec "$pg" psql -qU postgres -c "CREATE DATABASE $edition" >/dev/null
+  db="postgres://postgres:smoke@127.0.0.1:$port/$edition?sslmode=disable"
+  dir="$tmp/$edition"
+  (cd "$dir" && ./migrate -db "$db" -path migrations) >"$tmp/$edition-migrate.log" 2>&1 || { cat "$tmp/$edition-migrate.log"; fail "$edition migrations"; }
+  pass "$edition: migrations from the artifact applied"
+
+  api_port=$((api_port + 1))
+  base="http://127.0.0.1:$api_port"
+  (cd "$dir" && PORT=$api_port DATABASE_URL="$db" JWT_SECRET=smoke-edition-secret-0123456789abcdef \
+    DOCUMENTS_DIR="$tmp/$edition-docs" exec ./api) >"$tmp/$edition-api.log" 2>&1 &
+  pids+=($!)
+  for _ in $(seq 60); do curl -fsS "$base/health" >/dev/null 2>&1 && break; sleep 1; done
+  curl -fsS "$base/health" >/dev/null || { tail -20 "$tmp/$edition-api.log"; fail "$edition API did not start"; }
+  pass "$edition: API $(cat "$dir/VERSION") started"
+
+  curl -fsS -X POST "$base/api/v1/auth/register" -H 'Content-Type: application/json' \
+    -d '{"email":"owner@example.com","password":"smoke-password","name":"Owner"}' >/dev/null
+  token=$(curl -fsS -X POST "$base/api/v1/auth/login" -H 'Content-Type: application/json' \
+    -d '{"email":"owner@example.com","password":"smoke-password"}' | jq -r .access_token)
+  [[ -n $token && $token != null ]] || fail "$edition login"
+  auth=(-H "Authorization: Bearer $token")
+  tenant=$(curl -fsS -X POST "$base/api/v1/tenants" "${auth[@]}" -H 'Content-Type: application/json' \
+    -d '{"name":"Smoke Firm","slug":"smoke-firm"}' | jq -r '.id // .tenant.id')
+  [[ -n $tenant && $tenant != null ]] || fail "$edition firm"
+
+  modules=$(curl -fsS "${auth[@]}" "$base/api/v1/tenants/$tenant/modules" | jq -r '[.[].id] | sort | join(",")')
+  if [[ $edition == core ]]; then
+    [[ ,$modules, != *,finance,* ]] || fail "core lists the Finance module ($modules)"
+    status=$(curl -s -o /dev/null -w '%{http_code}' "${auth[@]}" "$base/api/v1/tenants/$tenant/modules/finance/accounts")
+    [[ $status == 404 ]] || fail "core serves a Finance route ($status)"
+    pass "core: modules [$modules], no Finance module or routes"
+  else
+    [[ ,$modules, == *,finance,* ]] || fail "ee lacks the Finance module ($modules)"
+    screens=$(curl -fsS "${auth[@]}" "$base/api/v1/tenants/$tenant/modules" | jq '[.[] | select(.id == "finance") | .navigation[]] | length')
+    [[ $screens -gt 0 ]] || fail "ee Finance module has no screens"
+    # Finance is paid: an install without a credential cannot enable it, and its routes stay hidden.
+    # The enabled path is covered by the Finance route integration tests with a test licence.
+    body=$(curl -s -X PUT "${auth[@]}" -H 'Content-Type: application/json' -d '{"enabled":true}' \
+      -w ' %{http_code}' "$base/api/v1/tenants/$tenant/modules/finance")
+    [[ $body == *"installation credential"*" 403" ]] || fail "ee enabled Finance without a credential ($body)"
+    status=$(curl -s -o /dev/null -w '%{http_code}' "${auth[@]}" "$base/api/v1/tenants/$tenant/modules/finance/accounts")
+    [[ $status == 404 ]] || fail "ee serves Finance while not entitled ($status)"
+    pass "ee: modules [$modules], Finance installed with $screens screens; needs a credential to enable"
+  fi
+done
+
+# The EE CLI carries the Finance commands; the core CLI does not.
+go build -o "$tmp/oli-core" ./cmd/oa
+go build -tags ee -o "$tmp/oli-ee" ./cmd/oa
+for cmd in ledger banking hst taxcodes; do
+  "$tmp/oli-ee" help 2>&1 | grep -qw "$cmd" || fail "ee oli lacks $cmd"
+  if "$tmp/oli-core" help 2>&1 | grep -qw "$cmd"; then fail "core oli has $cmd"; fi
+done
+pass "oli: ledger, banking, hst and taxcodes only in ee"
+
+if [[ $frontend == 1 ]]; then
+  (cd frontend && bun install --frozen-lockfile >/dev/null && bun run build >/dev/null 2>&1) || fail "core frontend build"
+  if find frontend/build -path '*finance*' -name '*.js' | grep -q .; then fail "core frontend build has Finance pages"; fi
+  pass "frontend core: no Finance pages"
+  (cd frontend && bun run build:ee >/dev/null 2>&1) || fail "ee frontend build"
+  find frontend/build -path '*finance*' -name '*.js' | grep -q . || fail "ee frontend build lacks Finance pages"
+  pass "frontend ee: Finance pages built"
+fi
+
+echo
+echo "commit $sha, version $version"
+for edition in core ee; do
+  printf '%-4s api sha256 %s\n' "$edition" "$(sha256sum "$tmp/$edition/api" | cut -d' ' -f1)"
+done
+echo ok-all

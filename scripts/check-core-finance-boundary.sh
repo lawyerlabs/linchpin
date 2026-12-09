@@ -13,7 +13,7 @@ ref=${1:-HEAD}
 git rev-parse --verify --quiet "$ref^{tree}" >/dev/null || { echo "::error::unknown revision: $ref" >&2; exit 2; }
 
 # Finance routes and modules, the subset frontend/Dockerfile omits from the practice image.
-finance_routes='^frontend/src/routes/(accounts|assets|banking|invoices|journal|migration|payments|quotes|recurring|reports|modules)(/|$)|^frontend/src/routes/settings/(cost-centers|interest|reminders|tax-codes)(/|$)'
+finance_routes='^frontend/src/routes/(accounts|assets|banking|finance|invoices|journal|migration|payments|quotes|recurring|reports|modules)(/|$)|^frontend/src/routes/settings/(cost-centers|interest|reminders|tax-codes)(/|$)'
 # Finance implementation directories removed by the backend cut (73f6f1d5). Path prefixes only: no word matching.
 finance_dirs='^(internal/accounting|internal/invoicing|modules/finance)/'
 # Finance-only tables from the dev migrations, including cost_centers and cost_allocations.

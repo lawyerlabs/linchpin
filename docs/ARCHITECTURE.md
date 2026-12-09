@@ -80,7 +80,7 @@ Each tenant gets a dedicated PostgreSQL schema (e.g., `tenant_acme`) containing:
 - `email_log` - Outbound email records
 - `workspace_file_shares` - Workspace file sharing grants
 
-Finance (ledger, invoicing, payments, banking) is not part of this schema. It is a separate module and is not implemented in this repository.
+Finance (ledger, invoicing, payments, banking) is not part of this schema. It is a separate module in `ee/finance` ([ADR-013](./adr-013-finance-module.md)) that adds its own tables to each workspace schema through module migrations, in the ee edition only.
 
 ### Benefits
 1. **Complete Data Isolation** - No risk of data leaks between tenants
@@ -157,6 +157,7 @@ Finance (ledger, invoicing, payments, banking) is not part of this schema. It is
 | Manage Settings | ✅ | ✅ | ❌ | ❌ |
 | Manage Contacts | ✅ | ✅ | ✅ | ❌ |
 | Create Entries | ✅ | ✅ | ✅ | ❌ |
+| Approve Entries (post, void, approve, complete, close) | ✅ | ✅ | ❌ | ❌ |
 | View Reports | ✅ | ✅ | ✅ | ✅ |
 
 ## Service Dependencies

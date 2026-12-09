@@ -64,3 +64,25 @@ func TestAISwitchFailsClosedForUnknownWorkspace(t *testing.T) {
 	h := &Handlers{tenantService: newTestTenantService(newMockTenantRepository())}
 	require.False(t, h.aiAllowed(context.Background(), "missing"))
 }
+
+func TestFinanceAssistantSharingRequiresStandaloneAdminSession(t *testing.T) {
+	repo := newMockTenantRepository()
+	repo.addTestTenant("t1", "Workspace", "workspace")
+	repo.tenantUsers["t1"] = []tenant.TenantUser{
+		{TenantID: "t1", UserID: "admin", Role: tenant.RoleAdmin, IsActive: true},
+		{TenantID: "t1", UserID: "viewer", Role: tenant.RoleViewer, IsActive: true},
+	}
+	h := &Handlers{tenantService: newTestTenantService(repo)}
+	require.False(t, repo.tenants["t1"].Settings.FinanceAssistantProvider)
+	require.Equal(t, http.StatusForbidden, putTenant(h, "viewer", `{"finance_assistant_provider":true}`).Code)
+	require.Equal(t, http.StatusForbidden, putTenantAs(h, "admin", "", `{"finance_assistant_provider":true}`).Code)
+	require.Equal(t, http.StatusBadRequest, putTenant(h, "admin", `{"finance_assistant_provider":true,"ai_enabled":false,"name":"new name"}`).Code)
+	require.False(t, repo.tenants["t1"].Settings.FinanceAssistantProvider)
+	require.True(t, repo.tenants["t1"].Settings.AIOn())
+	require.Equal(t, "Workspace", repo.tenants["t1"].Name)
+	require.Empty(t, repo.auditEvents["t1"])
+	require.Equal(t, http.StatusOK, putTenant(h, "admin", `{"finance_assistant_provider":true}`).Code)
+	require.True(t, repo.tenants["t1"].Settings.FinanceAssistantProvider)
+	require.Equal(t, http.StatusOK, putTenant(h, "admin", `{"finance_assistant_provider":false}`).Code)
+	require.False(t, repo.tenants["t1"].Settings.FinanceAssistantProvider)
+}
