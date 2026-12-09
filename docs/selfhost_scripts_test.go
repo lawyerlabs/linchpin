@@ -58,7 +58,7 @@ func TestSelfhostReleaseStampsInstallerAndPublishesChecksums(t *testing.T) {
 		"dist/selfhost/*",
 		// Installs follow releases/latest, so a release is published only after every file is attached.
 		"draft: true",
-		`gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false`,
+		`/releases/$RELEASE_ID" -d '{"draft":false}'`,
 		"environment: release",
 	} {
 		if !strings.Contains(string(workflow), want) {
