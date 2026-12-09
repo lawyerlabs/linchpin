@@ -112,7 +112,7 @@ func (s *Service) writePeriodLock(ctx context.Context, schemaName, tenantID, use
 	note = strings.TrimSpace(note)
 	var out *Settings
 	err := s.repo.WithTransaction(ctx, func(ctx context.Context) error {
-		if err := s.RequireSettingsPermission(ctx, schemaName, tenantID, userID); err != nil {
+		if err := s.RequireApprovePermission(ctx, schemaName, tenantID, userID); err != nil {
 			return err
 		}
 		if err := s.repo.WritePeriodLock(ctx, schemaName, tenantID, userID, action, lockDate, note); err != nil {
@@ -134,6 +134,19 @@ func (s *Service) RequireSettingsPermission(ctx context.Context, schemaName, ten
 	}
 	if !tenant.GetRolePermissions(role).CanManageSettings {
 		return fmt.Errorf("%w: role %q cannot manage finance settings", ErrPermissionDenied, role)
+	}
+	return nil
+}
+
+// RequireApprovePermission checks approve_entries against the actor's live role, in the caller's
+// transaction like RequireSettingsPermission.
+func (s *Service) RequireApprovePermission(ctx context.Context, schemaName, tenantID, userID string) error {
+	role, err := s.repo.ActorRole(ctx, schemaName, tenantID, userID)
+	if err != nil {
+		return err
+	}
+	if !tenant.GetRolePermissions(role).CanApproveEntries {
+		return fmt.Errorf("%w: role %q cannot approve ledger entries", ErrPermissionDenied, role)
 	}
 	return nil
 }

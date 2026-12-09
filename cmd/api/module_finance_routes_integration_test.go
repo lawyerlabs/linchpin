@@ -23,6 +23,7 @@ import (
 	"github.com/lawyerlabs/linchpin/ee/finance"
 	"github.com/lawyerlabs/linchpin/internal/apitoken"
 	"github.com/lawyerlabs/linchpin/internal/auth"
+	"github.com/lawyerlabs/linchpin/internal/contacts"
 	"github.com/lawyerlabs/linchpin/internal/database"
 	"github.com/lawyerlabs/linchpin/internal/modules"
 	"github.com/lawyerlabs/linchpin/internal/tenant"
@@ -81,7 +82,8 @@ func newFinanceRouterEnv(t *testing.T) *financeRouterEnv {
 	apiSvc := apitoken.NewService(pool)
 	tokens.SetAPITokenValidator(apiSvc)
 	repo := tenant.NewRepository(pool)
-	h := &Handlers{moduleDB: db, licensing: lic, tenantService: tenant.NewServiceWithRepository(repo), apiTokenService: apiSvc}
+	h := &Handlers{moduleDB: db, licensing: lic, tenantService: tenant.NewServiceWithRepository(repo), apiTokenService: apiSvc,
+		contactsService: contacts.NewService(pool)}
 
 	env := &financeRouterEnv{t: t, pool: pool, h: h, tokens: tokens, apiSvc: apiSvc, tenant: a, other: b, install: install,
 		router: setupRouter(&Config{}, h, tokens)}

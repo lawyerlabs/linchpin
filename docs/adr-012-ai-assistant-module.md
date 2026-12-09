@@ -207,12 +207,13 @@ licensed module (assistant and finance) needs a verified receipt; there is no by
 
 ### Official release builds (2026-12-07)
 
-Release images and binaries build with `-tags "official assistant"`. `official` pins the licensing authority:
+Release images and binaries build with `-tags "official ee"`. `official` pins the licensing authority:
 setting `LINCHPIN_LICENSING_URL` or `LINCHPIN_LICENSING_PUBLIC_KEY` stops startup, so the override exists only for
-test and developer builds. `assistant` registers only `ee/assistant` (`internal/modules/imports_assistant.go`), so
-release images ship the assistant locked until email unlock and do not include Finance; `ee` builds still register
-both. The migrator carries the same tags so the assistant's migrations run. Use of the shipped assistant is licensed
-by ee/LICENSE section 6; bypassing the licence check voids that grant (section 7).
+test and developer builds. `ee` registers `ee/assistant` and `ee/finance`, so
+release images ship the assistant locked until email unlock and Finance (Beta) locked until a paid entitlement. The
+`assistant` tag alone still registers only the assistant (`internal/modules/imports_assistant.go`). The migrator
+carries the same tags so the modules' migrations run. Use of a shipped module is licensed by the ee/LICENSE section 6
+module grant once that module is enabled; bypassing the licence check voids that grant (section 7).
 
 ### Unlock ownership (2026-12-06)
 

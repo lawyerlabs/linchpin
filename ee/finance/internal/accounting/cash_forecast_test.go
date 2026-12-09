@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-func TestRecurringRunDueDatesFollowTheScheduler(t *testing.T) {
+func TestRecurringRunIssueDatesFollowTheScheduler(t *testing.T) {
 	day := func(m time.Month, d int) time.Time { return time.Date(2026, m, d, 0, 0, 0, 0, time.UTC) }
 	end := day(3, 31)
 	tests := []struct {
@@ -23,7 +23,10 @@ func TestRecurringRunDueDatesFollowTheScheduler(t *testing.T) {
 		{"ended", recurringTemplate{Frequency: "WEEKLY", StartDate: day(1, 1), NextGenerationDate: day(4, 1), EndDate: &end}, nil},
 	}
 	for _, tt := range tests {
-		got := tt.t.runDueDates(day(1, 10), day(1, 10).AddDate(0, 0, 7*ForecastWeeks))
+		got := tt.t.runIssueDates(day(1, 10), day(1, 10).AddDate(0, 0, 7*ForecastWeeks))
+		for i := range got {
+			got[i] = got[i].AddDate(0, 0, tt.t.PaymentTermsDays)
+		}
 		if tt.name == "overdue runs catch up daily" {
 			got = got[:min(len(got), 5)]
 		}

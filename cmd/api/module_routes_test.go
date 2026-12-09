@@ -97,3 +97,33 @@ func TestModuleRouteUnknownPermissionPanics(t *testing.T) {
 	defer delete(modules.Installed, "typo")
 	require.Panics(t, func() { registerModuleRoutes(chi.NewRouter(), &Handlers{}) })
 }
+
+// approve_entries is a registered route permission held by owners and admins, not accountants.
+func TestModuleRouteApproveEntriesPermission(t *testing.T) {
+	ok := func(moduleapi.Services) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }
+	}
+	modules.Installed.Register(moduleapi.Module{
+		ID: "approving", Version: "1", Migrations: fstest.MapFS{},
+		Routes: []moduleapi.Route{{Method: http.MethodGet, Path: "/post", Permission: moduleapi.PermApproveEntries, Handler: ok}},
+	})
+	defer delete(modules.Installed, "approving")
+	repo := newMockTenantRepository()
+	repo.addTestTenant("t1", "Workspace", "workspace")
+	repo.tenantUsers["t1"] = []tenant.TenantUser{
+		{TenantID: "t1", UserID: "owner", Role: tenant.RoleOwner, IsActive: true},
+		{TenantID: "t1", UserID: "admin", Role: tenant.RoleAdmin, IsActive: true},
+		{TenantID: "t1", UserID: "accountant", Role: tenant.RoleAccountant, IsActive: true},
+		{TenantID: "t1", UserID: "viewer", Role: tenant.RoleViewer, IsActive: true},
+	}
+	r := chi.NewRouter()
+	require.NotPanics(t, func() { registerModuleRoutes(r, &Handlers{tenantService: newTestTenantService(repo)}) })
+
+	for user, want := range map[string]int{"owner": http.StatusNoContent, "admin": http.StatusNoContent, "accountant": http.StatusForbidden, "viewer": http.StatusForbidden} {
+		req := httptest.NewRequest("GET", "/modules/approving/post", nil)
+		req = req.WithContext(contextWithClaims(req.Context(), createTestClaims(user, "", "t1", "")))
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		require.Equal(t, want, w.Code, user)
+	}
+}

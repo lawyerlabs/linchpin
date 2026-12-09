@@ -157,6 +157,7 @@ Finance (ledger, invoicing, payments, banking) is not part of this schema. It is
 | Manage Settings | ✅ | ✅ | ❌ | ❌ |
 | Manage Contacts | ✅ | ✅ | ✅ | ❌ |
 | Create Entries | ✅ | ✅ | ✅ | ❌ |
+| Approve Entries (post, void, approve, complete, close) | ✅ | ✅ | ❌ | ❌ |
 | View Reports | ✅ | ✅ | ✅ | ✅ |
 
 ## Service Dependencies

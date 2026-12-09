@@ -41,6 +41,17 @@ Email unlock for the AI assistant. Owners and administrators only, interactive s
 
 The routes below use the workspace's finance entitlement and the signed-in member's live permissions.
 
+Finance writes need `create_entries` (owner, admin, accountant). Ledger-final actions need `approve_entries` (owner and admin only), so an accountant can prepare work but an owner or admin finalizes it:
+
+- `POST .../journal-entries/{id}/post` and `.../void`
+- `POST .../journal-entry-templates/{id}/apply`, `.../{id}/generate` and `.../generate-due` when the body sets `"post":true` (drafts need only `create_entries`)
+- `POST .../expenses/{id}/approve` and `.../post`
+- `POST .../bank-reconciliations/{id}/complete`
+- `POST .../periods/close` and `.../periods/reopen`
+- `POST .../ledger/backfill` with `{"apply":true}`
+
+A member without `approve_entries` gets 403. Drafts, invoices, payments, quotes, imports, matching, categorization and asset depreciation keep `create_entries`.
+
 ```http
 GET /tenants/{tenantID}/modules/finance/ledger-checks
 POST /tenants/{tenantID}/modules/finance/ledger/backfill
@@ -49,9 +60,27 @@ POST /tenants/{tenantID}/modules/finance/bank-accounts/{accountID}/import
 
 Ledger checks require report access. The response includes reconciled totals and findings. A report containing restricted financial data returns 403.
 
-Owners and administrators can preview historical postings with `{"apply":false}` and apply them with `{"apply":true}`. The response gives invoice and payment counts (`would_post`, `posted`, `skipped`). A preview counts eligible visible records. Applying posts on the original dates and enforces ordinary ledger validation. Closed periods and documents with an existing unlinked journal entry are skipped. A posting failure rolls back the entire request. Repeating a successful request skips documents that already have linked entries.
+Owners and administrators can preview historical postings with `{"apply":false}` (manage settings) and apply them with `{"apply":true}` (manage settings and `approve_entries`). The response gives invoice and payment counts (`would_post`, `posted`, `skipped`). A preview counts eligible visible records. Applying posts on the original dates and enforces ordinary ledger validation. Closed periods and documents with an existing unlinked journal entry are skipped. A posting failure rolls back the entire request. Repeating a successful request skips documents that already have linked entries.
 
 Bank import accepts the existing JSON row request or one multipart file named `file` of up to 10 MiB. Multipart supports generic CSV, OFX/QFX and camt.053. Optional query parameters are `format` (default `auto`), `dry_run` (default `false`), `skip_duplicates` (default `true`) and `all_or_nothing` (default `true`). The response includes row errors and a `committed` flag. A preview returns row outcomes without inserting transactions.
+
+### Expense receipts (EE)
+
+```http
+GET /tenants/{tenantID}/modules/finance/expenses/{expenseID}/receipts
+POST /tenants/{tenantID}/modules/finance/expenses/{expenseID}/receipts
+DELETE /tenants/{tenantID}/modules/finance/expenses/{expenseID}/receipts/{documentID}
+```
+
+A receipt links an existing core document to an expense. Listing needs report permission; attaching and detaching need entry permission. `POST` takes `{"document_id":"..."}` and returns `201` with the receipt (`expense_id`, `document_id`, `matter_id`, `file_name`, `linked_by`, `linked_at`). Download the file through the core route `GET /tenants/{tenantID}/files/{documentID}/download`.
+
+The document must be active and belong to a matter the caller can write, as for journal evidence. It does not need review approval. A missing document, a document in another workspace, a task document and a document on a matter the caller cannot access all return the same `404`. Linking a document twice returns `409`.
+
+Receipts can be attached in any status. Once an expense is posted, detaching returns `409`: the receipts are the posted entry's support.
+
+Approving an expense with `requires_receipt` set returns `409` until it has at least one receipt whose document is still `ACTIVE`. New expenses require a receipt unless the request sets `requires_receipt` to `false`.
+
+If an expense has a receipt on a matter the caller cannot see, the expense is left out of `GET /expenses`, and the expense, its receipts and its actions return `404`. Its posted journal entry carries the receipt's matter, so ledger reports and the cash forecast treat it as a restricted entry and refuse with `403`.
 
 ### Financial reports (EE)
 
@@ -63,9 +92,10 @@ Use `GET /tenants/{tenantID}/modules/finance/reports/{report}` with report permi
 
 - Booked: the receivables and payables open in aging at the cutoff, placed in the week of their due date. Overdue amounts fall in week 1; amounts due after week 13 are in `beyond_horizon`. `receivables` and `payables` show that `within_horizon + beyond_horizon` equals the aging total. Week `closing_cash` rolls forward booked flows only.
 - Expected business, current state (not as of the cutoff), reported in `expected_receipts`/`expected_payments` and added only to `closing_with_expected`:
-  - A scheduled recurring template's runs, issued on each run date and due `payment_terms_days` later. An overdue template catches up one run a day from the cutoff, as the scheduler does. No run is issued after `end_date`. A run's amount is computed from the template lines at its exchange rate.
-  - Draft invoices from a recurring template or a converted quote, at their due date. Once sent they are booked.
-- `undated`: accepted quotes not yet converted, approved expenses not yet posted, and active templates the scheduler skips because their matter schedule is unapproved. None has a reliable payment date, so none is placed in a week. Held templates (source not yet verified) are left out, as recurring hides them until verified.
+  - A scheduled recurring template's runs, issued on each run date and due `payment_terms_days` later. An overdue template catches up one run a day from the cutoff, as the scheduler does. No run is issued after `end_date`. A run's amount is computed from the template lines at its exchange rate, with each line's tax code at its rate on the run's issue date, as generation resolves it.
+  - Draft invoices from a recurring template or a converted quote, at their due date. Once sent they are booked, unless issued after the cutoff.
+  - Sent invoices issued after the cutoff, at their due date. Aging does not count them open at the cutoff.
+- `undated`: accepted quotes not yet converted, approved expenses not yet posted, and active templates the scheduler skips or cannot generate: their matter schedule is unapproved, or a line's tax code is inactive or not usable on the document. These are listed at the template's stored rates. None has a reliable payment date, so none is placed in a week. Held templates (source not yet verified) are left out, as recurring hides them until verified.
 
 Credit notes count negative. Add `format=table|csv|pdf|xlsx` for the report rows. If any restricted source would contribute, the whole response is refused with 403.
 
@@ -235,7 +265,7 @@ An owner or admin can set `{"finance_assistant_provider":true}` or `false` in a 
 
 Send `{"agent":"matter","finance_context":true,"message":"…","history":[]}` to `POST /tenants/{tenantId}/modules/assistant/chat`. Finance turns reject attachments, page context, prior history and conversation IDs. The reply has `Cache-Control: private, no-store` and the assistant never saves the turn. With SSE, only the final `done` event carries the answer. The host requires live workspace membership, report access, assistant and finance module access, and finance provider opt-in. The read-only `get_invoice` tool requires an invoice UUID supplied in the current message and returns invoice number, status, due date, currency and total for a visible invoice. Hidden and missing invoices produce the same tool result. Revocation takes effect before subsequent model calls. The provider may already have received data from calls sent before revocation.
 
-A reply may include a `journal_proposal` with `entry_date`, `description`, `reference` and proposed `lines` (each with `account_code`, `debit`, and `credit`). The journal editor lets the user review and edit these fields. Saving uses the standard journal create endpoint and produces a draft. Posting uses the separate standard post endpoint.
+A reply may include a `journal_proposal` with `entry_date`, `description`, `reference` and proposed `lines` (each with `account_code`, `debit`, and `credit`). The journal editor lets the user review and edit these fields. Saving uses the standard journal create endpoint and produces a draft. Posting uses the separate standard post endpoint, which needs `approve_entries`; the assistant never posts.
 
 
 

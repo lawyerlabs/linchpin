@@ -58,7 +58,11 @@ func (e *ledgerEnv) createReconciliation(t *testing.T, body string, want int) re
 // bankAcctWithGL creates a bank account linked to a new ASSET GL account.
 func (e *ledgerEnv) bankAcctWithGL(t *testing.T) bankAccountDoc {
 	t.Helper()
-	glID := e.account(fmt.Sprintf("1%03d", time.Now().UnixNano()%900+100), "ASSET")
+	// A random code could collide with a seeded account or an earlier one; take the first free code.
+	var code string
+	require.NoError(t, e.db.Raw("SELECT min(c)::text FROM generate_series(1500, 1999) c WHERE c::text NOT IN (SELECT code FROM "+e.schema+".accounts WHERE tenant_id = ?)", e.tenant.ID).Scan(&code).Error)
+	require.NotEmpty(t, code)
+	glID := e.account(code, "ASSET")
 	return e.createBankAcct(t, "Test Bank", "123-TEST", "CAD", &glID)
 }
 

@@ -49,14 +49,21 @@ jobs:
           env -u DATABASE_URL go test -tags 'ee integration' -race -count=1 -run '^TestPerpetualAssistantEnableAndHeartbeat$' ./internal/modules
       - name: Test edition artifact contents
         run: scripts/test-build-edition
+      # Start each edition's API on PostgreSQL with its own migrations and check what it serves (#80).
+      # The frontend editions are built in the steps below.
+      - name: Smoke-test edition artifacts
+        run: scripts/smoke-edition --no-frontend
       - name: Build core edition
         run: scripts/build-edition.sh core-edition "${GITHUB_SHA}" core
       - name: Build ee edition
         run: scripts/build-edition.sh ee-edition "${GITHUB_SHA}" ee
       - run: go build -tags ee ./cmd/api ./cmd/migrate
-      # The release image's tags: licensing pinned to the official authority, assistant only (no finance).
-      - name: Official release build (official assistant)
+      # The release image's tags are 'official ee': licensing pinned to the official authority, with the assistant
+      # and Finance (beta). The 'official assistant' build stays tested for assistant-only builds.
+      - name: Official release build (official ee)
         run: |
+          go build -tags 'official ee' -o /dev/null ./cmd/api
+          go build -tags 'official ee' -o /dev/null ./cmd/migrate
           go build -tags 'official assistant' -o /dev/null ./cmd/api
           go build -tags 'official assistant' -o /dev/null ./cmd/migrate
           go test -tags 'official assistant' -count=1 -v ./internal/modules/... -run '^(TestOfficialBuild.*|TestAssistantBuildRegistersOnlyAssistant)$' | tee official.log

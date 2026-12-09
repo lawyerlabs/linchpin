@@ -2,16 +2,18 @@
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import Decimal from 'decimal.js';
+	import { api, type WorkspaceFile } from '#lib/api.ts';
 	import { parseApiError } from '#lib/utils/tenant.ts';
 	import { tenantRole } from '#lib/stores/role.ts';
 	import { writableModules } from '#lib/stores/moduleWrite.ts';
-	import { canWriteFinance, parseAmount } from '../access.ts';
+	import { approvalNeeded, canApproveFinance, canWriteFinance, parseAmount } from '../access.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as NativeSelect from '#lib/components/ui/native-select/index.ts';
 	import * as Table from '#lib/components/ui/table/index.ts';
-	import { financeApi, type Expense, type ExpenseStatus } from '../api.ts';
+	import { financeApi, type Expense, type ExpenseReceipt, type ExpenseStatus } from '../api.ts';
 
 	// --- State ---
 	let tenantId = $derived(page.url.searchParams.get('tenant') || '');
@@ -19,6 +21,7 @@
 	let error = $state('');
 	let isLoading = $state(true);
 	let canEdit = $derived(canWriteFinance($tenantRole, $writableModules));
+	let canApprove = $derived(canApproveFinance($tenantRole, $writableModules));
 
 	// Create form
 	let showCreateForm = $state(false);
@@ -38,6 +41,14 @@
 	let actionType = $state('');
 	let rejectReason = $state('');
 	let actionError = $state('');
+
+	// Receipts panel: one expense at a time.
+	let receiptsFor = $state('');
+	let receipts = $state<ExpenseReceipt[]>([]);
+	let files = $state<WorkspaceFile[]>([]);
+	let attachId = $state('');
+	let receiptError = $state('');
+	let receiptSeq = 0;
 
 	function today() {
 		return new Date().toISOString().slice(0, 10);
@@ -82,6 +93,7 @@
 			showCreateForm = false;
 			resetCreate();
 			actionId = '';
+			receiptsFor = '';
 			load();
 		});
 	});
@@ -147,6 +159,63 @@
 		actionType = type;
 		actionError = '';
 		rejectReason = '';
+	}
+
+	async function toggleReceipts(id: string) {
+		const seq = ++receiptSeq;
+		receiptError = '';
+		attachId = '';
+		receipts = [];
+		files = [];
+		if (receiptsFor === id) {
+			receiptsFor = '';
+			return;
+		}
+		receiptsFor = id;
+		try {
+			const [list, available] = await Promise.all([
+				financeApi.listExpenseReceipts(tenantId, id),
+				// Receipts must be matter documents the caller can read; core /files applies those rules.
+				canEdit ? api.listFiles(tenantId) : Promise.resolve([] as WorkspaceFile[])
+			]);
+			if (seq !== receiptSeq) return;
+			receipts = list;
+			files = available.filter((f) => f.scopes.some((sc) => sc.type === 'matter'));
+		} catch (err) {
+			if (seq === receiptSeq) receiptError = parseApiError(err);
+		}
+	}
+
+	async function attachReceipt(event: SubmitEvent, id: string) {
+		event.preventDefault();
+		if (!attachId) return;
+		receiptError = '';
+		try {
+			const receipt = await financeApi.attachExpenseReceipt(tenantId, id, attachId);
+			receipts = [...receipts, receipt];
+			attachId = '';
+		} catch (err) {
+			receiptError = parseApiError(err);
+		}
+	}
+
+	async function detachReceipt(id: string, documentId: string) {
+		receiptError = '';
+		try {
+			await financeApi.detachExpenseReceipt(tenantId, id, documentId);
+			receipts = receipts.filter((r) => r.document_id !== documentId);
+		} catch (err) {
+			receiptError = parseApiError(err);
+		}
+	}
+
+	async function downloadReceipt(receipt: ExpenseReceipt) {
+		receiptError = '';
+		try {
+			await api.downloadModuleFile(`/api/v1/tenants/${tenantId}/files/${receipt.document_id}/download`, receipt.file_name);
+		} catch (err) {
+			receiptError = parseApiError(err);
+		}
 	}
 
 	function statusLabel(s: ExpenseStatus): string {
@@ -239,9 +308,7 @@
 					<Table.Head>Merchant</Table.Head>
 					<Table.Head>Amount</Table.Head>
 					<Table.Head>Status</Table.Head>
-					{#if canEdit}
-						<Table.Head>Actions</Table.Head>
-					{/if}
+					<Table.Head>Actions</Table.Head>
 				</Table.Row>
 			</Table.Header>
 			<Table.Body>
@@ -252,14 +319,20 @@
 						<Table.Cell>{exp.merchant}</Table.Cell>
 						<Table.Cell class="tabular-nums">{new Decimal(exp.amount).toFixed(2)} {exp.currency}</Table.Cell>
 						<Table.Cell>{statusLabel(exp.status)}</Table.Cell>
-						{#if canEdit}
-							<Table.Cell class="space-x-2">
+						<Table.Cell class="space-x-2">
+							<Button size="sm" variant="outline" aria-expanded={receiptsFor === exp.id}
+								onclick={() => toggleReceipts(exp.id)}
+								aria-label="Receipts {exp.expense_number}">Receipts</Button>
+							{#if canEdit}
 								{#if exp.status === 'DRAFT' || exp.status === 'REJECTED'}
 									<Button size="sm" variant="outline"
 										onclick={() => doAction(exp.id, 'submit')}
 										aria-label="Submit {exp.expense_number}">Submit</Button>
 								{/if}
-								{#if exp.status === 'SUBMITTED'}
+								{#if !canApprove && (exp.status === 'SUBMITTED' || exp.status === 'APPROVED')}
+									<p class="text-sm text-muted-foreground">{approvalNeeded}</p>
+								{/if}
+								{#if exp.status === 'SUBMITTED' && canApprove}
 									<Button size="sm" variant="outline"
 										onclick={() => doAction(exp.id, 'approve')}
 										aria-label="Approve {exp.expense_number}">Approve</Button>
@@ -267,17 +340,58 @@
 										onclick={() => openAction(exp.id, 'reject')}
 										aria-label="Reject {exp.expense_number}">Reject</Button>
 								{/if}
-								{#if exp.status === 'APPROVED'}
+								{#if exp.status === 'APPROVED' && canApprove}
 									<Button size="sm"
 										onclick={() => doAction(exp.id, 'post')}
 										aria-label="Post {exp.expense_number}">Post</Button>
 								{/if}
-							</Table.Cell>
-						{/if}
+							{/if}
+						</Table.Cell>
 					</Table.Row>
+					{#if receiptsFor === exp.id}
+						<Table.Row>
+							<Table.Cell colspan={6}>
+								<section aria-label="Receipts for {exp.expense_number}" class="grid gap-2">
+									{#if receiptError}
+										<p class="text-sm text-destructive">{receiptError}</p>
+									{/if}
+									{#if receipts.length === 0}
+										<p class="text-sm text-muted-foreground">No receipts attached.</p>
+									{:else}
+										<ul class="grid gap-1">
+											{#each receipts as receipt (receipt.document_id)}
+												<li class="flex items-center gap-2">
+													<Button size="sm" variant="link" onclick={() => downloadReceipt(receipt)}
+														aria-label="Download {receipt.file_name}">{receipt.file_name}</Button>
+													{#if canEdit && exp.status !== 'POSTED'}
+														<Button size="sm" variant="outline" onclick={() => detachReceipt(exp.id, receipt.document_id)}
+															aria-label="Detach {receipt.file_name}">Detach</Button>
+													{/if}
+												</li>
+											{/each}
+										</ul>
+									{/if}
+									{#if canEdit}
+										<form class="flex items-end gap-2" onsubmit={(e) => attachReceipt(e, exp.id)}>
+											<Field.Field>
+												<Field.Label for="receipt-doc-{exp.id}">Attach matter document</Field.Label>
+												<NativeSelect.Root id="receipt-doc-{exp.id}" bind:value={attachId}>
+													<NativeSelect.Option value="">Choose a document</NativeSelect.Option>
+													{#each files.filter((f) => !receipts.some((r) => r.document_id === f.id)) as f (f.id)}
+														<NativeSelect.Option value={f.id}>{f.file_name}</NativeSelect.Option>
+													{/each}
+												</NativeSelect.Root>
+											</Field.Field>
+											<Button type="submit" size="sm" disabled={!attachId}>Attach</Button>
+										</form>
+									{/if}
+								</section>
+							</Table.Cell>
+						</Table.Row>
+					{/if}
 					{#if actionId === exp.id && actionType === 'reject'}
 						<Table.Row>
-							<Table.Cell colspan={canEdit ? 6 : 5}>
+							<Table.Cell colspan={6}>
 								<form class="flex gap-2 items-end" onsubmit={(e) => { e.preventDefault(); doAction(exp.id, 'reject'); }}>
 									<Field.Field>
 										<Field.Label for="reject-reason-{exp.id}">Rejection reason</Field.Label>

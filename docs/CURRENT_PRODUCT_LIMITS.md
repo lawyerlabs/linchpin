@@ -6,7 +6,7 @@ This is the short current-state gap document for Linchpin (see [Maintaining Linc
 
 ## Current Verified Cap
 
-Linchpin in this repository supports a self-hosted practice-management core: matters and tasks with task boards, contacts, file sharing and document metadata, email/SMTP settings, Registry V2 plugins, an internal AI chat agent with MCP server, auth and RBAC, a Go operator CLI (`oli`), and a Svelte dashboard. Finance (ledger, invoicing, payments, banking, tax, reporting) is a separate module in `ee/finance`, built into the ee edition only (`-tags ee`, `make build-ee`); release images and the core edition do not include it.
+Linchpin in this repository supports a self-hosted practice-management core: matters and tasks with task boards, contacts, file sharing and document metadata, email/SMTP settings, Registry V2 plugins, an internal AI chat agent with MCP server, auth and RBAC, a Go operator CLI (`oli`), and a Svelte dashboard. Finance (ledger, invoicing, payments, banking, tax, reporting) is a separate module in `ee/finance`, in Beta. Official release images and binaries include it, locked until the workspace has a paid entitlement; the core edition (default build) does not include it.
 
 Current gate evidence is maintained in
 [Development Status](./DEVELOPMENT_STATUS.md). That evidence is not a
@@ -17,7 +17,7 @@ for the current branch.
 
 | Area | Current cap | What is still missing |
 | --- | --- | --- |
-| Finance module | In progress in `ee/finance` under `ee/LICENSE` ([ADR-013](./adr-013-finance-module.md)). The ee edition only (`-tags ee`, `make build-ee`); release images and the core edition do not include it. | Not shipped in release images. Legacy data import, module email, expense receipts and consolidated reports are not implemented. |
+| Finance module | In progress in `ee/finance` under `ee/LICENSE` ([ADR-013](./adr-013-finance-module.md)). Beta. Included in official release images and binaries, locked until the workspace has a paid entitlement; not in the core edition. | Paid entitlements cannot be issued yet, so no release install can enable it. Legacy data import, module email, expense receipts and consolidated reports are not implemented. |
 | Documents and retention | Document metadata, file upload/download, and per-scope sharing exist. | Retention, legal-hold, review-approval, and evidence-policy workflows are not implemented. |
 | Email | SMTP settings and an `email_log` of outbound messages exist. | Production deliverability, bounce handling, and retry policy are not verified. |
 | Plugins | Registry V2 persisted releases, verification/host-version/dependency gates, bounded archive downloader, webhooks, loopback HTTP runtime, supervised package runtime, and allowlisted environments exist. | Per-runtime bearer auth, SDK contract versioning/startup gates (`docs/plans/2026-10-18-plugin-sdk-runtime-contract.md`), OS-level sandboxing, and broader production isolation remain open. |

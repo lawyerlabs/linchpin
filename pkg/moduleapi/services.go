@@ -37,6 +37,7 @@ const (
 	PermManageUsers    Permission = "manage_users"
 	PermManageSettings Permission = "manage_settings"
 	PermCreateEntries  Permission = "create_entries"
+	PermApproveEntries Permission = "approve_entries" // ledger-final actions; owner and admin only
 	PermViewReports    Permission = "view_reports"
 	PermManageContacts Permission = "manage_contacts"
 )

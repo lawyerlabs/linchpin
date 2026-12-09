@@ -210,3 +210,70 @@ func TestCashForecastRefusesRestrictedSourcesWithoutDisclosure(t *testing.T) {
 	require.NoError(t, e.db.Exec("UPDATE "+e.schema+".recurring_invoices SET matter_id=? WHERE id=?", matter, ri.ID).Error)
 	refused()
 }
+
+// Recurring runs are forecast at the tax rate generation will use on each run's issue date, and a
+// template the scheduler cannot generate is not dated.
+func TestCashForecastRecurringTaxFollowsRunDates(t *testing.T) {
+	e := newLedgerEnv(t)
+	const asOf = "2026-04-15"
+	customer, _ := e.seedClient(t, "CUSTOMER", nil)
+	status, body := e.do(http.MethodPost, "/tax-codes", `{"code":"TST10","name":"Test tax","kind":"TAXABLE","rate":"10"}`)
+	require.Equal(t, http.StatusCreated, status, string(body))
+	var code struct{ ID string }
+	require.NoError(t, json.Unmarshal(body, &code))
+	status, body = e.do(http.MethodPost, "/recurring-invoices", fmt.Sprintf(`{"name":"Retainer","contact_id":%q,"invoice_type":"SALES","frequency":"MONTHLY",
+		"start_date":"2026-04-20","payment_terms_days":14,"lines":[{"description":"Fee","quantity":"1","unit_price":"1000.00","tax_code":"TST10"}]}`, customer))
+	require.Equal(t, http.StatusCreated, status, string(body))
+
+	// Runs issue 04-20, 05-20 and 06-20 and fall due 14 days later.
+	sum := requireRollsForward(t, e.forecast(t, asOf))
+	requireAmount(t, "3300", sum.expectedReceipts, "three runs at 10%")
+
+	// The rate rises to 12% from 06-01: only the 06-20 run uses it.
+	status, body = e.do(http.MethodPut, "/tax-codes/"+code.ID, `{"rate":"12","rate_effective_from":"2026-06-01"}`)
+	require.Equal(t, http.StatusOK, status, string(body))
+	f := e.forecast(t, asOf)
+	sum = requireRollsForward(t, f)
+	requireAmount(t, "3320", sum.expectedReceipts, "1100 + 1100 + 1120")
+	requireAmount(t, "1120", f.Weeks[11].ExpectedReceipts, "the 06-20 run, due 07-04")
+
+	// An inactive code stops generation, so the template is undated at its stored rate.
+	status, body = e.do(http.MethodPut, "/tax-codes/"+code.ID, `{"is_active":false}`)
+	require.Equal(t, http.StatusOK, status, string(body))
+	f = e.forecast(t, asOf)
+	sum = requireRollsForward(t, f)
+	require.True(t, sum.expectedReceipts.IsZero(), "no dated runs")
+	requireAmount(t, "1100", undatedKinds(f)["recurring"], "listed undated at the stored 10%")
+}
+
+// An invoice sent with an issue date after the cutoff is not open in aging at the cutoff, so it
+// stays in expected business instead of disappearing.
+func TestCashForecastKeepsInvoicesIssuedAfterTheCutoff(t *testing.T) {
+	e := newLedgerEnv(t)
+	const asOf = "2026-04-15"
+	customer, _ := e.seedClient(t, "CUSTOMER", nil)
+	quote := e.createQuote(t, customer, "", "100") // 113
+	e.quoteAction(t, quote.ID, "send", http.StatusOK)
+	e.quoteAction(t, quote.ID, "accept", http.StatusOK)
+	status, body := e.do(http.MethodPost, "/quotes/"+quote.ID+"/convert", `{"issue_date":"2026-04-20","due_date":"2026-05-10"}`)
+	require.Equal(t, http.StatusCreated, status, string(body))
+	var converted struct{ Invoice invoiceDoc }
+	require.NoError(t, json.Unmarshal(body, &converted))
+
+	f := e.forecast(t, asOf)
+	requireRollsForward(t, f)
+	requireAmount(t, "113", f.Weeks[3].ExpectedReceipts, "the draft, due 05-10")
+
+	e.invoiceAction(t, converted.Invoice.ID, "send", http.StatusOK)
+	f = e.forecast(t, asOf)
+	sum := requireRollsForward(t, f)
+	require.True(t, f.Receivables.Aging.IsZero(), "issued after the cutoff, so not open at it")
+	require.True(t, sum.receipts.IsZero())
+	requireAmount(t, "113", f.Weeks[3].ExpectedReceipts, "still expected once sent")
+
+	// At a cutoff on or after the issue date it is booked, not expected.
+	f = e.forecast(t, "2026-04-20")
+	sum = requireRollsForward(t, f)
+	requireAmount(t, "113", sum.receipts, "booked")
+	require.True(t, sum.expectedReceipts.IsZero(), "not counted twice")
+}
