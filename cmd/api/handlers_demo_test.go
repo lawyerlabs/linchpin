@@ -13,6 +13,7 @@ import (
 
 	"github.com/lawyerlabs/linchpin/internal/auth"
 	"github.com/lawyerlabs/linchpin/internal/demo"
+	"github.com/lawyerlabs/linchpin/internal/modules"
 )
 
 type mockDemoResetter struct {
@@ -141,6 +142,37 @@ func TestDemoResetHandler(t *testing.T) {
 	h.DemoReset(rr, req)
 	assert.Equal(t, http.StatusInternalServerError, rr.Code)
 	assert.Contains(t, rr.Body.String(), "Failed to reset demo data")
+}
+
+// Licensing is always on, including on the public demo, so it must not hide the demo endpoints (v0.3.0-rc.1 regression:
+// the demo's hourly reset got 404).
+func TestDemoResetWorksWithLicensingOn(t *testing.T) {
+	t.Setenv("DEMO_MODE", "true")
+	t.Setenv("DEMO_PUBLIC", "true")
+	t.Setenv("DEMO_RESET_SECRET", "demo-secret")
+	resetter := &mockDemoResetter{}
+	h := &Handlers{licensing: &modules.Licensing{}, demoResetService: resetter}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/demo/reset", nil)
+	req.Header.Set("X-Demo-Secret", "demo-secret")
+	rr := httptest.NewRecorder()
+	h.DemoReset(rr, req)
+	assert.Equal(t, http.StatusOK, rr.Code)
+	assert.Equal(t, 1, resetter.calls)
+
+	req = httptest.NewRequest(http.MethodPost, "/api/demo/reset", nil)
+	req.Header.Set("X-Demo-Secret", "wrong-secret")
+	rr = httptest.NewRecorder()
+	h.DemoReset(rr, req)
+	assert.Equal(t, http.StatusUnauthorized, rr.Code)
+
+	t.Setenv("DEMO_MODE", "")
+	req = httptest.NewRequest(http.MethodPost, "/api/demo/reset", nil)
+	req.Header.Set("X-Demo-Secret", "demo-secret")
+	rr = httptest.NewRecorder()
+	h.DemoReset(rr, req)
+	assert.Equal(t, http.StatusForbidden, rr.Code)
+	assert.Equal(t, 1, resetter.calls)
 }
 
 func TestDemoStatusHandler(t *testing.T) {
