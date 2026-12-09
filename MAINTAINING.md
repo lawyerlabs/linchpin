@@ -114,7 +114,7 @@ Monthly, and after any security advisory about Go, Postgres, Node or a dependenc
 
 ## Deploying
 
-Self-hosting is covered in [docs/SETUP_HUMAN.md](docs/SETUP_HUMAN.md). For any deployment:
+Self-hosting is covered in [SELF_HOSTING.md](SELF_HOSTING.md). For any deployment:
 
 1. Back up the database before anything else.
 2. Note the image digests that are running, so they can be put back.
