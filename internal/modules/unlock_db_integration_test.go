@@ -30,7 +30,7 @@ func TestSetModuleEnabledWithReceiptRequiresAdmin(t *testing.T) {
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
 	now := time.Now().Unix()
-	receipt, err := Sign(priv, Grant{Scope{uuid.NewString(), workspace, PerpetualModule}, true, 1, now, 0, true})
+	receipt, err := Sign(priv, Grant{Scope: Scope{Installation: uuid.NewString(), Workspace: workspace, Module: PerpetualModule}, Active: true, Revision: 1, Issued: now, Expires: 0, Perpetual: true})
 	require.NoError(t, err)
 	ok := func(string) error { return nil }
 
