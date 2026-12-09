@@ -35,9 +35,9 @@ func TestWorkspaceActivationAndOfflineAccess(t *testing.T) {
 	Installed.Register(mod)
 	defer delete(Installed, mod.ID)
 	defer db.Exec(ctx, "DELETE FROM public.module_requirements WHERE module_id=$1", mod.ID)
-	scope := Scope{uuid.NewString(), workspace, mod.ID}
+	scope := Scope{Installation: uuid.NewString(), Workspace: workspace, Module: mod.ID}
 	now := time.Now().Unix()
-	g := Grant{scope, true, 1, now, now + 300, false}
+	g := Grant{Scope: scope, Active: true, Revision: 1, Issued: now, Expires: now + 300, Perpetual: false}
 	sign := func() string { receipt, err := Sign(key, g); require.NoError(t, err); return receipt }
 	var response atomic.Value
 	response.Store("")
@@ -111,7 +111,7 @@ func TestPerpetualAssistantEnableAndHeartbeat(t *testing.T) {
 	pub, key, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
 	installation := uuid.NewString()
-	receipt, err := Sign(key, Grant{Scope{installation, workspace, PerpetualModule}, true, 1, time.Now().Add(-2 * time.Hour).Unix(), 0, true})
+	receipt, err := Sign(key, Grant{Scope: Scope{Installation: installation, Workspace: workspace, Module: PerpetualModule}, Active: true, Revision: 1, Issued: time.Now().Add(-2 * time.Hour).Unix(), Expires: 0, Perpetual: true})
 	require.NoError(t, err)
 	var calls atomic.Int32
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

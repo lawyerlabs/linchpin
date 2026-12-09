@@ -12,7 +12,9 @@ env:
 
 jobs:
   release:
-    runs-on: [self-hosted, linux, local-ci]
+    # A dedicated runner registered to this repository only, in its own VM, off the org-shared local-ci pool. It
+    # carries no default labels, so nothing lands on it unless it asks for local-release.
+    runs-on: [local-release]
     # A maintainer approves each run in the release environment before it builds, publishes images or reads its
     # secrets. The environment only accepts v* tags.
     environment: release

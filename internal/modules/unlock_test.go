@@ -27,7 +27,7 @@ func testUnlock(t *testing.T, srv *httptest.Server, pub ed25519.PublicKey, insta
 func signedReceipt(t *testing.T, priv ed25519.PrivateKey, installation, workspace string) string {
 	t.Helper()
 	now := time.Now().Unix()
-	r, err := Sign(priv, Grant{Scope{installation, workspace, PerpetualModule}, true, 1, now, 0, true})
+	r, err := Sign(priv, Grant{Scope: Scope{Installation: installation, Workspace: workspace, Module: PerpetualModule}, Active: true, Revision: 1, Issued: now, Expires: 0, Perpetual: true})
 	require.NoError(t, err)
 	return r
 }
@@ -145,7 +145,7 @@ func TestEnableUnlockRefusesBadOrInactiveReceipt(t *testing.T) {
 		defer delete(Installed, PerpetualModule)
 	}
 	require.ErrorIs(t, l.EnableUnlock(context.Background(), workspace, PerpetualModule, uuid.NewString(), "garbage"), ErrUnlockReceipt)
-	inactive, err := Sign(priv, Grant{Scope{l.installation, workspace, PerpetualModule}, false, 1, time.Now().Unix(), 0, true})
+	inactive, err := Sign(priv, Grant{Scope: Scope{Installation: l.installation, Workspace: workspace, Module: PerpetualModule}, Active: false, Revision: 1, Issued: time.Now().Unix(), Expires: 0, Perpetual: true})
 	require.NoError(t, err)
 	require.ErrorIs(t, l.EnableUnlock(context.Background(), workspace, PerpetualModule, uuid.NewString(), inactive), ErrNoEntitlement)
 }
