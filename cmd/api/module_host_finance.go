@@ -65,7 +65,16 @@ func (host financeHost) ledger(ctx context.Context, write bool, fn func(*gorm.DB
 // financeAccess checks the live tenant, membership, user and role on tx, then the module receipt.
 // The schema comes from the tenant row, never from the request.
 func financeAccess(tx *gorm.DB, h *Handlers, claims *auth.Claims, write bool) (string, error) {
-	t, err := database.LockTenantAccess(tx, claims.TenantID, write)
+	return firmAccess(tx, h, claims.TenantID, claims.UserID, write, func(role string) bool {
+		p := tenant.GetRolePermissions(role)
+		return write && p.CanCreateEntries || !write && p.CanViewReports
+	})
+}
+
+// firmAccess is financeAccess for any firm and role rule. With write set it takes the share locks
+// that make a concurrent revocation wait, and requires a writable receipt.
+func firmAccess(tx *gorm.DB, h *Handlers, tenantID, userID string, write bool, allow func(role string) bool) (string, error) {
+	t, err := database.LockTenantAccess(tx, tenantID, write)
 	if err != nil {
 		return "", err
 	}
@@ -76,18 +85,17 @@ func financeAccess(tx *gorm.DB, h *Handlers, claims *auth.Claims, write bool) (s
 		return "", errors.New("invalid firm schema")
 	}
 
-	u, err := database.LockMemberAccess(tx, claims.TenantID, claims.UserID, write)
+	u, err := database.LockMemberAccess(tx, tenantID, userID, write)
 	if err != nil {
 		return "", err
 	}
 	if u.Role == "" || !u.IsActive {
 		return "", tenant.ErrUserNotInTenant
 	}
-	p := tenant.GetRolePermissions(u.Role)
-	if write && !p.CanCreateEntries || !write && !p.CanViewReports {
+	if !allow(u.Role) {
 		return "", errors.New("finance access denied")
 	}
-	if err := requireFinanceReceipt(tx, h, claims.TenantID, write); err != nil {
+	if err := requireFinanceReceipt(tx, h, tenantID, write); err != nil {
 		return "", err
 	}
 	return t.SchemaName, nil

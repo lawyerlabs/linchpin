@@ -110,6 +110,11 @@ func mapError(err error) (int, string) {
 	switch {
 	case errors.As(err, &bad):
 		return http.StatusBadRequest, string(bad)
+	case errors.Is(err, ErrGroupAccess):
+		// One answer for missing, revoked and unowned firms: a refusal names no firm.
+		return http.StatusForbidden, "Reporting group unavailable"
+	case errors.Is(err, ErrGroupInvalid):
+		return http.StatusBadRequest, err.Error()
 	case errors.Is(err, gorm.ErrRecordNotFound):
 		return http.StatusNotFound, "Record not found"
 	case errors.Is(err, accounting.ErrInvalidInput):

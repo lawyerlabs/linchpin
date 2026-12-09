@@ -18,9 +18,10 @@ func TestModuleDescriptorMigrations(t *testing.T) {
 	if m.Migrations == nil {
 		t.Fatal("Migrations is nil; host registry rejects it")
 	}
+	// Shared (public) SQL holds only group-level tables (ADR-014); ledger data stays per firm.
 	shared, err := fs.Glob(m.Migrations, "*.sql")
-	if err != nil || len(shared) != 0 {
-		t.Fatalf("shared SQL = %v, %v; want none", shared, err)
+	if want := []string{"001_reporting_groups.sql"}; err != nil || !slices.Equal(shared, want) {
+		t.Fatalf("shared SQL = %v, %v; want %v", shared, err, want)
 	}
 	tenant, err := fs.Glob(m.TenantMigrations, "*.sql")
 	want := []string{"001_ledger.sql", "002_tax_codes.sql", "003_invoices.sql", "004_payments.sql", "005_banking.sql", "006_hst.sql", "007_quotes.sql", "008_expenses.sql", "009_assets.sql", "010_recurring.sql", "011_recurring_scheduler.sql", "012_recurring_amounts.sql", "013_finance_import_records.sql", "014_expense_receipts.sql"}

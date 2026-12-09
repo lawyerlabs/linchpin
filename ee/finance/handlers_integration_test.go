@@ -41,6 +41,26 @@ func (h fakeHost) ReadLedger(ctx context.Context, fn func(*gorm.DB, string) erro
 func (h fakeHost) WriteLedger(ctx context.Context, fn func(*gorm.DB, string) error) error {
 	return h.run(ctx, fn)
 }
+
+// Group methods are host authority, tested against the real host in cmd/api.
+func (h fakeHost) ReadGroup(context.Context, string, func(*gorm.DB, []GroupFirm) error) error {
+	return ErrGroupAccess
+}
+func (h fakeHost) GetGroup(context.Context, string) (Group, error) { return Group{}, ErrGroupAccess }
+func (h fakeHost) ListGroups(context.Context) ([]Group, error)     { return nil, ErrGroupAccess }
+func (h fakeHost) CreateGroup(context.Context, GroupInput) (Group, error) {
+	return Group{}, ErrGroupAccess
+}
+func (h fakeHost) UpdateGroup(context.Context, string, GroupChange) (Group, error) {
+	return Group{}, ErrGroupAccess
+}
+func (h fakeHost) DeleteGroup(context.Context, string) error { return ErrGroupAccess }
+func (h fakeHost) AuditGroupReport(context.Context, string, string, string, string) error {
+	return ErrGroupAccess
+}
+
+var _ Services = fakeHost{}
+
 func (h fakeHost) run(ctx context.Context, fn func(*gorm.DB, string) error) error {
 	return h.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return fn(tx, h.schema)

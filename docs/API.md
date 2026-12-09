@@ -111,6 +111,23 @@ With report permission, `GET /tenants/{tenantID}/modules/finance/contacts/{conta
 
 Opening balances use the aging on the day before `start_date`; closing balances and confirmations use the aging on `end_date` or `as_of_date`, so they equal the aging reports. Each endpoint accepts the same `format` values as the financial reports. A statement or confirmation is refused with 403 if activity on a matter the caller cannot see contributes to its opening balance, period lines or closing balance; the firm-wide list is refused if either aging report would be.
 
+### Reporting groups (EE)
+
+A reporting group joins two or more firms for group reports (ADR-014). Only a signed-in owner of every member firm can use a group; workspace API tokens and agent tokens get 403. The `{tenantID}` in the URL can be any of the caller's firms with Finance.
+
+```http
+GET    /tenants/{tenantID}/modules/finance/groups
+POST   /tenants/{tenantID}/modules/finance/groups
+GET    /tenants/{tenantID}/modules/finance/groups/{groupID}
+PUT    /tenants/{tenantID}/modules/finance/groups/{groupID}
+DELETE /tenants/{tenantID}/modules/finance/groups/{groupID}
+GET    /tenants/{tenantID}/modules/finance/groups/{groupID}/reports/trial-balance?as_of_date=YYYY-MM-DD
+```
+
+`POST` takes `{"name":"...","reporting_currency":"CAD","firm_ids":["...","..."]}` (2 to 50 distinct firms). `PUT` takes `name`, `firm_ids` or both; `firm_ids` replaces the members. The list returns only groups where the caller is now an owner of every member firm. Each check runs live on every firm: the firm and the membership are active, the role is owner, and Finance is enabled. Writes hold the same row locks as ledger writes, so a revocation waits for them. A missing group, an unknown firm or failure of any check in any firm returns the same 403 `Reporting group unavailable`, which names no firm. Invalid input returns 400.
+
+The group trial balance returns each firm's own trial balance at the cutoff, read in one snapshot with each firm's report rules, plus `combined`: balances added by account code and type and netted to one side. Its `basis` is `combined`. It is not consolidated: there are no eliminations or currency translation. `combined` is `null` when the firms' base currencies differ. If any firm's report would be refused, for example because of a restricted source, the whole report returns 403. Each report writes an audit event (`finance.group-report`) in every member firm, with the user, group, report and cutoff and no amounts.
+
 ### Bank reconciliation drafts (EE)
 
 Use `GET /tenants/{tenantID}/modules/finance/bank-reconciliations/{id}?preview=true` to review an open statement and its outstanding ledger lines. Use `PUT` on the same resource to correct its statement date, opening balance and closing balance before completion. Supply the original `bank_account_id`. A later statement starts after the last completed statement and uses its closing balance as the opening balance.

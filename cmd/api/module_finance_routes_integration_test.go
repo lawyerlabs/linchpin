@@ -43,6 +43,7 @@ type financeRouterEnv struct {
 	tenant  *testutil.TestTenant
 	other   *testutil.TestTenant
 	install string
+	h       *Handlers
 }
 
 func newFinanceRouterEnv(t *testing.T) *financeRouterEnv {
@@ -52,6 +53,8 @@ func newFinanceRouterEnv(t *testing.T) *financeRouterEnv {
 	migrate := func(ctx context.Context, tx pgx.Tx, schema string) error {
 		return database.MigrateTenantSchema(ctx, tx, schema, map[string]moduleapi.Module{finance.ID: finance.Module()})
 	}
+	// Apply Finance's public SQL (reporting groups), as startup does for installed modules.
+	require.NoError(t, database.MigrateModules(t.Context(), pool, map[string]moduleapi.Module{finance.ID: finance.Module()}))
 	a := testutil.CreateTestTenant(t, pool, migrate)
 	b := testutil.CreateTestTenant(t, pool, migrate)
 
@@ -82,7 +85,7 @@ func newFinanceRouterEnv(t *testing.T) *financeRouterEnv {
 	h := &Handlers{moduleDB: db, licensing: lic, tenantService: tenant.NewServiceWithRepository(repo), apiTokenService: apiSvc,
 		contactsService: contacts.NewService(pool)}
 
-	env := &financeRouterEnv{t: t, pool: pool, tokens: tokens, apiSvc: apiSvc, tenant: a, other: b, install: install,
+	env := &financeRouterEnv{t: t, pool: pool, h: h, tokens: tokens, apiSvc: apiSvc, tenant: a, other: b, install: install,
 		router: setupRouter(&Config{}, h, tokens)}
 	for _, tn := range []*testutil.TestTenant{a, b} {
 		g := modules.Grant{Scope: modules.Scope{Installation: install, Workspace: tn.ID, Module: finance.ID}, Active: true, Revision: 1, Issued: time.Now().Unix() - 60, Expires: time.Now().Unix() + 300}
