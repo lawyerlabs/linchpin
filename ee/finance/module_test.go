@@ -3,7 +3,9 @@ package finance
 import (
 	"io/fs"
 	"net/http"
+	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/lawyerlabs/linchpin/pkg/moduleapi"
@@ -49,5 +51,20 @@ func TestWriteRoutesNeedWritePermission(t *testing.T) {
 		if r.Method != http.MethodGet && r.Permission == moduleapi.PermViewReports {
 			t.Errorf("%s %s is a write guarded only by %s", r.Method, r.Path, r.Permission)
 		}
+	}
+}
+
+// Every navigation path must have a page in ee/finance/frontend, which the ee build links at /finance.
+func TestNavigationHasPages(t *testing.T) {
+	var groups bool
+	for _, n := range Module().Navigation {
+		page := "frontend" + strings.TrimPrefix(n.Path, "/finance") + "/+page.svelte"
+		if _, err := os.Stat(page); err != nil {
+			t.Errorf("navigation %q has no page %s: %v", n.Label, page, err)
+		}
+		groups = groups || n.Path == "/finance/groups"
+	}
+	if !groups {
+		t.Error("navigation has no reporting groups entry")
 	}
 }

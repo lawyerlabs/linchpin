@@ -53,6 +53,7 @@ func Module() moduleapi.Module {
 			{Label: "Banking", Path: "/finance/banking"},
 			{Label: "HST workpapers", Path: "/finance/hst"},
 			{Label: "Reports", Path: "/finance/reports"},
+			{Label: "Reporting groups", Path: "/finance/groups"},
 			{Label: "Fixed assets", Path: "/finance/assets"},
 			{Label: "Expenses", Path: "/finance/expenses"},
 			{Label: "Chart of accounts", Path: "/finance/accounts"},
