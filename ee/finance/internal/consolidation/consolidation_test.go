@@ -348,4 +348,10 @@ func TestAccountMapAndTypeConflict(t *testing.T) {
 	if r.Status != ReportDraft || r.Issues[0].Kind != StatusTypeConflict {
 		t.Fatalf("issues %+v", r.Issues)
 	}
+	in.AccountMaps = nil
+	in.Adjustments = []Adjustment{{ID: "x", Date: day("2026-06-30"), Lines: []AdjustmentLine{{Code: "1000", Type: Expense, Debit: d("1")}, {Code: "1000", Type: Asset, Credit: d("1")}}}}
+	r = Build(in)
+	if r.Status != ReportDraft || r.Issues[0].Kind != StatusTypeConflict {
+		t.Fatalf("adjustment type conflict not flagged: %+v", r.Issues)
+	}
 }

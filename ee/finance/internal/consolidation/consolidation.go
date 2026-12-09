@@ -273,6 +273,9 @@ func Build(in Input) Result {
 			x.Translated[id] = &cta
 		}
 	}
+	eliminate(in, translatedAccount, accountLine, lines, &out)
+	adjust(in, line, &out)
+	// After adjustments: an adjustment can also introduce a conflicting type.
 	typesByCode := map[string]map[string]bool{}
 	for k := range lines {
 		if k.kind == KindAccount {
@@ -287,8 +290,6 @@ func Build(in Input) Result {
 			out.Issues = append(out.Issues, Issue{Kind: StatusTypeConflict, Detail: "group code " + c + " has more than one account type"})
 		}
 	}
-	eliminate(in, translatedAccount, accountLine, lines, &out)
-	adjust(in, line, &out)
 	for _, x := range lines {
 		total := x.Elimination.Add(x.Adjustment)
 		ok := true
