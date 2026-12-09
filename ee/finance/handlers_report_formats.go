@@ -23,14 +23,9 @@ func reportResponse(c *call, r *http.Request, name, period string, result any, e
 	if err != nil {
 		return 0, nil, err
 	}
-	format := r.URL.Query().Get("format")
-	if format == "" || format == "json" {
-		return http.StatusOK, result, nil
-	}
-	switch format {
-	case "table", "csv", "pdf", "xlsx":
-	default:
-		return 0, nil, badRequest("format must be json, table, csv, pdf or xlsx")
+	format, err := reportFormat(r)
+	if err != nil || format == "json" {
+		return http.StatusOK, result, err
 	}
 	var currency string
 	switch report := result.(type) {
@@ -68,7 +63,22 @@ func reportResponse(c *call, r *http.Request, name, period string, result any, e
 			}
 		}
 	}
-	table := reportfile.ReportTable(name, period, currency, result)
+	return encodeReport(format, name, reportfile.ReportTable(name, period, currency, result))
+}
+
+// reportFormat reads ?format=, defaulting to json.
+func reportFormat(r *http.Request) (string, error) {
+	switch format := r.URL.Query().Get("format"); format {
+	case "", "json":
+		return "json", nil
+	case "table", "csv", "pdf", "xlsx":
+		return format, nil
+	}
+	return "", badRequest("format must be json, table, csv, pdf or xlsx")
+}
+
+// encodeReport returns the table itself or a download of it.
+func encodeReport(format, name string, table reportfile.Table) (int, any, error) {
 	if format == "table" {
 		if err := table.CheckSize(); err != nil {
 			return 0, nil, err

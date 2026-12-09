@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/lawyerlabs/linchpin/ee/finance/internal/accounting"
-	"github.com/lawyerlabs/linchpin/ee/finance/internal/consolidation"
 	"github.com/lawyerlabs/linchpin/internal/auth"
 	"github.com/lawyerlabs/linchpin/pkg/moduleapi"
 	"github.com/shopspring/decimal"
@@ -39,95 +38,13 @@ func group(fn groupHandlerFunc) func(moduleapi.Services) http.HandlerFunc {
 				writeError(w, code, msg)
 				return
 			}
+			if file, ok := body.(reportFile); ok {
+				file.write(w)
+				return
+			}
 			writeJSON(w, status, body)
 		}
 	}
-}
-
-type GroupConsolidatedTrialBalance struct {
-	GroupID           string               `json:"group_id"`
-	AsOfDate          string               `json:"as_of_date"`
-	ReportingCurrency string               `json:"reporting_currency"`
-	Status            string               `json:"status"`
-	Reasons           []string             `json:"reasons,omitempty"`
-	Result            consolidation.Result `json:"result"`
-}
-
-// groupConsolidatedTrialBalance applies ADR-014's default account-code/type mapping and explicit
-// group rates. Missing rates and unsupported perimeters produce a visible draft, never a false
-// consolidated label.
-func groupConsolidatedTrialBalance(s Services, userID string, _ http.ResponseWriter, r *http.Request) (int, any, error) {
-	id, err := groupID(r)
-	if err != nil {
-		return 0, nil, err
-	}
-	asOf, err := parseAsOfDate(r)
-	if err != nil {
-		return 0, nil, err
-	}
-	out := GroupConsolidatedTrialBalance{GroupID: id, AsOfDate: asOf.Format(time.DateOnly)}
-	err = s.ReadGroup(r.Context(), id, func(tx *gorm.DB, firms []GroupFirm) error {
-		cfg, e := getGroupConsolidationConfig(tx, id)
-		if e != nil {
-			return e
-		}
-		var sources []consolidation.Source
-		rates := map[string]consolidation.Rate{}
-		for _, f := range firms {
-			if f.BaseCurrency == "" {
-				continue
-			}
-			if f.BaseCurrency == out.ReportingCurrency {
-				rates[f.TenantID] = consolidation.Rate{FirmID: f.TenantID, Value: decimal.NewFromInt(1)}
-			}
-			tb, e := accounting.NewServiceWithRepository(accounting.NewGORMRepository(tx)).GetTrialBalance(r.Context(), f.Schema, f.TenantID, userID, asOf)
-			if e != nil {
-				return e
-			}
-			for _, a := range tb.Accounts {
-				sources = append(sources, consolidation.Source{FirmID: f.TenantID, Code: a.AccountCode, Type: string(a.AccountType), Amount: a.NetBalance})
-			}
-		}
-		var cur string
-		if len(firms) > 0 {
-			cur = firms[0].BaseCurrency
-		}
-		var group struct{ ReportingCurrency string }
-		if e = tx.Raw("SELECT reporting_currency FROM public.finance_reporting_groups WHERE id=?", id).Scan(&group).Error; e != nil {
-			return e
-		}
-		out.ReportingCurrency = group.ReportingCurrency
-		for _, f := range firms {
-			if f.BaseCurrency == out.ReportingCurrency {
-				rates[f.TenantID] = consolidation.Rate{FirmID: f.TenantID, Value: decimal.NewFromInt(1)}
-				continue
-			}
-			var rate string
-			e = tx.Raw("SELECT rate::text FROM public.finance_group_translation_rates WHERE group_id=? AND from_currency=? AND to_currency=? AND rate_type='closing' AND rate_date=?", id, f.BaseCurrency, out.ReportingCurrency, asOf).Scan(&rate).Error
-			if e != nil {
-				return e
-			}
-			if rate != "" {
-				rates[f.TenantID] = consolidation.Rate{FirmID: f.TenantID, Value: decimal.RequireFromString(rate)}
-			}
-		}
-		_ = cur
-		out.Result = consolidation.Build(sources, rates, nil, nil)
-		if cfg.UnsupportedStructure {
-			out.Result.Final = false
-			out.Result.Reasons = append(out.Result.Reasons, "unsupported reporting perimeter")
-		}
-		return nil
-	})
-	if err != nil {
-		return 0, nil, err
-	}
-	out.Status = "draft"
-	if out.Result.Final {
-		out.Status = "final"
-	}
-	out.Reasons = out.Result.Reasons
-	return http.StatusOK, out, nil
 }
 
 func listGroups(s Services, _ string, _ http.ResponseWriter, r *http.Request) (int, any, error) {
