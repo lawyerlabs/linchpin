@@ -4408,7 +4408,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Verifies the sign-in cookie from start (same workspace and user, not expired), exchanges the code with OpenRouter and saves the key as the ai.openrouter provider entry. The key is never returned. Requires owner or admin on an interactive session.",
+                "description": "Verifies the sign-in cookie from start (same workspace and user, not expired), exchanges the code with OpenRouter, saves the key as the ai.openrouter provider entry and records the data-sharing agreement given at start. The key is never returned. Requires owner or admin on an interactive session.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4492,7 +4492,10 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the openrouter.ai authorization URL and sets a short-lived, encrypted sign-in cookie that holds the PKCE verifier. The callback is the calling browser's Linchpin origin, which must be an allowed origin. Requires owner or admin on an interactive session.",
+                "description": "Returns the openrouter.ai authorization URL and sets a short-lived, encrypted sign-in cookie that holds the PKCE verifier. The admin must agree to send workspace data to OpenRouter (acknowledge_data_sharing); the agreement is recorded when the key is saved. The callback is the calling browser's Linchpin origin, which must be an allowed origin. Requires owner or admin on an interactive session.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -4507,6 +4510,20 @@ const docTemplate = `{
                         "name": "tenantID",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "description": "Must be true: the admin agrees to send workspace data to OpenRouter",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "acknowledge_data_sharing": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
                     }
                 ],
                 "responses": {

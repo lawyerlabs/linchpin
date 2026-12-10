@@ -2,9 +2,12 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -26,6 +29,9 @@ const (
 	openRouterTestKey    = "sk-or-v1-fake-test-key-0123456789"
 	openRouterTestCode   = "fake-auth-code"
 )
+
+// openRouterAgree is the start body of an admin who agreed to data sharing.
+var openRouterAgree = map[string]bool{"acknowledge_data_sharing": true}
 
 // fakeOpenRouter answers the key exchange like openrouter.ai, checking the PKCE verifier
 // against the challenge sent to the authorization page.
@@ -90,7 +96,7 @@ func openRouterRequest(tenantID string, body any, claims *auth.Claims, cookie *h
 func startOpenRouter(t *testing.T, h *Handlers, claims *auth.Claims) (*http.Cookie, *url.URL) {
 	t.Helper()
 	w := httptest.NewRecorder()
-	h.StartOpenRouterConnect(w, openRouterRequest("tenant-1", nil, claims, nil))
+	h.StartOpenRouterConnect(w, openRouterRequest("tenant-1", openRouterAgree, claims, nil))
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	var reply struct {
 		AuthorizationURL string `json:"authorization_url"`
@@ -154,11 +160,21 @@ func TestStartOpenRouterConnect(t *testing.T) {
 	for name, origin := range map[string]string{"missing": "", "unknown": "https://evil.example", "with path": openRouterTestOrigin + "/x"} {
 		t.Run("origin "+name, func(t *testing.T) {
 			w := httptest.NewRecorder()
-			req := openRouterRequest("tenant-1", nil, admin, nil)
+			req := openRouterRequest("tenant-1", openRouterAgree, admin, nil)
 			req.Header.Set("Origin", origin)
 			h.StartOpenRouterConnect(w, req)
 			require.Equal(t, http.StatusBadRequest, w.Code)
 			require.Empty(t, w.Result().Cookies())
+		})
+	}
+
+	for name, body := range map[string]any{"no agreement": map[string]bool{"acknowledge_data_sharing": false}, "empty body": map[string]any{}} {
+		t.Run(name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			h.StartOpenRouterConnect(w, openRouterRequest("tenant-1", body, admin, nil))
+			require.Equal(t, http.StatusBadRequest, w.Code)
+			require.Contains(t, w.Body.String(), "Agree to data sharing")
+			require.Empty(t, w.Result().Cookies(), "no sign-in starts without the agreement")
 		})
 	}
 }
@@ -195,18 +211,28 @@ func TestCompleteOpenRouterConnectStoresEntry(t *testing.T) {
 	require.Equal(t, openRouterCookieName, cleared[0].Name)
 	require.Less(t, cleared[0].MaxAge, 0)
 
-	// The stored key is the one OpenRouter returned, stored like any other ai.<slug> entry.
+	// The agreement given at start is recorded with the key, by the admin who gave it.
+	require.NotNil(t, status.Acknowledgement)
+	require.Equal(t, "owner-1", status.Acknowledgement.AcknowledgedBy)
+
+	// The stored key is the one OpenRouter returned, stored like any other ai.<slug> entry,
+	// and it can be released without a separate acknowledgement step.
 	require.Len(t, repo.creds, 3)
-	require.NoError(t, h.credentialService.Acknowledge(t.Context(), "tenant-1", "owner-1", "ai.openrouter"))
 	values, err := h.credentialService.Resolve(t.Context(), credentials.Call{TenantID: "tenant-1", Provider: "ai.openrouter", Feature: "test"})
 	require.NoError(t, err)
 	require.Equal(t, map[string]string{"label": "OpenRouter", "base_url": "https://openrouter.ai/api", "api_key": openRouterTestKey}, values)
 
 	events := tenantRepo.auditEvents["tenant-1"]
-	require.Len(t, events, 1)
-	require.Equal(t, tenant.AuditActionProviderKeysUpdated, events[0].Action)
-	require.Equal(t, "ai.openrouter", events[0].TargetID)
-	require.NotContains(t, mustJSON(t, events[0]), openRouterTestKey)
+	require.Len(t, events, 2)
+	// Newest first: the key is saved, then the agreement is recorded.
+	require.Equal(t, tenant.AuditActionProviderAcknowledged, events[0].Action)
+	require.Equal(t, tenant.AuditActionProviderKeysUpdated, events[1].Action)
+	for _, event := range events {
+		require.Equal(t, "ai.openrouter", event.TargetID)
+		require.Equal(t, "owner-1", event.ActorUserID)
+		require.Equal(t, "openrouter_oauth", event.Metadata["source"])
+		require.NotContains(t, mustJSON(t, event), openRouterTestKey)
+	}
 	require.NotContains(t, logs.String(), openRouterTestKey)
 }
 
@@ -244,7 +270,11 @@ func TestCompleteOpenRouterConnectRejectsBadSignIn(t *testing.T) {
 			return cookie
 		}},
 		{"expired cookie", "tenant-1", owner, func(t *testing.T) *http.Cookie {
-			return sealed(t, openRouterConnectState{TenantID: "tenant-1", UserID: "owner-1", Verifier: "v", ExpiresAt: time.Now().Add(-time.Second).Unix()})
+			return sealed(t, openRouterConnectState{TenantID: "tenant-1", UserID: "owner-1", Verifier: "v", ExpiresAt: time.Now().Add(-time.Second).Unix(), Acknowledged: true})
+		}},
+		{"sign-in without the agreement", "tenant-1", owner, func(t *testing.T) *http.Cookie {
+			// A cookie from before the agreement was required carries no flag.
+			return sealed(t, openRouterConnectState{TenantID: "tenant-1", UserID: "owner-1", Verifier: "v", ExpiresAt: time.Now().Add(time.Minute).Unix()})
 		}},
 		{"different user", "tenant-1", otherAdmin, func(t *testing.T) *http.Cookie {
 			cookie, _ := startOpenRouter(t, h, owner)
@@ -256,7 +286,7 @@ func TestCompleteOpenRouterConnectRejectsBadSignIn(t *testing.T) {
 		}},
 		{"state for another user", "tenant-1", owner, func(t *testing.T) *http.Cookie {
 			// Sealed for owner-1 but claiming admin-2 inside: the payload must match the caller too.
-			payload, err := json.Marshal(openRouterConnectState{TenantID: "tenant-1", UserID: "admin-2", Verifier: "v", ExpiresAt: time.Now().Add(time.Minute).Unix()})
+			payload, err := json.Marshal(openRouterConnectState{TenantID: "tenant-1", UserID: "admin-2", Verifier: "v", ExpiresAt: time.Now().Add(time.Minute).Unix(), Acknowledged: true})
 			require.NoError(t, err)
 			ciphertext, nonce, err := h.credentialService.Seal(t.Context(), "tenant-1", openRouterSealPurpose("owner-1"), string(payload))
 			require.NoError(t, err)
@@ -280,6 +310,7 @@ func TestCompleteOpenRouterConnectRejectsBadSignIn(t *testing.T) {
 	})
 	require.Zero(t, fake.calls)
 	require.Empty(t, repo.creds)
+	require.Empty(t, repo.acks)
 }
 
 func TestCompleteOpenRouterConnectUpstreamErrors(t *testing.T) {
@@ -313,8 +344,45 @@ func TestCompleteOpenRouterConnectUpstreamErrors(t *testing.T) {
 	require.Equal(t, http.StatusBadGateway, w.Code)
 
 	require.Empty(t, repo.creds)
+	require.Empty(t, repo.acks, "a failed sign-in records no agreement")
 	require.NotContains(t, logs.String(), openRouterTestKey)
 	require.NotContains(t, logs.String(), openRouterTestCode)
+}
+
+// failingAuditRepo fails the nth audit write, so a test can break the transaction part way through.
+type failingAuditRepo struct {
+	*mockTenantRepository
+	failOn, writes int
+}
+
+func (f *failingAuditRepo) CreateTenantAuditEvent(ctx context.Context, event *tenant.TenantAuditEvent) error {
+	f.writes++
+	if f.writes == f.failOn {
+		return errors.New("audit store down")
+	}
+	return f.mockTenantRepository.CreateTenantAuditEvent(ctx, event)
+}
+
+func TestCompleteOpenRouterConnectRollsBackOnAuditFailure(t *testing.T) {
+	// 1: the key's event fails before the agreement is written; 2: the agreement's event fails after
+	// the key, the agreement and the first event were written.
+	for _, failOn := range []int{1, 2} {
+		t.Run(fmt.Sprintf("audit write %d fails", failOn), func(t *testing.T) {
+			h, repo, tenantRepo, fake := setupOpenRouterHandlers(t)
+			h.tenantService = tenant.NewServiceWithRepository(&failingAuditRepo{mockTenantRepository: tenantRepo, failOn: failOn})
+			owner := createTestClaims("owner-1", "o@example.com", "tenant-1", tenant.RoleOwner)
+
+			cookie, authURL := startOpenRouter(t, h, owner)
+			fake.challenge = authURL.Query().Get("code_challenge")
+			w := completeOpenRouter(h, "tenant-1", owner, cookie, openRouterTestCode)
+			require.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
+			require.NotContains(t, w.Body.String(), openRouterTestKey)
+			// The key and the agreement are saved together or not at all. The in-memory audit log is not
+			// transactional; in Postgres the events share the same transaction.
+			require.Empty(t, repo.creds)
+			require.Empty(t, repo.acks)
+		})
+	}
 }
 
 func TestOpenRouterConnectAuthorization(t *testing.T) {
