@@ -191,12 +191,13 @@ In this table, "Not built" means the decision stands but no code for it is in th
 | [006](docs/adr-006-trust-module.md) | Trust accounting module | Accepted. Not built |
 | [007](docs/adr-007-tenant-credentials.md) | Tenant credentials (BYOK) | Accepted |
 | [008](docs/adr-008-payroll.md) | Payroll through journal import and an Ontario calculator | Accepted. Not built |
-| [009](docs/adr-009-practice-navigation.md) | Practice-first navigation, with the matter as the hub | Accepted |
+| [009](docs/adr-009-practice-navigation.md) | Practice-first navigation, with the matter as the hub | Accepted, amended 2026-12-10 |
 | [010](docs/adr-010-agent-runner-access.md) | How an AI agent runner gets access to matter work | Accepted |
 | [011](docs/adr-011-document-templates.md) | Firm document templates | Proposed. Not built |
 | [012](docs/adr-012-ai-assistant-module.md) | AI assistant module, free Workspace Guide and AI off switch | Accepted, amended 2026-12-06 |
 | [013](docs/adr-013-finance-module.md) | Finance module | Accepted. In progress under `ee/finance` |
 | [014](docs/adr-014-group-financial-reporting.md) | Group financial reporting across firms | Proposed. Owners of every firm; one snapshot across firms |
+| [015](docs/adr-015-calendar-module.md) | Calendar module with two-way Outlook sync | Proposed. Not built |
 
 ---
 
