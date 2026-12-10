@@ -247,12 +247,10 @@ func workspaceChatResolver(store *credentials.Service) func(ctx context.Context,
 }
 
 // workspaceProvider describes a resolved provider entry with the installation settings for calling it.
-// The origin of PASSWORD_RESET_BASE_URL is the installation's public address.
 func workspaceProvider(values map[string]string, model string) ai.WorkspaceProvider {
 	return ai.WorkspaceProvider{
 		BaseURL: values[credentials.FieldBaseURL], APIKey: values[credentials.FieldAPIKey], Model: model,
 		TrustedEndpoint: os.Getenv("AI_TRUSTED_PROVIDER_URL"),
-		AppURL:          os.Getenv("PASSWORD_RESET_BASE_URL"),
 	}
 }
 

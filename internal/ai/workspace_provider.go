@@ -13,8 +13,6 @@ type WorkspaceProvider struct {
 	BaseURL, APIKey, Model string
 	// TrustedEndpoint is the one endpoint the operator allows on a private network (AI_TRUSTED_PROVIDER_URL).
 	TrustedEndpoint string
-	// AppURL is the installation's public address. OpenRouter receives it as the HTTP referer.
-	AppURL string
 }
 
 // WorkspaceChat is a chat client for a workspace provider that can also list its models.

@@ -55,26 +55,26 @@ func newFakeOpenRouter(t *testing.T) *fakeOpenRouter {
 	return f
 }
 
-func (f *fakeOpenRouter) provider(appURL string) WorkspaceProvider {
+func (f *fakeOpenRouter) provider() WorkspaceProvider {
 	base := f.srv.URL + "/api"
-	return WorkspaceProvider{BaseURL: base, APIKey: fakeOpenRouterKey, Model: "vendor/model", TrustedEndpoint: base, AppURL: appURL}
+	return WorkspaceProvider{BaseURL: base, APIKey: fakeOpenRouterKey, Model: "vendor/model", TrustedEndpoint: base}
 }
 
-func (f *fakeOpenRouter) client(appURL string) *openRouterClient {
-	c, err := newOpenRouter(f.provider(appURL), 0, 0)
+func (f *fakeOpenRouter) client() *openRouterClient {
+	c, err := newOpenRouter(f.provider(), 0, 0)
 	require.NoError(f.t, err)
 	return c
 }
 
-// checkEveryRequest asserts the privacy routing, key and attribution headers on every recorded request.
-func (f *fakeOpenRouter) checkEveryRequest(referer string) {
+// checkEveryRequest asserts the privacy routing, key and fixed attribution headers on every recorded request.
+func (f *fakeOpenRouter) checkEveryRequest() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	require.NotEmpty(f.t, f.headers)
 	for _, h := range f.headers {
 		require.Equal(f.t, "Bearer "+fakeOpenRouterKey, h.Get("Authorization"))
 		require.Equal(f.t, "Linchpin", h.Get("X-Title"))
-		require.Equal(f.t, referer, h.Get("HTTP-Referer"))
+		require.Equal(f.t, "https://github.com/lawyerlabs/linchpin", h.Get("HTTP-Referer"))
 	}
 	for _, body := range f.bodies {
 		provider, ok := body["provider"].(map[string]any)
@@ -113,7 +113,7 @@ func TestOpenRouterChatPlainReply(t *testing.T) {
 		jsonReply(w, http.StatusOK, map[string]any{"id": "gen-1", "object": "chat.completion", "created": 1, "model": "override/model",
 			"choices": []any{map[string]any{"index": 0, "finish_reason": "stop", "message": map[string]any{"role": "assistant", "content": "Hello"}}}})
 	}
-	c := f.client("")
+	c := f.client()
 	out, err := c.Chat(context.Background(), []Message{
 		{Role: "system", Content: "Be brief"},
 		{Role: "user", Content: "hi"},
@@ -123,10 +123,12 @@ func TestOpenRouterChatPlainReply(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "Hello", out.Content)
 	require.Empty(t, out.ToolCalls)
-	f.checkEveryRequest(defaultAppReferer)
+	f.checkEveryRequest()
 }
 
 func TestOpenRouterChatStreamReply(t *testing.T) {
+	// The install's own address must not become the referer.
+	t.Setenv("PASSWORD_RESET_BASE_URL", "https://firm-host.tailnet.example/reset-password")
 	f := newFakeOpenRouter(t)
 	f.chat = func(w http.ResponseWriter, body map[string]any) {
 		require.Equal(t, true, body["stream"])
@@ -137,14 +139,14 @@ func TestOpenRouterChatStreamReply(t *testing.T) {
 			`[DONE]`)
 	}
 	var deltas []string
-	out, err := f.client("https://app.example.com/reset-password").ChatStream(context.Background(), []Message{{Role: "user", Content: "hi"}}, nil, "", func(s string) error {
+	out, err := f.client().ChatStream(context.Background(), []Message{{Role: "user", Content: "hi"}}, nil, "", func(s string) error {
 		deltas = append(deltas, s)
 		return nil
 	})
 	require.NoError(t, err)
 	require.Equal(t, "Hello", out.Content)
 	require.Equal(t, []string{"Hel", "lo"}, deltas)
-	f.checkEveryRequest("https://app.example.com")
+	f.checkEveryRequest()
 }
 
 func TestOpenRouterChatStreamToolCallsSplitAcrossChunks(t *testing.T) {
@@ -164,13 +166,13 @@ func TestOpenRouterChatStreamToolCallsSplitAcrossChunks(t *testing.T) {
 			chunk(`{"tool_calls":[{"index":1,"function":{"arguments":"2}"}}]}`, "tool_calls"),
 			`[DONE]`)
 	}
-	out, err := f.client("").ChatStream(context.Background(), []Message{{Role: "user", Content: "go"}}, nil, "", nil)
+	out, err := f.client().ChatStream(context.Background(), []Message{{Role: "user", Content: "go"}}, nil, "", nil)
 	require.NoError(t, err)
 	require.Equal(t, []ToolCall{
 		{ID: "call_a", Type: "function", Function: FunctionCall{Name: "first", Arguments: `{"a":1}`}},
 		{ID: "call_b", Type: "function", Function: FunctionCall{Name: "second", Arguments: `{"b":2}`}},
 	}, out.ToolCalls)
-	f.checkEveryRequest(defaultAppReferer)
+	f.checkEveryRequest()
 }
 
 func TestOpenRouterStreamCompletion(t *testing.T) {
@@ -180,13 +182,13 @@ func TestOpenRouterStreamCompletion(t *testing.T) {
 	t.Run("cut off before finish", func(t *testing.T) {
 		f := newFakeOpenRouter(t)
 		f.chat = func(w http.ResponseWriter, _ map[string]any) { sse(w, partial) }
-		_, err := f.client("").ChatStream(context.Background(), []Message{{Role: "user", Content: "hi"}}, nil, "", nil)
+		_, err := f.client().ChatStream(context.Background(), []Message{{Role: "user", Content: "hi"}}, nil, "", nil)
 		require.EqualError(t, err, "stream ended before the reply was complete")
 	})
 	t.Run("finish_reason without DONE", func(t *testing.T) {
 		f := newFakeOpenRouter(t)
 		f.chat = func(w http.ResponseWriter, _ map[string]any) { sse(w, partial, finish) }
-		out, err := f.client("").ChatStream(context.Background(), []Message{{Role: "user", Content: "hi"}}, nil, "", nil)
+		out, err := f.client().ChatStream(context.Background(), []Message{{Role: "user", Content: "hi"}}, nil, "", nil)
 		require.NoError(t, err)
 		require.Equal(t, "Half an answer", out.Content)
 	})
@@ -197,7 +199,7 @@ func TestOpenRouterStreamCompletion(t *testing.T) {
 				"choices": []any{map[string]any{"index": 0, "finish_reason": "stop", "message": map[string]any{"role": "assistant", "content": "Whole"}}}})
 		}
 		var deltas []string
-		out, err := f.client("").ChatStream(context.Background(), []Message{{Role: "user", Content: "hi"}}, nil, "", func(s string) error {
+		out, err := f.client().ChatStream(context.Background(), []Message{{Role: "user", Content: "hi"}}, nil, "", func(s string) error {
 			deltas = append(deltas, s)
 			return nil
 		})
@@ -213,11 +215,11 @@ func TestOpenRouterErrorStatus(t *testing.T) {
 		f.chat = func(w http.ResponseWriter, _ map[string]any) {
 			jsonReply(w, http.StatusInternalServerError, map[string]any{"error": map[string]any{"code": 500, "message": "boom"}})
 		}
-		_, err := f.client("").Chat(context.Background(), []Message{{Role: "user", Content: "hi"}}, nil, "")
+		_, err := f.client().Chat(context.Background(), []Message{{Role: "user", Content: "hi"}}, nil, "")
 		require.Error(t, err)
 		require.NotErrorIs(t, err, ErrNoPrivateProvider)
 		require.Len(t, f.bodies, 1, "a failed call must not be retried")
-		_, err = f.client("").ChatStream(context.Background(), []Message{{Role: "user", Content: "hi"}}, nil, "", nil)
+		_, err = f.client().ChatStream(context.Background(), []Message{{Role: "user", Content: "hi"}}, nil, "", nil)
 		require.Error(t, err)
 		require.Len(t, f.bodies, 2)
 	})
@@ -226,7 +228,7 @@ func TestOpenRouterErrorStatus(t *testing.T) {
 		f.chat = func(w http.ResponseWriter, _ map[string]any) {
 			jsonReply(w, http.StatusUnauthorized, map[string]any{"error": map[string]any{"code": 401, "message": "No auth credentials found"}})
 		}
-		_, err := f.client("").Chat(context.Background(), []Message{{Role: "user", Content: "hi"}}, nil, "")
+		_, err := f.client().Chat(context.Background(), []Message{{Role: "user", Content: "hi"}}, nil, "")
 		require.Error(t, err)
 		require.NotContains(t, err.Error(), fakeOpenRouterKey)
 	})
@@ -236,15 +238,15 @@ func TestOpenRouterErrorStatus(t *testing.T) {
 			jsonReply(w, http.StatusNotFound, map[string]any{"error": map[string]any{"code": 404,
 				"message": "No endpoints found matching your data policy (Zero data retention). Configure: https://openrouter.ai/settings/privacy"}})
 		}
-		_, err := f.client("").Chat(context.Background(), []Message{{Role: "user", Content: "hi"}}, nil, "")
+		_, err := f.client().Chat(context.Background(), []Message{{Role: "user", Content: "hi"}}, nil, "")
 		require.ErrorIs(t, err, ErrNoPrivateProvider)
 		require.Equal(t, "No provider for this model meets the privacy settings; choose another model", err.Error())
-		_, err = f.client("").ChatStream(context.Background(), []Message{{Role: "user", Content: "hi"}}, nil, "", nil)
+		_, err = f.client().ChatStream(context.Background(), []Message{{Role: "user", Content: "hi"}}, nil, "", nil)
 		require.ErrorIs(t, err, ErrNoPrivateProvider)
-		_, err = f.client("").Complete(context.Background(), "system", []moduleapi.ContentPart{{Text: "draft"}})
+		_, err = f.client().Complete(context.Background(), "system", []moduleapi.ContentPart{{Text: "draft"}})
 		require.ErrorIs(t, err, ErrNoPrivateProvider)
 		require.ErrorIs(t, err, ErrProviderCall)
-		f.checkEveryRequest(defaultAppReferer)
+		f.checkEveryRequest()
 	})
 }
 
@@ -265,13 +267,13 @@ func TestOpenRouterModelsOnlyToolCapable(t *testing.T) {
 		}
 		jsonReply(w, http.StatusOK, map[string]any{"data": data, "links": map[string]any{}, "total_count": len(data)})
 	}
-	ids, err := f.client("").Models(context.Background())
+	ids, err := f.client().Models(context.Background())
 	require.NoError(t, err)
 	require.Len(t, ids, maxModelIDs)
 	require.Equal(t, "with/tools", ids[0])
 	require.NotContains(t, ids, "no/tools")
 	require.Contains(t, f.paths[0], "supported_parameters=tools")
-	f.checkEveryRequest(defaultAppReferer)
+	f.checkEveryRequest()
 }
 
 func TestOpenRouterComplete(t *testing.T) {
@@ -288,7 +290,7 @@ func TestOpenRouterComplete(t *testing.T) {
 		jsonReply(w, http.StatusOK, map[string]any{"id": "g", "object": "chat.completion", "created": 1, "model": "m",
 			"choices": []any{map[string]any{"index": 0, "finish_reason": "stop", "message": map[string]any{"role": "assistant", "content": "Draft to review"}}}})
 	}
-	c, err := newOpenRouter(f.provider(""), 0, maxCompletionReply)
+	c, err := newOpenRouter(f.provider(), 0, maxCompletionReply)
 	require.NoError(t, err)
 	draft, err := c.Complete(context.Background(), "System prompt", []moduleapi.ContentPart{
 		{Text: "Work instructions"},
@@ -298,7 +300,7 @@ func TestOpenRouterComplete(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, "Draft to review", draft)
-	f.checkEveryRequest(defaultAppReferer)
+	f.checkEveryRequest()
 
 	f.chat = func(w http.ResponseWriter, _ map[string]any) {
 		w.Header().Set("Content-Type", "application/json")
@@ -317,9 +319,9 @@ func TestOpenRouterIgnoresSDKEnvironment(t *testing.T) {
 		jsonReply(w, http.StatusOK, map[string]any{"id": "g", "object": "chat.completion", "created": 1, "model": "m",
 			"choices": []any{map[string]any{"index": 0, "finish_reason": "stop", "message": map[string]any{"role": "assistant", "content": "ok"}}}})
 	}
-	_, err := f.client("").Chat(context.Background(), []Message{{Role: "user", Content: "hi"}}, nil, "")
+	_, err := f.client().Chat(context.Background(), []Message{{Role: "user", Content: "hi"}}, nil, "")
 	require.NoError(t, err)
-	f.checkEveryRequest(defaultAppReferer)
+	f.checkEveryRequest()
 }
 
 func TestWorkspaceProviderSelection(t *testing.T) {

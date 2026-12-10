@@ -42,9 +42,12 @@ func (noPrivateProviderError) Error() string {
 func (noPrivateProviderError) Is(target error) bool { return target == ErrProviderCall }
 
 const (
-	openRouterHost    = "openrouter.ai"
-	openRouterTitle   = "Linchpin"
-	defaultAppReferer = "https://github.com/lawyerlabs/linchpin"
+	openRouterHost  = "openrouter.ai"
+	openRouterTitle = "Linchpin"
+	// openRouterReferer is the same for every install. OpenRouter groups apps
+	// by referer in its public rankings, so an install's own address must
+	// never be sent: it would publish the firm's hostname.
+	openRouterReferer = "https://github.com/lawyerlabs/linchpin"
 )
 
 // IsOpenRouter reports whether a provider base URL is OpenRouter's API: https
@@ -71,10 +74,6 @@ func newOpenRouter(p WorkspaceProvider, timeout time.Duration, maxBody int64) (*
 	if err != nil {
 		return nil, err
 	}
-	referer := defaultAppReferer
-	if u, err := url.Parse(strings.TrimSpace(p.AppURL)); err == nil && u.Scheme == "https" && u.Host != "" && u.User == nil {
-		referer = u.Scheme + "://" + u.Host
-	}
 	var client openrouter.HTTPClient = httpClient
 	if maxBody > 0 {
 		client = cappedBodyClient{httpClient, maxBody}
@@ -83,7 +82,7 @@ func newOpenRouter(p WorkspaceProvider, timeout time.Duration, maxBody int64) (*
 		openrouter.WithClient(client),
 		openrouter.WithServerURL(base+"/v1"),
 		openrouter.WithSecurity(p.APIKey),
-		openrouter.WithHTTPReferer(referer),
+		openrouter.WithHTTPReferer(openRouterReferer),
 		openrouter.WithXTitle(openRouterTitle),
 		// A retry could repeat a half-streamed reply or a turn that called tools.
 		openrouter.WithRetryConfig(retry.Config{Strategy: "none"}),
@@ -91,7 +90,7 @@ func newOpenRouter(p WorkspaceProvider, timeout time.Duration, maxBody int64) (*
 	// The SDK sends its referer and title globals only on some operations, so
 	// every call also sets them as headers.
 	return &openRouterClient{sdk: sdk, model: p.Model, headers: map[string]string{
-		"HTTP-Referer": referer,
+		"HTTP-Referer": openRouterReferer,
 		"X-Title":      openRouterTitle,
 	}}, nil
 }

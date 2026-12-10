@@ -654,7 +654,7 @@ An AI provider entry (`ai` or `ai.<slug>`) whose base URL is `https://openrouter
 - **Privacy routing is always on.** Every request asks OpenRouter for providers that do not collect data (`provider.data_collection: "deny"`) and keep zero data retention (`provider.zdr: true`). A model with no such provider fails with the message `No provider for this model meets the privacy settings; choose another model`.
 - **Tool-capable models only.** The provider test lists only models whose `supported_parameters` include `tools`, at most 200, since the assistant's agents call tools.
 - **No retries.** A failed call is not repeated, so a half-streamed reply or a turn that ran tools is never sent twice.
-- **Attribution.** Requests carry `X-Title: Linchpin` and an `HTTP-Referer` of the installation's public address (the origin of `PASSWORD_RESET_BASE_URL` when it is an HTTPS URL), or `https://github.com/lawyerlabs/linchpin` when none is set.
+- **Attribution.** Every install sends the same `X-Title: Linchpin` and `HTTP-Referer: https://github.com/lawyerlabs/linchpin`. OpenRouter groups apps by referer in its public rankings, so an install's own address is never sent.
 - **Environment.** The SDK can read `OPENROUTER_API_KEY`, `OPENROUTER_HTTP_REFERER` and `OPENROUTER_X_TITLE`. Linchpin sets the key, referer and title explicitly on every client, so those variables have no effect; the key always comes from the workspace's saved provider key.
 
 The same destination checks as other providers apply: the call may only reach a public address.
