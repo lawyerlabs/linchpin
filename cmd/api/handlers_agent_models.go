@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -178,7 +177,7 @@ func (h *Handlers) TestCredentials(w http.ResponseWriter, r *http.Request) {
 		respondAssignmentError(w, err, "Failed to test provider")
 		return
 	}
-	client, err := ai.NewWorkspaceClient(values[credentials.FieldBaseURL], values[credentials.FieldAPIKey], values[credentials.FieldModel], os.Getenv("AI_TRUSTED_PROVIDER_URL"))
+	client, err := ai.NewWorkspaceChat(workspaceProvider(values, values[credentials.FieldModel]))
 	if err != nil {
 		respondError(w, http.StatusConflict, "The provider address is not allowed")
 		return

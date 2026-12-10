@@ -440,6 +440,7 @@ func buildInstalledAPIApplication(ctx context.Context, cfg *Config, pgxPool *pgx
 		apiTokenService:          apiTokenService,
 		credentialService:        credentialService,
 		tenantService:            tenantService,
+		allowedOrigins:           cfg.AllowedOrigins,
 		contactsService:          contactsService,
 		draftCompleter:           workspaceDraftResolver(credentialService),
 		chatLLM:                  chatLLMResolver(credentialService),
@@ -718,9 +719,10 @@ func setupRouter(cfg *Config, h *Handlers, tokenService *auth.TokenService) *chi
 				r.Use(h.TenantContext)
 				r.Use(h.RequireTenantWritePermission)
 
-				// Unlock routes check owner/admin and self-hosted state themselves, so they bypass the write table.
+				// Unlock and activation routes check owner/admin and self-hosted state themselves, so they bypass the write table.
 				r.Post("/modules/assistant/unlock/start", h.startUnlock)
 				r.Post("/modules/assistant/unlock/confirm", h.confirmUnlock)
+				r.Post("/modules/{moduleID}/activate", h.activateModule)
 				registerModuleRoutes(r, h)
 				registerTaskRoutes(r, h)
 				registerAgentMemberRoutes(r, h)
@@ -746,6 +748,8 @@ func setupRouter(cfg *Config, h *Handlers, tokenService *auth.TokenService) *chi
 				r.Put("/credentials/{provider}/acknowledgement", h.AcknowledgeProvider)
 				r.Delete("/credentials/{provider}/acknowledgement", h.WithdrawProviderAcknowledgement)
 				r.Post("/credentials/{provider}/test", h.TestCredentials)
+				r.Post("/credentials/openrouter/connect/start", h.StartOpenRouterConnect)
+				r.Post("/credentials/openrouter/connect/complete", h.CompleteOpenRouterConnect)
 				r.Get("/agent-models", h.ListAgentModels)
 				r.Put("/agent-models/{agentID}", h.PutAgentModel)
 				r.Delete("/agent-models/{agentID}", h.DeleteAgentModel)

@@ -30,6 +30,14 @@ The list reports the installed modules and the workspace's enabled, read and wri
 
 Each module entry has `unlock: true` only where email unlock can run for that module: self-hosted, licensing configured, and the assistant installed. Unlocked means `access.enabled` is true.
 
+Each paid module entry has `activate: true` only where it can be activated with a code: self-hosted and not the public demo.
+
+```http
+POST /tenants/{tenantId}/modules/{moduleId}/activate
+```
+
+Activates a paid module such as Finance with a code bought from the licensing service, then enables it. Takes `{"code":"K7Q2M-9XWFD-3HTRP-B6YNC"}`; case, spaces and dashes are ignored. Owners and administrators only, interactive sessions only (API tokens get 403). Self-hosted installs only; hosted and public demo installs get 404. It works while the module is read-only after its paid period ended, so a workspace can renew. Returns 204 when the module is active. Status mapping: 400 malformed code or the assistant (which uses email unlock), 403 code not valid (unknown, cancelled, used elsewhere or for another module), 404 module not installed, 409 the workspace is activated on another installation, 429 too many attempts, 503 licensing service unavailable. The server never logs or echoes the code.
+
 ```http
 POST /tenants/{tenantId}/modules/assistant/unlock/start
 POST /tenants/{tenantId}/modules/assistant/unlock/confirm
@@ -223,7 +231,7 @@ Authorization: Bearer <access-token>
 }
 ```
 
-The endpoint returns a JSON chat reply. Each turn runs on the provider and model assigned to the selected agent (see [Agent model assignments](#agent-model-assignments)). It returns `503` when the provider key store is not configured, and `409` with a message when the agent has no assignment or its provider is not configured or acknowledged. Nothing is sent to a model in those cases.
+The endpoint returns a JSON chat reply. Each turn runs on the provider and model assigned to the selected agent (see [Agent model assignments](#agent-model-assignments)). It returns `503` when the provider key store is not configured, and `409` with a message when the agent has no assignment or its provider is not configured or acknowledged. Nothing is sent to a model in those cases. On OpenRouter, a model with no provider that meets the [privacy routing](#openrouter) returns `409` with `No provider for this model meets the privacy settings; choose another model`; a streamed turn sends the same text in its `error` event.
 
 Requests are validated before any model call:
 
@@ -647,6 +655,18 @@ POST /tenants/{tenantId}/credentials/{provider}/test
 
 `AI_TRUSTED_PROVIDER_URL` (operator setting) lets one exact base URL use plain HTTP or a private network address, for a self-hosted provider. It admits only that endpoint.
 
+### OpenRouter
+
+An AI provider entry (`ai` or `ai.<slug>`) whose base URL is `https://openrouter.ai/...` (host exactly `openrouter.ai`, over HTTPS) is called through the official OpenRouter Go SDK instead of the generic OpenAI-compatible client. The entry's ID does not matter; the "Connect OpenRouter" button saves it as `ai.openrouter` with base URL `https://openrouter.ai/api`. Every other base URL keeps the generic client.
+
+- **Privacy routing is always on.** Every request asks OpenRouter for providers that do not collect data (`provider.data_collection: "deny"`) and keep zero data retention (`provider.zdr: true`). A model with no such provider fails with the message `No provider for this model meets the privacy settings; choose another model`.
+- **Tool-capable models only.** The provider test lists only models whose `supported_parameters` include `tools`, at most 200, since the assistant's agents call tools.
+- **No retries.** A failed call is not repeated, so a half-streamed reply or a turn that ran tools is never sent twice.
+- **Attribution.** Every install sends the same `X-Title: Linchpin` and `HTTP-Referer: https://github.com/lawyerlabs/linchpin`. OpenRouter groups apps by referer in its public rankings, so an install's own address is never sent.
+- **Environment.** The SDK can read `OPENROUTER_API_KEY`, `OPENROUTER_HTTP_REFERER` and `OPENROUTER_X_TITLE`. Linchpin sets the key, referer and title explicitly on every client, so those variables have no effect; the key always comes from the workspace's saved provider key.
+
+The same destination checks as other providers apply: the call may only reach a public address.
+
 ## Provider Keys
 
 Provider keys let Linchpin call outside services for a workspace, such as the AI assistant's endpoint or a plugin's API ([ADR-007](adr-007-tenant-credentials.md)). They are stored encrypted with a per-workspace data key wrapped by the operator master key (`CREDENTIALS_MASTER_KEY`). Without that key every route below returns `503`.
@@ -710,6 +730,18 @@ PUT /tenants/{tenantId}/credentials/{provider}/acknowledgement
 DELETE /tenants/{tenantId}/credentials/{provider}/acknowledgement
 Authorization: Bearer <jwt>
 ```
+
+### Connect OpenRouter
+
+```http
+POST /tenants/{tenantId}/credentials/openrouter/connect/start
+POST /tenants/{tenantId}/credentials/openrouter/connect/complete   {"code": "..."}
+Authorization: Bearer <jwt>
+```
+
+Connects OpenRouter with its OAuth PKCE sign-in instead of a pasted key. `start` returns `{"authorization_url": "https://openrouter.ai/auth?..."}` and sets a 10-minute, HttpOnly, Secure, SameSite=Lax cookie scoped to these two routes. The cookie holds the PKCE verifier, workspace, user and expiry, encrypted and authenticated (AES-256-GCM) with the workspace data key. The callback is `{Origin}/settings/api-access/openrouter/callback`, where `Origin` must be one of `ALLOWED_ORIGINS`; any other origin gets `400`. Both calls must send cookies (`credentials: "include"`).
+
+`complete` checks the cookie (same workspace and user, not expired), clears it, exchanges the code with `https://openrouter.ai/api/v1/auth/keys` (no redirects, 15-second timeout) and saves the key as the `ai.openrouter` entry: label `OpenRouter`, `base_url` `https://openrouter.ai/api`, no model. It returns that entry's provider status. A missing, expired or foreign sign-in, or a code OpenRouter refuses, returns `400` (start again); OpenRouter being unreachable returns `502`. The key is never returned or logged. An admin still acknowledges data sharing and picks a model before agents can use it.
 
 Credentials are released for an outbound call only while an acknowledgement exists. Each release or refusal adds a row to `provider_call_audit` (tenant, user, provider, feature, outcome) with no prompt or document content. Saving, removing and acknowledging are recorded as tenant audit events.
 

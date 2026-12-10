@@ -43,6 +43,9 @@ func publicProviderAddress(_, address string, _ syscall.RawConn) error {
 	return nil
 }
 
+// maxCompletionReply bounds a provider's reply to one module completion.
+const maxCompletionReply = 2 << 20
+
 // WorkspaceCompleter runs non-streaming completions with multipart user content.
 type WorkspaceCompleter struct {
 	endpoint, key, model string
@@ -127,9 +130,8 @@ func (p *WorkspaceCompleter) Complete(ctx context.Context, system string, parts 
 	if resp.StatusCode != http.StatusOK {
 		return "", ErrProviderCall
 	}
-	const maxReply = 2 << 20
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxReply+1))
-	if err != nil || len(body) > maxReply {
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxCompletionReply+1))
+	if err != nil || len(body) > maxCompletionReply {
 		return "", ErrProviderCall
 	}
 	reply, err := decodeCompletion(bytes.NewReader(body))

@@ -51,7 +51,7 @@ func TestOpenLicensingDefaultsAndGeneratedInstallation(t *testing.T) {
 	require.Equal(t, DefaultLicensingURL, l.base)
 	require.Equal(t, DefaultLicensingPublicKey, base64.StdEncoding.EncodeToString(l.key))
 	require.NoError(t, uuid.Validate(l.installation))
-	require.Empty(t, l.token)
+	require.Len(t, l.token, 43, "a credential is generated when none is set")
 
 	again, err := OpenLicensing(ctx, db)
 	require.NoError(t, err)

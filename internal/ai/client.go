@@ -287,7 +287,7 @@ const maxStreamLine = 1 << 20
 // a truncated answer is never passed off as complete.
 func readCompletionStream(ctx context.Context, body io.Reader, onDelta DeltaFunc) (*Response, error) {
 	var text strings.Builder
-	calls := map[int]*ToolCall{}
+	calls := toolCallParts{}
 	finished := false
 
 	sc := bufio.NewScanner(body)
@@ -322,21 +322,7 @@ func readCompletionStream(ctx context.Context, body io.Reader, onDelta DeltaFunc
 				}
 			}
 			for _, d := range ch.Delta.ToolCalls {
-				tc := calls[d.Index]
-				if tc == nil {
-					tc = &ToolCall{Type: "function"}
-					calls[d.Index] = tc
-				}
-				if d.ID != "" {
-					tc.ID = d.ID
-				}
-				if d.Type != "" {
-					tc.Type = d.Type
-				}
-				if d.Function.Name != "" && tc.Function.Name == "" {
-					tc.Function.Name = d.Function.Name
-				}
-				tc.Function.Arguments += d.Function.Arguments
+				calls.add(d.Index, d.ID, d.Type, d.Function.Name, d.Function.Arguments)
 			}
 			if ch.FinishReason != nil && *ch.FinishReason != "" {
 				finished = true
@@ -353,16 +339,44 @@ func readCompletionStream(ctx context.Context, body io.Reader, onDelta DeltaFunc
 		return nil, fmt.Errorf("stream ended before the reply was complete")
 	}
 
-	out := &Response{Content: text.String()}
-	if len(calls) > 0 {
-		indexes := make([]int, 0, len(calls))
-		for i := range calls {
-			indexes = append(indexes, i)
-		}
-		sort.Ints(indexes)
-		for _, i := range indexes {
-			out.ToolCalls = append(out.ToolCalls, *calls[i])
-		}
+	return &Response{Content: text.String(), ToolCalls: calls.list()}, nil
+}
+
+// toolCallParts assembles streamed tool-call fragments by index. The first
+// fragment for an index opens the call; later ones add to its arguments.
+type toolCallParts map[int]*ToolCall
+
+func (p toolCallParts) add(index int, id, typ, name, arguments string) {
+	tc := p[index]
+	if tc == nil {
+		tc = &ToolCall{Type: "function"}
+		p[index] = tc
 	}
-	return out, nil
+	if id != "" {
+		tc.ID = id
+	}
+	if typ != "" {
+		tc.Type = typ
+	}
+	if name != "" && tc.Function.Name == "" {
+		tc.Function.Name = name
+	}
+	tc.Function.Arguments += arguments
+}
+
+// list returns the calls in index order, or nil when there are none.
+func (p toolCallParts) list() []ToolCall {
+	if len(p) == 0 {
+		return nil
+	}
+	indexes := make([]int, 0, len(p))
+	for i := range p {
+		indexes = append(indexes, i)
+	}
+	sort.Ints(indexes)
+	out := make([]ToolCall, 0, len(indexes))
+	for _, i := range indexes {
+		out = append(out, *p[i])
+	}
+	return out
 }

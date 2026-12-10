@@ -270,6 +270,7 @@ class ApiClient {
     retryConfig: RetryConfig = DEFAULT_RETRY_CONFIG,
     idempotencyKey?: string,
     canRefresh = true,
+    credentials?: RequestCredentials,
   ): Promise<T> {
     const headers: Record<string, string> = {};
     if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
@@ -304,6 +305,7 @@ class ApiClient {
           method,
           headers,
           body: requestBody,
+          ...(credentials ? { credentials } : {}),
         });
 
         lastStatus = response.status;
@@ -313,7 +315,7 @@ class ApiClient {
           if (canRefresh && this.refreshToken) {
             const refreshed = await this.refreshAccessToken();
             if (refreshed) {
-              return this.request(method, path, body, false, retryConfig, idempotencyKey, false);
+              return this.request(method, path, body, false, retryConfig, idempotencyKey, false, credentials);
             }
           }
           // Refresh failed or no refresh token - clear tokens and redirect to login
@@ -633,7 +635,7 @@ class ApiClient {
   }
 
   async listModules(tenantId: string) {
-    return this.request<Array<{ id: string; navigation: {label: string; path: string}[] | null; managed: boolean; unlock: boolean; access: { enabled: boolean; read: boolean; write: boolean } }>>(
+    return this.request<Array<{ id: string; navigation: {label: string; path: string}[] | null; managed: boolean; unlock: boolean; activate?: boolean; access: { enabled: boolean; read: boolean; write: boolean } }>>(
       "GET", `/api/v1/tenants/${tenantId}/modules`);
   }
 
@@ -645,6 +647,11 @@ class ApiClient {
   /** Exchanges the emailed code for the assistant receipt and enables it. */
   async confirmAssistantUnlock(tenantId: string, email: string, code: string) {
     return this.request<void>("POST", `/api/v1/tenants/${tenantId}/modules/assistant/unlock/confirm`, { email, code });
+  }
+
+  /** Redeems a paid activation code for the module and enables it. The code is sent as typed. */
+  async activateModule(tenantId: string, moduleId: string, code: string) {
+    return this.request<void>("POST", `/api/v1/tenants/${tenantId}/modules/${moduleId}/activate`, { code });
   }
 
   async setModuleEnabled(tenantId: string, moduleId: string, enabled: boolean) {
@@ -832,6 +839,37 @@ class ApiClient {
       { values },
       false,
       { ...DEFAULT_RETRY_CONFIG, maxRetries: 0 },
+    );
+  }
+
+  /**
+   * Starts the OpenRouter sign-in. The API sets a short-lived HttpOnly cookie holding the PKCE
+   * verifier, so this call and the completion must send cookies.
+   */
+  async startOpenRouterConnect(tenantId: string) {
+    return this.request<{ authorization_url: string }>(
+      "POST",
+      `/api/v1/tenants/${tenantId}/credentials/openrouter/connect/start`,
+      {},
+      false,
+      { ...DEFAULT_RETRY_CONFIG, maxRetries: 0 },
+      undefined,
+      true,
+      "include",
+    );
+  }
+
+  /** Exchanges the OpenRouter callback code for a key saved as the `ai.openrouter` entry. */
+  async completeOpenRouterConnect(tenantId: string, code: string) {
+    return this.request<ProviderKeyStatus>(
+      "POST",
+      `/api/v1/tenants/${tenantId}/credentials/openrouter/connect/complete`,
+      { code },
+      false,
+      { ...DEFAULT_RETRY_CONFIG, maxRetries: 0 },
+      undefined,
+      true,
+      "include",
     );
   }
 

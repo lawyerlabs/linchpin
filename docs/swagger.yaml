@@ -1,4 +1,9 @@
 definitions:
+  cmd_api.moduleActivateRequest:
+    properties:
+      code:
+        type: string
+    type: object
   finance.CSVImportRowError:
     properties:
       message:
@@ -4802,6 +4807,110 @@ paths:
       summary: List provider keys
       tags:
       - Provider keys
+  /tenants/{tenantID}/credentials/openrouter/connect/complete:
+    post:
+      consumes:
+      - application/json
+      description: Verifies the sign-in cookie from start (same workspace and user,
+        not expired), exchanges the code with OpenRouter and saves the key as the
+        ai.openrouter provider entry. The key is never returned. Requires owner or
+        admin on an interactive session.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Authorization code from the OpenRouter callback
+        in: body
+        name: request
+        required: true
+        schema:
+          properties:
+            code:
+              type: string
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_lawyerlabs_linchpin_internal_credentials.ProviderStatus'
+        "400":
+          description: Bad Request
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "502":
+          description: Bad Gateway
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Finish connecting OpenRouter
+      tags:
+      - Provider keys
+  /tenants/{tenantID}/credentials/openrouter/connect/start:
+    post:
+      description: Returns the openrouter.ai authorization URL and sets a short-lived,
+        encrypted sign-in cookie that holds the PKCE verifier. The callback is the
+        calling browser's Linchpin origin, which must be an allowed origin. Requires
+        owner or admin on an interactive session.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              authorization_url:
+                type: string
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Start connecting OpenRouter
+      tags:
+      - Provider keys
   /tenants/{tenantID}/credentials/{provider}:
     delete:
       parameters:
@@ -6274,6 +6383,80 @@ paths:
       summary: Preview or apply missing historical postings (EE finance)
       tags:
       - Finance
+  /tenants/{tenantID}/modules/{moduleID}/activate:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Redeems an activation code with the licensing service for this installation and workspace, then
+        enables the module. Works while the module is read-only after its paid period ended.
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Module ID, for example finance
+        in: path
+        name: moduleID
+        required: true
+        type: string
+      - description: Activation code, for example K7Q2M-9XWFD-3HTRP-B6YNC
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/cmd_api.moduleActivateRequest'
+      responses:
+        "204":
+          description: Module activated and enabled
+        "400":
+          description: Bad Request
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Activate a paid module with a code
+      tags:
+      - Modules
   /tenants/{tenantID}/plugins:
     get:
       description: Get all plugins available for a tenant with their enablement status

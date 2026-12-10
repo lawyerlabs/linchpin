@@ -217,7 +217,7 @@ These are the main API settings. [Deployment](docs/DEPLOYMENT.md) and [Self-Host
 | `PASSWORD_RESET_SMTP_*` | Installation SMTP settings for password reset email | unset |
 | `PASSWORD_RESET_EXPOSE_TOKEN` | Return reset tokens in API responses for local/dev only | `false` |
 | `LINCHPIN_LICENSING_URL`, `LINCHPIN_LICENSING_PUBLIC_KEY` | Another licensing authority, for test and developer builds only. Release images refuse to start if either is set | unset (official authority) |
-| `LINCHPIN_INSTALLATION_TOKEN` | Installation token for paid or managed modules, at least 32 characters | unset |
+| `LINCHPIN_INSTALLATION_TOKEN` | Installation token sent to the licensing authority, at least 32 characters. Generated and stored on first start when unset; set it only to keep an existing token | unset (generated) |
 
 ---
 

@@ -60,5 +60,13 @@ func TestCoreSchemaBuildsPracticeTenant(t *testing.T) {
 	for _, moved := range []string{"chat_conversations", "chat_turns", "product_feedback_receipts"} {
 		assert.NotContains(t, tables("public"), moved)
 	}
+	column := func() bool {
+		var exists bool
+		require.NoError(t, pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='module_installation' AND column_name='installation_token')").Scan(&exists))
+		return exists
+	}
+	require.True(t, column(), "002 adds the installation credential column")
+	require.NoError(t, migrateDown(ctx, pool, "../../migrations", 1))
+	require.False(t, column(), "002 rolls back")
 	require.ErrorContains(t, migrateDown(ctx, pool, "../../migrations", 1), "cannot be migrated down")
 }

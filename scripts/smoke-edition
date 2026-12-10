@@ -69,14 +69,15 @@ for edition in core ee; do
     [[ ,$modules, == *,finance,* ]] || fail "ee lacks the Finance module ($modules)"
     screens=$(curl -fsS "${auth[@]}" "$base/api/v1/tenants/$tenant/modules" | jq '[.[] | select(.id == "finance") | .navigation[]] | length')
     [[ $screens -gt 0 ]] || fail "ee Finance module has no screens"
-    # Finance is paid: an install without a credential cannot enable it, and its routes stay hidden.
-    # The enabled path is covered by the Finance route integration tests with a test licence.
+    # Finance is paid: a workspace with no grant cannot enable it (the authority refuses, or cannot be
+    # reached), and its routes stay hidden. The enabled path is covered by the Finance route and activation
+    # integration tests with a test licence.
     body=$(curl -s -X PUT "${auth[@]}" -H 'Content-Type: application/json' -d '{"enabled":true}' \
       -w ' %{http_code}' "$base/api/v1/tenants/$tenant/modules/finance")
-    [[ $body == *"installation credential"*" 403" ]] || fail "ee enabled Finance without a credential ($body)"
+    [[ $body == *" 403" || $body == *" 503" ]] || fail "ee enabled Finance without a grant ($body)"
     status=$(curl -s -o /dev/null -w '%{http_code}' "${auth[@]}" "$base/api/v1/tenants/$tenant/modules/finance/accounts")
     [[ $status == 404 ]] || fail "ee serves Finance while not entitled ($status)"
-    pass "ee: modules [$modules], Finance installed with $screens screens; needs a credential to enable"
+    pass "ee: modules [$modules], Finance installed with $screens screens; needs a grant to enable"
   fi
 done
 

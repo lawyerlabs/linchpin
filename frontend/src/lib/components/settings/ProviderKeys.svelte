@@ -18,6 +18,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { confirmAction } from '#lib/stores/confirm.svelte.ts';
 	import { parseApiError } from '#lib/utils/tenant.ts';
+	import { beginOpenRouterConnect } from '#lib/openrouter-connect.ts';
 
 	let { tenantId }: { tenantId: string } = $props();
 
@@ -111,7 +112,8 @@
 		} catch (err) {
 			if (current === generation) formError = parseApiError(err);
 		} finally {
-			if (current === generation) busy = '';
+			// The reload above advances `generation`, so release this provider's buttons by id.
+			if (busy === provider.id) busy = '';
 		}
 	}
 
@@ -135,7 +137,8 @@
 		} catch (err) {
 			if (current === generation) error = parseApiError(err);
 		} finally {
-			if (current === generation) busy = '';
+			// The reload above advances `generation`, so release this provider's buttons by id.
+			if (busy === provider.id) busy = '';
 		}
 	}
 
@@ -164,6 +167,28 @@
 
 	function connectDigitalOcean() {
 		openNew(DIGITALOCEAN_ID, 'DigitalOcean', DIGITALOCEAN_BASE_URL);
+	}
+
+	const OPENROUTER_ID = 'ai.openrouter';
+	/** OpenRouter's OpenAI-compatible root; the client adds /v1. Shared with the connect flow on the server. */
+	const OPENROUTER_BASE_URL = 'https://openrouter.ai/api';
+	let hasOpenRouter = $derived(providers.some((provider) => provider.id === OPENROUTER_ID));
+
+	/** Sends the admin to openrouter.ai to approve Linchpin; the callback page saves the key. */
+	async function connectOpenRouter() {
+		busy = OPENROUTER_ID;
+		error = '';
+		notice = '';
+		try {
+			await beginOpenRouterConnect(tenantId);
+		} catch (err) {
+			error = parseApiError(err);
+			busy = '';
+		}
+	}
+
+	function pasteOpenRouterKey() {
+		openNew(OPENROUTER_ID, 'OpenRouter', OPENROUTER_BASE_URL);
 	}
 
 	function openNew(id: string, name: string, baseUrl: string) {
@@ -240,6 +265,20 @@
 			{#if PUBLIC_DO_AFFILIATE_URL}
 				<p class="text-xs text-muted-foreground">{m.providerKeys_doDisclosure()}</p>
 			{/if}
+		</Card.Root>
+	{/if}
+	{#if !hasOpenRouter}
+		<Card.Root class="space-y-2 p-4" aria-labelledby="provider-connect-openrouter">
+			<h3 id="provider-connect-openrouter" class="font-semibold">{m.providerKeys_orTitle()}</h3>
+			<p class="text-sm text-muted-foreground">{m.providerKeys_orDescription()}</p>
+			<div class="flex flex-wrap items-center gap-3">
+				<Button size="sm" disabled={busy !== '' || adding !== null} onclick={connectOpenRouter}>
+					{m.providerKeys_orConnect()}
+				</Button>
+				<Button variant="link" size="sm" disabled={busy !== '' || adding !== null} onclick={pasteOpenRouterKey}>
+					{m.providerKeys_orPaste()}
+				</Button>
+			</div>
 		</Card.Root>
 	{/if}
 	<div class="flex justify-end">

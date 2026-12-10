@@ -12,6 +12,8 @@ const mockApi = vi.hoisted(() => ({
 	withdrawProviderAcknowledgement: vi.fn(),
 	testProvider: vi.fn()
 }));
+const mockConnect = vi.hoisted(() => ({ beginOpenRouterConnect: vi.fn() }));
+vi.mock('#lib/openrouter-connect.ts', () => mockConnect);
 const navigation = vi.hoisted(() => ({ before: [] as Array<() => void> }));
 
 vi.mock('#lib/api.ts', () => ({ api: mockApi }));
@@ -219,6 +221,73 @@ describe('Provider keys', () => {
 		render(ProviderKeys, { tenantId: 'tenant-1' });
 		expect(await screen.findByText('DigitalOcean')).toBeVisible();
 		expect(screen.queryByRole('button', { name: 'Connect DigitalOcean' })).toBeNull();
+	});
+
+	it('starts the OpenRouter sign-in from the Connect OpenRouter button', async () => {
+		mockApi.listProviderKeys.mockResolvedValue([]);
+		mockConnect.beginOpenRouterConnect.mockReturnValueOnce(new Promise(() => {}));
+		render(ProviderKeys, { tenantId: 'tenant-1' });
+		await fireEvent.click(await screen.findByRole('button', { name: 'Connect OpenRouter' }));
+		expect(mockConnect.beginOpenRouterConnect).toHaveBeenCalledWith('tenant-1');
+		expect(screen.getByRole('button', { name: 'Connect OpenRouter' })).toBeDisabled();
+	});
+
+	it('reports a sign-in that cannot start', async () => {
+		mockApi.listProviderKeys.mockResolvedValue([]);
+		mockConnect.beginOpenRouterConnect.mockRejectedValueOnce(new HttpError('Open Linchpin from its usual address', 400));
+		render(ProviderKeys, { tenantId: 'tenant-1' });
+		await fireEvent.click(await screen.findByRole('button', { name: 'Connect OpenRouter' }));
+		expect(await screen.findByText('Open Linchpin from its usual address')).toBeVisible();
+		expect(screen.getByRole('button', { name: 'Connect OpenRouter' })).toBeEnabled();
+	});
+
+	it('fills the OpenRouter address for an admin who pastes a key', async () => {
+		mockApi.listProviderKeys.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+		render(ProviderKeys, { tenantId: 'tenant-1' });
+		await fireEvent.click(await screen.findByRole('button', { name: 'Paste a key instead' }));
+		expect(screen.getByLabelText('Base URL')).toHaveValue('https://openrouter.ai/api');
+		await fireEvent.input(screen.getByLabelText('API key'), { target: { value: SECRET } });
+		await fireEvent.click(screen.getByRole('checkbox'));
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await waitFor(() => expect(mockApi.acknowledgeProvider).toHaveBeenCalledWith('tenant-1', 'ai.openrouter'));
+		expect(mockApi.saveProviderKeys).toHaveBeenCalledWith('tenant-1', 'ai.openrouter', {
+			label: 'OpenRouter',
+			base_url: 'https://openrouter.ai/api',
+			api_key: SECRET
+		});
+		expect(mockConnect.beginOpenRouterConnect).not.toHaveBeenCalled();
+	});
+
+	it('re-enables the new entry\'s actions after saving, without a reload', async () => {
+		const saved = { ...ai(true, true), id: 'ai.openrouter', label: 'OpenRouter' };
+		mockApi.listProviderKeys.mockResolvedValueOnce([]).mockResolvedValue([saved]);
+		render(ProviderKeys, { tenantId: 'tenant-1' });
+		await fireEvent.click(await screen.findByRole('button', { name: 'Paste a key instead' }));
+		await fireEvent.input(screen.getByLabelText('API key'), { target: { value: SECRET } });
+		await fireEvent.click(screen.getByRole('checkbox'));
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		expect(await screen.findByText('Keys saved.')).toBeVisible();
+		await waitFor(() => expect(screen.getByRole('button', { name: 'Test connection' })).toBeEnabled());
+		expect(screen.getByRole('button', { name: 'Remove keys' })).toBeEnabled();
+		expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled();
+	});
+
+	it('re-enables a provider\'s actions after withdrawing agreement', async () => {
+		mockApi.listProviderKeys.mockResolvedValueOnce([ai(true, true)]).mockResolvedValue([ai(true, false)]);
+		mockApi.withdrawProviderAcknowledgement.mockResolvedValue({ status: 'withdrawn' });
+		mockConfirm.confirmAction.mockResolvedValue(true);
+		render(ProviderKeys, { tenantId: 'tenant-1' });
+		await fireEvent.click(await screen.findByRole('button', { name: 'Withdraw agreement' }));
+		await waitFor(() => expect(mockApi.listProviderKeys).toHaveBeenCalledTimes(2));
+		await waitFor(() => expect(screen.getByRole('button', { name: 'Remove keys' })).toBeEnabled());
+		mockConfirm.confirmAction.mockReset();
+	});
+
+	it('hides the OpenRouter card once it is set up', async () => {
+		mockApi.listProviderKeys.mockResolvedValue([{ ...ai(true, false), id: 'ai.openrouter', label: 'OpenRouter' }]);
+		render(ProviderKeys, { tenantId: 'tenant-1' });
+		expect(await screen.findByText('OpenRouter')).toBeVisible();
+		expect(screen.queryByRole('button', { name: 'Connect OpenRouter' })).toBeNull();
 	});
 
 	it('rejects an invalid or taken provider name before opening the form', async () => {

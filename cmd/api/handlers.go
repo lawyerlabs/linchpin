@@ -64,6 +64,10 @@ type Handlers struct {
 	apiTokenService          *apitoken.Service
 	credentialService        *credentials.Service
 	tenantService            *tenant.Service
+	// allowedOrigins are the frontend origins the API serves; OpenRouter callbacks must use one.
+	allowedOrigins []string
+	// openRouterURL replaces https://openrouter.ai in tests.
+	openRouterURL string
 
 	contactsService *contacts.Service
 	draftCompleter  func(ctx context.Context, tenantID, userID string) (draftCompleter, error)
