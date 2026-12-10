@@ -1,6 +1,6 @@
 # ADR-009: Practice-first navigation, with the matter as the hub
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-10 (see [Amendment: Calendar rail item](#amendment-2026-12-10-calendar-rail-item))
 **Date:** 2026-12-02
 **Related:** [ADR-004](adr-004-practice-core.md), [ADR-005](adr-005-module-contract.md)
 **Tracking:** #127, #128, #129, #130
@@ -117,7 +117,7 @@ The bottom bar replaces the hamburger menu as the main way around on a phone. Th
 - #127 gains the whole-matter task (section 2). #128 shows the derived stage instead of storing one.
 - #129 builds the mobile list view as well as the desktop board.
 - The "Matter workspace" grouping in the #198 prototype is superseded. Prototypes made before this decision are reference only.
-- Calendar and Gantt views (UI Phase 6) are views inside Today and Workflows, not rail items.
+- Calendar and Gantt views (UI Phase 6) are views inside Today and Workflows, not rail items. Calendar is superseded by the 2026-12-10 amendment.
 - E2E and visual tests that open groups by their current names need updating when the navigation changes.
 
 ## Alternatives considered
@@ -127,3 +127,11 @@ The bottom bar replaces the hamburger menu as the main way around on a phone. Th
 - **Dashboard and My tasks as separate rail items.** Rejected: two triage screens for the same data.
 - **Reordering the navigation per role,** for example finance first for a bookkeeper. Rejected: different layouts per role break shared instructions and habits. Hiding sections gives most of the benefit.
 - **The hamburger sheet as the only mobile navigation.** Rejected: the most frequent actions should be one tap away.
+
+## Amendment 2026-12-10: Calendar rail item
+
+[ADR-015](adr-015-calendar-module.md) adds a paid calendar module with two-way Outlook sync. When it is enabled for the
+firm, **Calendar** (`/calendar`) is a practice rail item after Workflows. It is the home of personal deadlines, and
+`/boards/deadlines` remains its list view. Without the module the rail is unchanged. Gantt stays a view inside
+Workflows. The visibility rules in section 5 apply: the item appears only when the module is enabled, never as a
+placeholder.
