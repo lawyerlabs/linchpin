@@ -30,6 +30,14 @@ The list reports the installed modules and the workspace's enabled, read and wri
 
 Each module entry has `unlock: true` only where email unlock can run for that module: self-hosted, licensing configured, and the assistant installed. Unlocked means `access.enabled` is true.
 
+Each paid module entry has `activate: true` only where it can be activated with a code: self-hosted and not the public demo.
+
+```http
+POST /tenants/{tenantId}/modules/{moduleId}/activate
+```
+
+Activates a paid module such as Finance with a code bought from the licensing service, then enables it. Takes `{"code":"K7Q2M-9XWFD-3HTRP-B6YNC"}`; case, spaces and dashes are ignored. Owners and administrators only, interactive sessions only (API tokens get 403). Self-hosted installs only; hosted and public demo installs get 404. It works while the module is read-only after its paid period ended, so a workspace can renew. Returns 204 when the module is active. Status mapping: 400 malformed code or the assistant (which uses email unlock), 403 code not valid (unknown, cancelled, used elsewhere or for another module), 404 module not installed, 409 the workspace is activated on another installation, 429 too many attempts, 503 licensing service unavailable. The server never logs or echoes the code.
+
 ```http
 POST /tenants/{tenantId}/modules/assistant/unlock/start
 POST /tenants/{tenantId}/modules/assistant/unlock/confirm

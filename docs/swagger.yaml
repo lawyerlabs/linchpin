@@ -1,4 +1,9 @@
 definitions:
+  cmd_api.moduleActivateRequest:
+    properties:
+      code:
+        type: string
+    type: object
   finance.CSVImportRowError:
     properties:
       message:
@@ -6378,6 +6383,80 @@ paths:
       summary: Preview or apply missing historical postings (EE finance)
       tags:
       - Finance
+  /tenants/{tenantID}/modules/{moduleID}/activate:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Redeems an activation code with the licensing service for this installation and workspace, then
+        enables the module. Works while the module is read-only after its paid period ended.
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Module ID, for example finance
+        in: path
+        name: moduleID
+        required: true
+        type: string
+      - description: Activation code, for example K7Q2M-9XWFD-3HTRP-B6YNC
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/cmd_api.moduleActivateRequest'
+      responses:
+        "204":
+          description: Module activated and enabled
+        "400":
+          description: Bad Request
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Activate a paid module with a code
+      tags:
+      - Modules
   /tenants/{tenantID}/plugins:
     get:
       description: Get all plugins available for a tenant with their enablement status

@@ -7,6 +7,7 @@ import Puzzle from '@lucide/svelte/icons/puzzle';
 import Server from '@lucide/svelte/icons/server';
 import ShieldCheck from '@lucide/svelte/icons/shield-check';
 import KeyRound from '@lucide/svelte/icons/key-round';
+import Blocks from '@lucide/svelte/icons/blocks';
 import { can } from '#lib/utils/permissions.ts';
 import * as m from '#lib/paraglide/messages.js';
 
@@ -36,7 +37,8 @@ export const settingsGroups: SettingsGroup[] = [
 		label: m.settings_groupPractice,
 		scope: 'workspace',
 		links: [
-			{ href: '/settings/company', label: m.settings_companyProfile, description: m.settings_companyProfileDesc, icon: Building2 }
+			{ href: '/settings/company', label: m.settings_companyProfile, description: m.settings_companyProfileDesc, icon: Building2 },
+			{ href: '/settings/modules', label: m.settings_modules, description: m.settings_modulesDesc, icon: Blocks, adminOnly: true }
 		]
 	},
 	{

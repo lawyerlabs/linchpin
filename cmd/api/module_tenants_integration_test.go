@@ -5,6 +5,8 @@ package main
 import (
 	"context"
 	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -67,10 +69,15 @@ func isolatedTestDB(t *testing.T) *pgxpool.Pool {
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
 
-	core, err := os.ReadFile("../../migrations/001_core.up.sql")
+	files, err := filepath.Glob("../../migrations/*.up.sql")
 	require.NoError(t, err)
-	_, err = pool.Exec(ctx, string(core))
-	require.NoError(t, err)
+	sort.Strings(files)
+	for _, file := range files {
+		sql, err := os.ReadFile(file)
+		require.NoError(t, err)
+		_, err = pool.Exec(ctx, string(sql))
+		require.NoError(t, err, file)
+	}
 	return pool
 }
 

@@ -635,7 +635,7 @@ class ApiClient {
   }
 
   async listModules(tenantId: string) {
-    return this.request<Array<{ id: string; navigation: {label: string; path: string}[] | null; managed: boolean; unlock: boolean; access: { enabled: boolean; read: boolean; write: boolean } }>>(
+    return this.request<Array<{ id: string; navigation: {label: string; path: string}[] | null; managed: boolean; unlock: boolean; activate?: boolean; access: { enabled: boolean; read: boolean; write: boolean } }>>(
       "GET", `/api/v1/tenants/${tenantId}/modules`);
   }
 
@@ -647,6 +647,11 @@ class ApiClient {
   /** Exchanges the emailed code for the assistant receipt and enables it. */
   async confirmAssistantUnlock(tenantId: string, email: string, code: string) {
     return this.request<void>("POST", `/api/v1/tenants/${tenantId}/modules/assistant/unlock/confirm`, { email, code });
+  }
+
+  /** Redeems a paid activation code for the module and enables it. The code is sent as typed. */
+  async activateModule(tenantId: string, moduleId: string, code: string) {
+    return this.request<void>("POST", `/api/v1/tenants/${tenantId}/modules/${moduleId}/activate`, { code });
   }
 
   async setModuleEnabled(tenantId: string, moduleId: string, enabled: boolean) {

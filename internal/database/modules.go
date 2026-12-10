@@ -113,6 +113,14 @@ func BindInstallation(ctx context.Context, pool *pgxpool.Pool, installation stri
 	return nil
 }
 
+// InstallationToken stores generated as the bound installation's credential unless one is already stored, and
+// returns the stored one, so concurrent first starts agree on a single token. Call it after BindInstallation.
+func InstallationToken(ctx context.Context, pool *pgxpool.Pool, generated string) (string, error) {
+	var token string
+	err := pool.QueryRow(ctx, "UPDATE public.module_installation SET installation_token=COALESCE(installation_token,$1) RETURNING installation_token", generated).Scan(&token)
+	return token, err
+}
+
 func ModuleReceipt(ctx context.Context, pool *pgxpool.Pool, workspace, id string) (bool, string, error) {
 	var enabled bool
 	var receipt string

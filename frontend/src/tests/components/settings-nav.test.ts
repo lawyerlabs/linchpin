@@ -29,6 +29,7 @@ describe('settings destinations (#234)', () => {
 			const groups = visibleSettingsGroups(role);
 			expect(hrefs(groups)).not.toContain('/settings/audit');
 			expect(hrefs(groups)).not.toContain('/settings/email');
+			expect(hrefs(groups)).not.toContain('/settings/modules');
 			expect(groups.map((g) => g.id)).not.toContain('integrations');
 			expect(hrefs(groups)).toContain('/settings/security');
 		}
@@ -51,7 +52,8 @@ describe('settings destinations (#234)', () => {
 	it('filters across both scopes by label, description or group name', () => {
 		const all = visibleSettingsGroups('owner');
 		expect(hrefs(filterSettingsGroups(all, 'PASSKEY'))).toEqual(['/settings/security']);
-		expect(filterSettingsGroups(all, 'finance')).toEqual([]);
+		// Only the Modules page, where Finance is activated; Finance's own settings live in the module.
+		expect(hrefs(filterSettingsGroups(all, 'finance'))).toEqual(['/settings/modules']);
 		expect(filterSettingsGroups(all, '  ')).toEqual(all);
 		expect(filterSettingsGroups(all, 'no such setting')).toEqual([]);
 	});
