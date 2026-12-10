@@ -2259,6 +2259,7 @@ export interface TaskReview {
 }
 
 export interface TaskListFilter {
+  incomplete?: boolean;
   pending_review?: boolean;
   needs_my_review?: boolean;
   matter_id?: string;

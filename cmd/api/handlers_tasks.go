@@ -174,6 +174,7 @@ func (h *Handlers) matterActivity(ctx context.Context, s tasks.Scope, r *http.Re
 // @Param due_after query string false "due_after"
 // @Param whole_matter query bool false "Only tasks representing the whole matter"
 // @Param pending_review query bool false "Only tasks with an undecided current draft"
+// @Param incomplete query bool false "Only tasks outside completed columns"
 // @Param needs_my_review query bool false "Only pending reviews this user may decide"
 // @Param period query string false "period"
 // @Param limit query int false "limit"
@@ -199,7 +200,7 @@ func (h *Handlers) listTasks(ctx context.Context, s tasks.Scope, r *http.Request
 			}
 		}
 	}
-	for key, target := range map[string]*bool{"whole_matter": &f.WholeMatter, "pending_review": &f.PendingReview, "needs_my_review": &f.NeedsMyReview} {
+	for key, target := range map[string]*bool{"whole_matter": &f.WholeMatter, "incomplete": &f.Incomplete, "pending_review": &f.PendingReview, "needs_my_review": &f.NeedsMyReview} {
 		if q.Has(key) {
 			value, err := strconv.ParseBool(q.Get(key))
 			if err != nil {
