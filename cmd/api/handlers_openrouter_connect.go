@@ -240,7 +240,7 @@ func (h *Handlers) CompleteOpenRouterConnect(w http.ResponseWriter, r *http.Requ
 		credentials.FieldBaseURL: openRouterBaseURL,
 		credentials.FieldAPIKey:  key,
 	}
-	// The key and the agreement given at start are saved together, so a cancelled sign-in leaves no
+	// The key and the agreement given at start are saved together, so a canceled sign-in leaves no
 	// agreement behind and a connected key is never left unacknowledged.
 	if err := h.credentialService.InTransaction(r.Context(), func(ctx context.Context) error {
 		if err := h.credentialService.Put(ctx, tenantID, claims.UserID, openRouterProviderID, values); err != nil {
