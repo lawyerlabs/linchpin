@@ -45,6 +45,21 @@ describe('AssistantUnlock', () => {
 		expect(await screen.findByText('AI is unlocked for this workspace.')).toBeInTheDocument();
 	});
 
+	it('lets the browser accept a six-digit code', async () => {
+		// fireEvent.submit skips constraint validation, so check the field itself: a real browser blocks the form
+		// with "Please match the requested format" when the pattern rejects the value.
+		mockApi.startAssistantUnlock.mockResolvedValue({ status: 'code_sent' });
+		render(AssistantUnlock, { tenantId: 't1' });
+		await fireEvent.input(screen.getByLabelText('Email address'), { target: { value: 'owner@example.com' } });
+		await fireEvent.submit(screen.getByLabelText('Email address').closest('form') as HTMLFormElement);
+		const code = (await screen.findByLabelText('6-digit code')) as HTMLInputElement;
+		await fireEvent.input(code, { target: { value: '123456' } });
+		expect(code.validity.patternMismatch).toBe(false);
+		expect(code.checkValidity()).toBe(true);
+		await fireEvent.input(code, { target: { value: '12345a' } });
+		expect(code.validity.patternMismatch).toBe(true);
+	});
+
 	it('announces the server reason for a refused code', async () => {
 		mockApi.startAssistantUnlock.mockResolvedValue({ status: 'code_sent' });
 		mockApi.confirmAssistantUnlock.mockRejectedValue(new HttpError('The code is wrong, expired or already used', 403));

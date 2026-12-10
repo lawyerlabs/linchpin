@@ -78,7 +78,7 @@
 	{:else}
 		<form class="grid gap-2" onsubmit={confirmCode}>
 			<label for="assistant-unlock-code" class="text-sm font-medium">{m.assist_unlockCodeLabel()}</label>
-			<Input id="assistant-unlock-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength={6} required bind:value={code} disabled={busy} />
+			<Input id="assistant-unlock-code" inputmode="numeric" autocomplete="one-time-code" pattern={'[0-9]{6}'} maxlength={6} required bind:value={code} disabled={busy} />
 			<div class="flex gap-2">
 				<Button type="submit" disabled={busy || !/^\d{6}$/.test(code.trim())}>{m.assist_unlockConfirm()}</Button>
 				<Button type="button" variant="outline" disabled={busy} onclick={() => { codeSent = false; code = ''; error = ''; notice = ''; }}>{m.assist_unlockChangeEmail()}</Button>
