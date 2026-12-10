@@ -31,7 +31,13 @@ func (h *Handlers) unlockAvailable() bool {
 // authorizeUnlock is the self-hosted, interactive owner/admin gate for email unlock. Hosted and public demo
 // installs have no unlock, so they return 404 rather than advertising it.
 func (h *Handlers) authorizeUnlock(w http.ResponseWriter, r *http.Request) (*auth.Claims, bool) {
-	if !h.unlockAvailable() {
+	return authorizeSelfHostedAdmin(w, r, h.unlockAvailable(), "API tokens cannot unlock modules; sign in instead")
+}
+
+// authorizeSelfHostedAdmin answers 404 where the feature is unavailable, then requires a signed-in session (not an
+// API token) of a workspace owner or admin. apiTokenMessage is the refusal shown to an API token.
+func authorizeSelfHostedAdmin(w http.ResponseWriter, r *http.Request, available bool, apiTokenMessage string) (*auth.Claims, bool) {
+	if !available {
 		http.NotFound(w, r)
 		return nil, false
 	}
@@ -41,7 +47,7 @@ func (h *Handlers) authorizeUnlock(w http.ResponseWriter, r *http.Request) (*aut
 		return nil, false
 	}
 	if claims.TokenKind == auth.TokenKindAPIToken {
-		respondError(w, http.StatusForbidden, "API tokens cannot unlock modules; sign in instead")
+		respondError(w, http.StatusForbidden, apiTokenMessage)
 		return nil, false
 	}
 	if !auth.CanManageSettings(claims.Role) {

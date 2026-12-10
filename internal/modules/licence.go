@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -59,11 +60,13 @@ const (
 	DefaultLicensingPublicKey = "FcmQuM4aB7Bdsrn4fJUDeKsZWw2TS/GYDdICgvISMeY="
 )
 
-// ErrNoCredential is a renewal the authority would refuse: /v1/check needs LINCHPIN_INSTALLATION_TOKEN.
+// ErrNoCredential is a renewal the authority would refuse: /v1/check needs an installation credential.
+// OpenLicensing always loads one, so only a Licensing built by hand can lack it.
 var ErrNoCredential = errors.New("this module needs an installation credential")
 
 // OpenLicensing resolves the authority, key, credential and installation ID, and binds the ID in the database.
-// Licensing is always on: an install with no settings uses the official authority and a generated ID.
+// Licensing is always on: an install with no settings uses the official authority, a generated ID and a
+// generated credential stored beside the ID. LINCHPIN_INSTALLATION_TOKEN, when set, wins over the stored one.
 func OpenLicensing(ctx context.Context, pool *pgxpool.Pool) (*Licensing, error) {
 	base, encoded, err := licensingAuthority()
 	if err != nil {
@@ -91,7 +94,19 @@ func OpenLicensing(ctx context.Context, pool *pgxpool.Pool) (*Licensing, error) 
 	if err := database.BindInstallation(ctx, pool, installation, Installed); err != nil {
 		return nil, err
 	}
+	if token == "" {
+		if token, err = database.InstallationToken(ctx, pool, newInstallationToken()); err != nil {
+			return nil, err
+		}
+	}
 	return &Licensing{pool: pool, installation: installation, base: strings.TrimRight(u.String(), "/"), key: key, token: token, client: &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+}
+
+// newInstallationToken is 32 random bytes, base64url without padding (43 characters).
+func newInstallationToken() string {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b) // crypto/rand.Read never fails
+	return base64.RawURLEncoding.EncodeToString(b)
 }
 
 // licensingAuthority returns the authority URL and base64 public key from the environment or the official defaults.

@@ -54,6 +54,10 @@ func tenantWriteRule(method, subPath string) writeRule {
 	if method == http.MethodPost && (subPath == "modules/assistant/unlock/start" || subPath == "modules/assistant/unlock/confirm") {
 		return writeRule{exempt: true} // handlers enforce owner/admin and self-hosted state
 	}
+	// Activation checks owner/admin and self-hosted state itself, and must work while a paid module is read-only.
+	if method == http.MethodPost && len(segments) == 3 && first == "modules" && last == "activate" {
+		return writeRule{exempt: true}
+	}
 	// Assistant module chat is read-only for workspace data, and history deletes are
 	// scoped to the caller's own conversations by the host.
 	if (method == http.MethodPost && subPath == "modules/assistant/chat") ||
