@@ -258,6 +258,31 @@ describe('Provider keys', () => {
 		expect(mockConnect.beginOpenRouterConnect).not.toHaveBeenCalled();
 	});
 
+	it('re-enables the new entry\'s actions after saving, without a reload', async () => {
+		const saved = { ...ai(true, true), id: 'ai.openrouter', label: 'OpenRouter' };
+		mockApi.listProviderKeys.mockResolvedValueOnce([]).mockResolvedValue([saved]);
+		render(ProviderKeys, { tenantId: 'tenant-1' });
+		await fireEvent.click(await screen.findByRole('button', { name: 'Paste a key instead' }));
+		await fireEvent.input(screen.getByLabelText('API key'), { target: { value: SECRET } });
+		await fireEvent.click(screen.getByRole('checkbox'));
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		expect(await screen.findByText('Keys saved.')).toBeVisible();
+		await waitFor(() => expect(screen.getByRole('button', { name: 'Test connection' })).toBeEnabled());
+		expect(screen.getByRole('button', { name: 'Remove keys' })).toBeEnabled();
+		expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled();
+	});
+
+	it('re-enables a provider\'s actions after withdrawing agreement', async () => {
+		mockApi.listProviderKeys.mockResolvedValueOnce([ai(true, true)]).mockResolvedValue([ai(true, false)]);
+		mockApi.withdrawProviderAcknowledgement.mockResolvedValue({ status: 'withdrawn' });
+		mockConfirm.confirmAction.mockResolvedValue(true);
+		render(ProviderKeys, { tenantId: 'tenant-1' });
+		await fireEvent.click(await screen.findByRole('button', { name: 'Withdraw agreement' }));
+		await waitFor(() => expect(mockApi.listProviderKeys).toHaveBeenCalledTimes(2));
+		await waitFor(() => expect(screen.getByRole('button', { name: 'Remove keys' })).toBeEnabled());
+		mockConfirm.confirmAction.mockReset();
+	});
+
 	it('hides the OpenRouter card once it is set up', async () => {
 		mockApi.listProviderKeys.mockResolvedValue([{ ...ai(true, false), id: 'ai.openrouter', label: 'OpenRouter' }]);
 		render(ProviderKeys, { tenantId: 'tenant-1' });

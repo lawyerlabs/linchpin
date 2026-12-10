@@ -112,7 +112,8 @@
 		} catch (err) {
 			if (current === generation) formError = parseApiError(err);
 		} finally {
-			if (current === generation) busy = '';
+			// The reload above advances `generation`, so release this provider's buttons by id.
+			if (busy === provider.id) busy = '';
 		}
 	}
 
@@ -136,7 +137,8 @@
 		} catch (err) {
 			if (current === generation) error = parseApiError(err);
 		} finally {
-			if (current === generation) busy = '';
+			// The reload above advances `generation`, so release this provider's buttons by id.
+			if (busy === provider.id) busy = '';
 		}
 	}
 
