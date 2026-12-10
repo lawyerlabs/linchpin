@@ -21,6 +21,8 @@ var (
 	ErrWorkspaceRequired = errors.New("authenticated workspace required")
 	// ErrInvalid means the host rejected the arguments.
 	ErrInvalid = errors.New("invalid request")
+	// ErrForbidden means the acting user may see the record but not change it.
+	ErrForbidden = errors.New("forbidden")
 	// ErrProviderUnavailable means the workspace AI provider is not configured or its
 	// data-sharing acknowledgement is missing.
 	ErrProviderUnavailable = errors.New("workspace AI provider unavailable")
@@ -131,6 +133,18 @@ type Tasks interface {
 	// period or a bad limit returns ErrInvalid.
 	MyDeadlines(ctx context.Context, period string, limit, offset int) (TaskPage, error)
 	Get(ctx context.Context, id string) (*Task, error)
+}
+
+// DeadlineTasks is given only to the calendar module (ADR-015), by asserting its
+// Services. Each call acts as userID with that user's matter visibility and write
+// checks. In a route, userID must be the signed-in user; in a module job, any active
+// member of the job's workspace. Dates are YYYY-MM-DD.
+type DeadlineTasks interface {
+	// UserDeadlines lists userID's incomplete assigned tasks due from from to to,
+	// inclusive. limit 0 means the host default (50); the maximum is 200.
+	UserDeadlines(ctx context.Context, userID, from, to string, limit, offset int) (TaskPage, error)
+	// SetDueDate moves a task's due date as userID and records the task event.
+	SetDueDate(ctx context.Context, userID, taskID, due string) (*Task, error)
 }
 
 // ToolFunction describes a callable tool to the model.
