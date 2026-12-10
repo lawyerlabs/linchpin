@@ -1115,6 +1115,7 @@ func tenantCLICommand(method, path string) (string, bool) {
 	case "/contacts/{contactID}/matters":
 		return commandForMethod(method, map[string]string{"GET": "matters list", "POST": "matters create"})
 	case "/credentials", "/credentials/{provider}", "/credentials/{provider}/acknowledgement", "/credentials/{provider}/test",
+		"/credentials/openrouter/connect/start", "/credentials/openrouter/connect/complete",
 		"/agent-models", "/agent-models/{agentID}":
 		// Provider secrets, data-sharing consent and agent model assignment require an interactive admin session.
 		return "", true
