@@ -463,9 +463,11 @@ tailnet, with no host ports exposed. Uploaded files live in the
   assistant, locked until an admin unlocks it by email, and Finance (Beta),
   locked until the workspace has a paid entitlement. Setting `LINCHPIN_LICENSING_URL` or `LINCHPIN_LICENSING_PUBLIC_KEY`
   stops a release image starting; only test and developer builds accept them.
-  The installation ID is generated and stored in the database on first start.
-  `LINCHPIN_INSTALLATION_TOKEN` (at least 32 characters) is only needed for paid
-  or managed modules. How installs use the authority:
+  The installation ID and installation token are generated and stored in the
+  database on first start. To turn on Finance, a workspace owner or admin pastes
+  the activation code under Settings → Modules. Set `LINCHPIN_INSTALLATION_TOKEN`
+  (at least 32 characters) only to keep a token an install already uses; when
+  set, it wins over the stored one. How installs use the authority:
   [Licensing authority](docs/licensing-authority.md).
 
 For environment variables and other deployment options, see
