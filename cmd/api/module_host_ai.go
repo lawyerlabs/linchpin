@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -149,7 +148,7 @@ func workspaceDraftResolver(store *credentials.Service) func(ctx context.Context
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", moduleapi.ErrProviderUnavailable, err)
 		}
-		return ai.NewWorkspaceCompleter(values[credentials.FieldBaseURL], values[credentials.FieldAPIKey], values[credentials.FieldModel], os.Getenv("AI_TRUSTED_PROVIDER_URL"))
+		return ai.NewWorkspaceCompleterFor(workspaceProvider(values, values[credentials.FieldModel]))
 	}
 }
 

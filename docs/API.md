@@ -223,7 +223,7 @@ Authorization: Bearer <access-token>
 }
 ```
 
-The endpoint returns a JSON chat reply. Each turn runs on the provider and model assigned to the selected agent (see [Agent model assignments](#agent-model-assignments)). It returns `503` when the provider key store is not configured, and `409` with a message when the agent has no assignment or its provider is not configured or acknowledged. Nothing is sent to a model in those cases.
+The endpoint returns a JSON chat reply. Each turn runs on the provider and model assigned to the selected agent (see [Agent model assignments](#agent-model-assignments)). It returns `503` when the provider key store is not configured, and `409` with a message when the agent has no assignment or its provider is not configured or acknowledged. Nothing is sent to a model in those cases. On OpenRouter, a model with no provider that meets the [privacy routing](#openrouter) returns `409` with `No provider for this model meets the privacy settings; choose another model`; a streamed turn sends the same text in its `error` event.
 
 Requests are validated before any model call:
 
@@ -646,6 +646,18 @@ POST /tenants/{tenantId}/credentials/{provider}/test
 `PUT` returns `404` for an unknown agent or provider. Assignments are audited as tenant audit events. Responses never include API keys. The test endpoint calls the provider's `/v1/models` and returns its model list or `502` without echoing the upstream reply.
 
 `AI_TRUSTED_PROVIDER_URL` (operator setting) lets one exact base URL use plain HTTP or a private network address, for a self-hosted provider. It admits only that endpoint.
+
+### OpenRouter
+
+An AI provider entry (`ai` or `ai.<slug>`) whose base URL is `https://openrouter.ai/...` (host exactly `openrouter.ai`, over HTTPS) is called through the official OpenRouter Go SDK instead of the generic OpenAI-compatible client. The entry's ID does not matter; the "Connect OpenRouter" button saves it as `ai.openrouter` with base URL `https://openrouter.ai/api`. Every other base URL keeps the generic client.
+
+- **Privacy routing is always on.** Every request asks OpenRouter for providers that do not collect data (`provider.data_collection: "deny"`) and keep zero data retention (`provider.zdr: true`). A model with no such provider fails with the message `No provider for this model meets the privacy settings; choose another model`.
+- **Tool-capable models only.** The provider test lists only models whose `supported_parameters` include `tools`, at most 200, since the assistant's agents call tools.
+- **No retries.** A failed call is not repeated, so a half-streamed reply or a turn that ran tools is never sent twice.
+- **Attribution.** Every install sends the same `X-Title: Linchpin` and `HTTP-Referer: https://github.com/lawyerlabs/linchpin`. OpenRouter groups apps by referer in its public rankings, so an install's own address is never sent.
+- **Environment.** The SDK can read `OPENROUTER_API_KEY`, `OPENROUTER_HTTP_REFERER` and `OPENROUTER_X_TITLE`. Linchpin sets the key, referer and title explicitly on every client, so those variables have no effect; the key always comes from the workspace's saved provider key.
+
+The same destination checks as other providers apply: the call may only reach a public address.
 
 ## Provider Keys
 

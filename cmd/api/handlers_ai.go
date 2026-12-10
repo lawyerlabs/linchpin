@@ -113,6 +113,10 @@ func (h *Handlers) AIChat(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if errors.Is(err, ai.ErrNoPrivateProvider) {
+		respondError(w, http.StatusConflict, ai.ErrNoPrivateProvider.Error())
+		return
+	}
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "agent error")
 		return
@@ -152,7 +156,7 @@ func (h *Handlers) aiChatStream(w http.ResponseWriter, r *http.Request, agent *a
 		if errors.Is(ctxErr, context.Canceled) {
 			return // client went away; nobody is listening
 		}
-		msg := "The assistant could not answer. Try again."
+		msg := chatTurnErrorMessage(err)
 		if errors.Is(ctxErr, context.DeadlineExceeded) {
 			msg = "The assistant took too long to answer. Try a narrower request."
 		}
@@ -234,10 +238,26 @@ func workspaceChatResolver(store *credentials.Service) func(ctx context.Context,
 		if err != nil {
 			return nil, "", chatSetupError("The assigned provider is not configured or not approved for this workspace.")
 		}
-		client, err := ai.NewWorkspaceClient(values[credentials.FieldBaseURL], values[credentials.FieldAPIKey], assignment.Model, os.Getenv("AI_TRUSTED_PROVIDER_URL"))
+		client, err := ai.NewWorkspaceChat(workspaceProvider(values, assignment.Model))
 		if err != nil {
 			return nil, "", chatSetupError("The assigned provider address is not allowed")
 		}
 		return client, assignment.Model, nil
 	}
+}
+
+// workspaceProvider describes a resolved provider entry with the installation settings for calling it.
+func workspaceProvider(values map[string]string, model string) ai.WorkspaceProvider {
+	return ai.WorkspaceProvider{
+		BaseURL: values[credentials.FieldBaseURL], APIKey: values[credentials.FieldAPIKey], Model: model,
+		TrustedEndpoint: os.Getenv("AI_TRUSTED_PROVIDER_URL"),
+	}
+}
+
+// chatTurnErrorMessage is the message shown when a chat turn's model call fails.
+func chatTurnErrorMessage(err error) string {
+	if errors.Is(err, ai.ErrNoPrivateProvider) {
+		return ai.ErrNoPrivateProvider.Error()
+	}
+	return "The assistant could not answer. Try again."
 }

@@ -29,7 +29,7 @@ It is operational guidance, not a claim that the current product is production-r
 | `WEBAUTHN_RP_ORIGINS` | No | Comma-separated exact WebAuthn origins, required when RP ID is set; HTTPS in production | `https://APP_HOST` |
 | `WEBAUTHN_RP_DISPLAY_NAME` | No | Optional user-facing relying-party name (defaults to `Linchpin`) | — |
 | `CREDENTIALS_MASTER_KEY_FILE` | No | Path to a 32-byte base64 key (`openssl rand -base64 32`) that encrypts provider keys and firm SMTP passwords; without it those cannot be saved. Keep a copy outside database backups | `/run/secrets/credentials_master_key` |
-| `PASSWORD_RESET_BASE_URL` | No | Frontend reset URL used in password reset emails | `https://app.example.com/reset-password` |
+| `PASSWORD_RESET_BASE_URL` | No | Frontend reset URL used in password reset emails. | `https://app.example.com/reset-password` |
 | `PASSWORD_RESET_SMTP_HOST` | No | SMTP host for password reset email delivery | `smtp.example.com` |
 | `PASSWORD_RESET_SMTP_PORT` | No | SMTP port. `465` always uses TLS from connect (needed for Cloudflare Email Sending); other ports use STARTTLS when `PASSWORD_RESET_SMTP_USE_TLS=true`. Also the fallback for firms without their own SMTP settings | `587` |
 | `PASSWORD_RESET_SMTP_USERNAME` | No | SMTP username for password reset email delivery | `mailer@example.com` |
