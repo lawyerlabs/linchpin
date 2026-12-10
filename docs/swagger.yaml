@@ -4802,6 +4802,110 @@ paths:
       summary: List provider keys
       tags:
       - Provider keys
+  /tenants/{tenantID}/credentials/openrouter/connect/complete:
+    post:
+      consumes:
+      - application/json
+      description: Verifies the sign-in cookie from start (same workspace and user,
+        not expired), exchanges the code with OpenRouter and saves the key as the
+        ai.openrouter provider entry. The key is never returned. Requires owner or
+        admin on an interactive session.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Authorization code from the OpenRouter callback
+        in: body
+        name: request
+        required: true
+        schema:
+          properties:
+            code:
+              type: string
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_lawyerlabs_linchpin_internal_credentials.ProviderStatus'
+        "400":
+          description: Bad Request
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "502":
+          description: Bad Gateway
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Finish connecting OpenRouter
+      tags:
+      - Provider keys
+  /tenants/{tenantID}/credentials/openrouter/connect/start:
+    post:
+      description: Returns the openrouter.ai authorization URL and sets a short-lived,
+        encrypted sign-in cookie that holds the PKCE verifier. The callback is the
+        calling browser's Linchpin origin, which must be an allowed origin. Requires
+        owner or admin on an interactive session.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              authorization_url:
+                type: string
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            properties:
+              error:
+                type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Start connecting OpenRouter
+      tags:
+      - Provider keys
   /tenants/{tenantID}/credentials/{provider}:
     delete:
       parameters:

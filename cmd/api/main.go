@@ -440,6 +440,7 @@ func buildInstalledAPIApplication(ctx context.Context, cfg *Config, pgxPool *pgx
 		apiTokenService:          apiTokenService,
 		credentialService:        credentialService,
 		tenantService:            tenantService,
+		allowedOrigins:           cfg.AllowedOrigins,
 		contactsService:          contactsService,
 		draftCompleter:           workspaceDraftResolver(credentialService),
 		chatLLM:                  chatLLMResolver(credentialService),
@@ -746,6 +747,8 @@ func setupRouter(cfg *Config, h *Handlers, tokenService *auth.TokenService) *chi
 				r.Put("/credentials/{provider}/acknowledgement", h.AcknowledgeProvider)
 				r.Delete("/credentials/{provider}/acknowledgement", h.WithdrawProviderAcknowledgement)
 				r.Post("/credentials/{provider}/test", h.TestCredentials)
+				r.Post("/credentials/openrouter/connect/start", h.StartOpenRouterConnect)
+				r.Post("/credentials/openrouter/connect/complete", h.CompleteOpenRouterConnect)
 				r.Get("/agent-models", h.ListAgentModels)
 				r.Put("/agent-models/{agentID}", h.PutAgentModel)
 				r.Delete("/agent-models/{agentID}", h.DeleteAgentModel)

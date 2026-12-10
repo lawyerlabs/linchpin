@@ -723,6 +723,18 @@ DELETE /tenants/{tenantId}/credentials/{provider}/acknowledgement
 Authorization: Bearer <jwt>
 ```
 
+### Connect OpenRouter
+
+```http
+POST /tenants/{tenantId}/credentials/openrouter/connect/start
+POST /tenants/{tenantId}/credentials/openrouter/connect/complete   {"code": "..."}
+Authorization: Bearer <jwt>
+```
+
+Connects OpenRouter with its OAuth PKCE sign-in instead of a pasted key. `start` returns `{"authorization_url": "https://openrouter.ai/auth?..."}` and sets a 10-minute, HttpOnly, Secure, SameSite=Lax cookie scoped to these two routes. The cookie holds the PKCE verifier, workspace, user and expiry, encrypted and authenticated (AES-256-GCM) with the workspace data key. The callback is `{Origin}/settings/api-access/openrouter/callback`, where `Origin` must be one of `ALLOWED_ORIGINS`; any other origin gets `400`. Both calls must send cookies (`credentials: "include"`).
+
+`complete` checks the cookie (same workspace and user, not expired), clears it, exchanges the code with `https://openrouter.ai/api/v1/auth/keys` (no redirects, 15-second timeout) and saves the key as the `ai.openrouter` entry: label `OpenRouter`, `base_url` `https://openrouter.ai/api`, no model. It returns that entry's provider status. A missing, expired or foreign sign-in, or a code OpenRouter refuses, returns `400` (start again); OpenRouter being unreachable returns `502`. The key is never returned or logged. An admin still acknowledges data sharing and picks a model before agents can use it.
+
 Credentials are released for an outbound call only while an acknowledgement exists. Each release or refusal adds a row to `provider_call_audit` (tenant, user, provider, feature, outcome) with no prompt or document content. Saving, removing and acknowledging are recorded as tenant audit events.
 
 ---
