@@ -240,7 +240,9 @@ func TestSetupRouterDisablesRateLimitInDemoMode(t *testing.T) {
 	assert.Equal(t, "http://localhost:5173", rr.Header().Get("Access-Control-Allow-Origin"))
 }
 
-func TestAdminRoutesRequireTenantOwnerOrAdmin(t *testing.T) {
+// Admin routes act on the whole installation, so only instance operators pass. A firm owner or admin
+// does not: anyone who can create a firm owns it (the multi-firm privilege escalation this guards).
+func TestAdminRoutesRequireInstanceOperator(t *testing.T) {
 	cfg := &Config{AllowedOrigins: []string{"http://localhost:5173"}}
 	tokenService := auth.NewTokenService("secret", time.Minute, time.Hour)
 	handlers, _ := setupPluginTestHandlers(t)
@@ -250,10 +252,13 @@ func TestAdminRoutesRequireTenantOwnerOrAdmin(t *testing.T) {
 	tenantRepo.tenantUsers["tenant-1"] = []tenant.TenantUser{
 		{TenantID: "tenant-1", UserID: "owner-1", Role: tenant.RoleOwner, IsActive: true, CreatedAt: now},
 		{TenantID: "tenant-1", UserID: "admin-1", Role: tenant.RoleAdmin, IsActive: true, CreatedAt: now},
-		{TenantID: "tenant-1", UserID: "accountant-1", Role: tenant.RoleAccountant, IsActive: true, CreatedAt: now},
-		{TenantID: "tenant-1", UserID: "viewer-1", Role: tenant.RoleViewer, IsActive: true, CreatedAt: now},
-		{TenantID: "tenant-1", UserID: "inactive-owner", Role: tenant.RoleOwner, IsActive: false, CreatedAt: now},
+		{TenantID: "tenant-1", UserID: "operator-viewer", Role: tenant.RoleViewer, IsActive: true, CreatedAt: now},
 	}
+	tenantRepo.addTestUser("owner-1", "owner-1@example.com", "Owner", "password", true)
+	tenantRepo.addTestUser("admin-1", "admin-1@example.com", "Admin", "password", true)
+	tenantRepo.addTestUser("operator-viewer", "operator-viewer@example.com", "Operator", "password", true).IsInstanceOperator = true
+	tenantRepo.addTestUser("operator-nofirm", "operator-nofirm@example.com", "Operator", "password", true).IsInstanceOperator = true
+	tenantRepo.addTestUser("operator-inactive", "operator-inactive@example.com", "Operator", "password", false).IsInstanceOperator = true
 	handlers.tenantService = newTestTenantService(tenantRepo)
 
 	t.Setenv("DEMO_MODE", "true")
@@ -268,80 +273,15 @@ func TestAdminRoutesRequireTenantOwnerOrAdmin(t *testing.T) {
 		headerTenant string
 		bearerToken  bool
 		wantStatus   int
-		wantError    string
 	}{
-		{
-			name:       "missing bearer token",
-			wantStatus: http.StatusUnauthorized,
-		},
-		{
-			name:        "authenticated user without tenant context",
-			userID:      "admin-1",
-			claimRole:   tenant.RoleAdmin,
-			bearerToken: true,
-			wantStatus:  http.StatusForbidden,
-			wantError:   "Tenant admin context required",
-		},
-		{
-			name:         "explicit tenant header accepts current admin membership",
-			userID:       "admin-1",
-			claimRole:    tenant.RoleViewer,
-			headerTenant: "tenant-1",
-			bearerToken:  true,
-			wantStatus:   http.StatusOK,
-		},
-		{
-			name:         "explicit tenant header rejects current viewer membership",
-			userID:       "viewer-1",
-			claimRole:    tenant.RoleAdmin,
-			headerTenant: "tenant-1",
-			bearerToken:  true,
-			wantStatus:   http.StatusForbidden,
-			wantError:    "Insufficient permissions",
-		},
-		{
-			name:        "stale admin claim with current viewer membership is rejected",
-			userID:      "viewer-1",
-			tenantID:    "tenant-1",
-			claimRole:   tenant.RoleAdmin,
-			bearerToken: true,
-			wantStatus:  http.StatusForbidden,
-			wantError:   "Insufficient permissions",
-		},
-		{
-			name:        "accountant membership is rejected",
-			userID:      "accountant-1",
-			tenantID:    "tenant-1",
-			claimRole:   tenant.RoleAccountant,
-			bearerToken: true,
-			wantStatus:  http.StatusForbidden,
-			wantError:   "Insufficient permissions",
-		},
-		{
-			name:        "inactive owner membership is rejected",
-			userID:      "inactive-owner",
-			tenantID:    "tenant-1",
-			claimRole:   tenant.RoleOwner,
-			bearerToken: true,
-			wantStatus:  http.StatusForbidden,
-			wantError:   "Access denied",
-		},
-		{
-			name:        "current owner membership is accepted",
-			userID:      "owner-1",
-			tenantID:    "tenant-1",
-			claimRole:   tenant.RoleViewer,
-			bearerToken: true,
-			wantStatus:  http.StatusOK,
-		},
-		{
-			name:        "current admin membership is accepted",
-			userID:      "admin-1",
-			tenantID:    "tenant-1",
-			claimRole:   tenant.RoleViewer,
-			bearerToken: true,
-			wantStatus:  http.StatusOK,
-		},
+		{name: "missing bearer token", wantStatus: http.StatusUnauthorized},
+		{name: "firm owner is not an operator", userID: "owner-1", tenantID: "tenant-1", claimRole: tenant.RoleOwner, bearerToken: true, wantStatus: http.StatusForbidden},
+		{name: "firm admin is not an operator", userID: "admin-1", tenantID: "tenant-1", claimRole: tenant.RoleAdmin, bearerToken: true, wantStatus: http.StatusForbidden},
+		{name: "tenant header grants nothing", userID: "owner-1", claimRole: tenant.RoleOwner, headerTenant: "tenant-1", bearerToken: true, wantStatus: http.StatusForbidden},
+		{name: "unknown user is rejected", userID: "ghost", tenantID: "tenant-1", claimRole: tenant.RoleOwner, bearerToken: true, wantStatus: http.StatusForbidden},
+		{name: "inactive operator is rejected", userID: "operator-inactive", bearerToken: true, wantStatus: http.StatusForbidden},
+		{name: "operator passes whatever the firm role", userID: "operator-viewer", tenantID: "tenant-1", claimRole: tenant.RoleViewer, bearerToken: true, wantStatus: http.StatusOK},
+		{name: "operator passes without a firm", userID: "operator-nofirm", bearerToken: true, wantStatus: http.StatusOK},
 	}
 
 	for _, tt := range tests {
@@ -359,8 +299,8 @@ func TestAdminRoutesRequireTenantOwnerOrAdmin(t *testing.T) {
 			rr := httptest.NewRecorder()
 			router.ServeHTTP(rr, req)
 			assert.Equal(t, tt.wantStatus, rr.Code, "response body: %s", rr.Body.String())
-			if tt.wantError != "" {
-				assert.Contains(t, rr.Body.String(), tt.wantError)
+			if tt.wantStatus == http.StatusForbidden {
+				assert.Contains(t, rr.Body.String(), "Instance operator required")
 			}
 		})
 	}

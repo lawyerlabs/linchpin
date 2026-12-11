@@ -30,17 +30,19 @@ func (Tenant) TableName() string {
 
 // User represents a system user (GORM model)
 type User struct {
-	ID            string    `gorm:"type:uuid;primaryKey" json:"id"`
-	Email         string    `gorm:"size:255;not null;uniqueIndex" json:"email"`
-	PasswordHash  string    `gorm:"column:password_hash;type:text;not null" json:"-"`
-	Name          string    `gorm:"size:255;not null" json:"name"`
-	IsActive      bool      `gorm:"column:is_active;not null;default:true" json:"is_active"`
-	Phone         string    `gorm:"size:50;not null;default:''" json:"phone"`
-	Jurisdiction  string    `gorm:"size:3;not null;default:''" json:"jurisdiction"`
-	LicenseType   string    `gorm:"column:license_type;not null;default:'none'" json:"license_type"`
-	LicenseNumber string    `gorm:"column:license_number;size:20;not null;default:''" json:"license_number"`
-	CreatedAt     time.Time `gorm:"not null;default:now()" json:"created_at"`
-	UpdatedAt     time.Time `gorm:"not null;default:now()" json:"updated_at"`
+	ID            string `gorm:"type:uuid;primaryKey" json:"id"`
+	Email         string `gorm:"size:255;not null;uniqueIndex" json:"email"`
+	PasswordHash  string `gorm:"column:password_hash;type:text;not null" json:"-"`
+	Name          string `gorm:"size:255;not null" json:"name"`
+	IsActive      bool   `gorm:"column:is_active;not null;default:true" json:"is_active"`
+	Phone         string `gorm:"size:50;not null;default:''" json:"phone"`
+	Jurisdiction  string `gorm:"size:3;not null;default:''" json:"jurisdiction"`
+	LicenseType   string `gorm:"column:license_type;not null;default:'none'" json:"license_type"`
+	LicenseNumber string `gorm:"column:license_number;size:20;not null;default:''" json:"license_number"`
+	// IsInstanceOperator grants installation-wide administration; see migration 003.
+	IsInstanceOperator bool      `gorm:"column:is_instance_operator;not null;default:false" json:"is_instance_operator"`
+	CreatedAt          time.Time `gorm:"not null;default:now()" json:"created_at"`
+	UpdatedAt          time.Time `gorm:"not null;default:now()" json:"updated_at"`
 
 	// Relations
 	TenantUsers []TenantUserModel `gorm:"foreignKey:UserID" json:"tenant_users,omitempty"`

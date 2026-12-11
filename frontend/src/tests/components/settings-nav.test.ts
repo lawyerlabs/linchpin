@@ -18,10 +18,14 @@ describe('settings destinations (#234)', () => {
 		]);
 	});
 
-	it('shows owners and admins every destination', () => {
+	it('shows owners and admins every non-instance destination', () => {
 		for (const role of ['owner', 'admin']) {
-			expect(hrefs(visibleSettingsGroups(role))).toEqual(hrefs(settingsGroups));
+			expect(hrefs(visibleSettingsGroups(role))).toEqual(hrefs(settingsGroups).filter((href) => href !== '/admin/plugins'));
 		}
+	});
+
+	it('shows instance administration to operators regardless of tenant role', () => {
+		expect(hrefs(visibleSettingsGroups('viewer', undefined, true))).toContain('/admin/plugins');
 	});
 
 	it('hides admin-only destinations from accountants and viewers, and drops empty groups', () => {
@@ -36,7 +40,7 @@ describe('settings destinations (#234)', () => {
 	});
 
 	it('lists everything while the role is still loading', () => {
-		expect(hrefs(visibleSettingsGroups(null))).toEqual(hrefs(settingsGroups));
+		expect(hrefs(visibleSettingsGroups(null))).toEqual(hrefs(settingsGroups).filter((href) => href !== '/admin/plugins'));
 	});
 
 	it('keeps core email and plugin settings for owners without any Finance links', () => {

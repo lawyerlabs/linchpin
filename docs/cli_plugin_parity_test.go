@@ -21,7 +21,7 @@ func TestCLIDocumentsOperatorAndPluginParity(t *testing.T) {
 		"--query",
 		"--body-file",
 		"GET, POST, PUT, PATCH, and DELETE",
-		"current tenant membership to be `owner` or `admin`",
+		"requires the token user to be an instance operator",
 	})
 }
 
@@ -29,7 +29,7 @@ func TestAPIDocumentsPluginRuntime(t *testing.T) {
 	requireDocSnippets(t, "API.md", []string{
 		"Tenant runtime routes support `GET`, `POST`, `PUT`, `PATCH`, and `DELETE`",
 		"returns the plugin runtime status code, response headers, and raw response body",
-		"current tenant membership is `owner` or `admin`",
+		"they require an instance operator, not a firm role",
 	})
 }
 
@@ -39,7 +39,7 @@ func TestPluginGuideDocumentsRuntimeInvokeAndAdminMembership(t *testing.T) {
 		"--query",
 		"--body-file",
 		"raw response body",
-		"current tenant membership is `owner` or `admin`",
+		"they require an instance operator, not a firm role",
 		"GET    /api/v1/tenants/:id/plugins/:pid/runtime/*",
 		"PATCH  /api/v1/tenants/:id/plugins/:pid/runtime/*",
 		"DELETE /api/v1/tenants/:id/plugins/:pid/runtime/*",

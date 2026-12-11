@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * Backup health for owners and admins of a self-hosted install. Renders nothing when the
+	 * Backup health for instance operators of a self-hosted install. Renders nothing when the
 	 * install does not report backups, or when the status can't be loaded.
 	 */
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
@@ -17,10 +17,15 @@
 		repositoryResult
 	} from '#lib/backups.ts';
 	import * as m from '#lib/paraglide/messages.js';
+	import { instanceOperator } from '#lib/stores/instanceOperator.ts';
 
 	let status = $state<BackupStatus | null>(null);
 
 	$effect(() => {
+		if (!$instanceOperator) {
+			status = null;
+			return;
+		}
 		let current = true;
 		Promise.resolve()
 			.then(() => api.getBackupStatus())

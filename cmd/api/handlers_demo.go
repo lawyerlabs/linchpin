@@ -92,6 +92,8 @@ func demoResetUsers(users []demoUserDefinition) []demo.ResetUser {
 			Email:  user.email,
 			Slug:   user.slug,
 			Schema: user.schema,
+			// The public demo has no operators, so its visitors cannot install plugins for everyone.
+			Operator: !demoPublic(),
 		}
 	}
 	return resetUsers

@@ -32,6 +32,7 @@ Log in with `demo1@example.com` through `demo4@example.com`, password `demo12345
 - Rate limiting stays on. Plain `DEMO_MODE` turns it off for E2E.
 - `POST /api/v1/auth/register` returns 403.
 - `/api/demo/reset` accepts the secret only in the `X-Demo-Secret` header, not in `?secret=`.
+- Demo users are not instance operators, so they cannot install plugins, manage registries or see backup status. Without `DEMO_PUBLIC`, the reset makes them operators so E2E can cover those pages.
 
 ## Select a pinned release candidate
 

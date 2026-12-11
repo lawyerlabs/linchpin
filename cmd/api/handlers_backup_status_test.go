@@ -42,6 +42,10 @@ func backupStatusRouter(t *testing.T, statusFile string, now time.Time) (http.Ha
 		{TenantID: "tenant-1", UserID: "accountant", Role: tenant.RoleAccountant, IsActive: true},
 		{TenantID: "tenant-1", UserID: "viewer", Role: tenant.RoleViewer, IsActive: true},
 	}
+	for _, id := range []string{"owner", "admin", "accountant", "viewer"} {
+		tenants.addTestUser(id, id+"@example.test", id, "password", true)
+	}
+	tenants.addTestUser("operator", "operator@example.test", "Operator", "password", true).IsInstanceOperator = true
 	cfg := loadConfig()
 	require.Equal(t, strings.TrimSpace(statusFile), cfg.BackupStatusFile)
 	tokens := auth.NewTokenService("testing", time.Minute, time.Hour)
@@ -106,7 +110,7 @@ func TestGetBackupStatusStates(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			router, token := backupStatusRouter(t, tt.file(t), tt.now)
-			w := getBackupStatus(t, router, token("owner"))
+			w := getBackupStatus(t, router, token("operator"))
 			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 			assert.Equal(t, "no-store", w.Header().Get("Cache-Control"))
 
@@ -133,10 +137,9 @@ func TestGetBackupStatusAccessControl(t *testing.T) {
 	router, token := backupStatusRouter(t, writeBackupStatus(t, "ok", ""), time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC))
 
 	assert.Equal(t, http.StatusUnauthorized, getBackupStatus(t, router, "").Code)
-	for _, user := range []string{"owner", "admin"} {
-		assert.Equal(t, http.StatusOK, getBackupStatus(t, router, token(user)).Code, user)
-	}
-	for _, user := range []string{"accountant", "viewer", "stranger"} {
+	assert.Equal(t, http.StatusOK, getBackupStatus(t, router, token("operator")).Code)
+	// Backups cover every firm, so firm owners and admins are not enough.
+	for _, user := range []string{"owner", "admin", "accountant", "viewer", "stranger"} {
 		w := getBackupStatus(t, router, token(user))
 		assert.Equal(t, http.StatusForbidden, w.Code, user)
 		assert.NotContains(t, w.Body.String(), "state", user)

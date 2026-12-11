@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * Tells owners and admins when backups are stale or failing, and, more softly, when there is no
+	 * Tells instance operators when backups are stale or failing, and, more softly, when there is no
 	 * off-site copy. Each notice can be dismissed; a new failure or a later attempt shows it again.
 	 * Shows nothing on installs that do not report backups.
 	 */
@@ -8,6 +8,7 @@
 	import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 	import { api, type BackupStatus } from '#lib/api.ts';
 	import { BACKUP_GUIDE_URL, backupsReported } from '#lib/backups.ts';
+	import { instanceOperator } from '#lib/stores/instanceOperator.ts';
 	import * as m from '#lib/paraglide/messages.js';
 
 	let { tenantId }: { tenantId: string } = $props();
@@ -18,6 +19,10 @@
 	let dismissed = $state(readDismissed());
 
 	$effect(() => {
+		if (!$instanceOperator) {
+			status = null;
+			return;
+		}
 		let current = true;
 		Promise.resolve()
 			.then(() => api.getBackupStatus())

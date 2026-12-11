@@ -22,6 +22,11 @@ vi.mock('#lib/stores/role.ts', () => ({
 	tenantMatterLabels: writable({ singular: 'Matter', plural: 'Matters' }),
 	tenantRole: writable(null)
 }));
+vi.mock('#lib/stores/instanceOperator.ts', () => ({
+	instanceOperator: writable(false),
+	loadInstanceOperator: vi.fn(),
+	resetInstanceOperator: vi.fn()
+}));
 vi.mock('#lib/stores/ai.ts', () => ({ aiEnabled: writable(false) }));
 vi.mock('#lib/stores/createOrg.ts', () => ({ openCreateOrg: writable(false) }));
 vi.mock('#lib/plugins/index.ts', () => ({

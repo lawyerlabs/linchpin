@@ -69,7 +69,7 @@ export const settingsGroup: NavGroup = {
 	]
 };
 
-export function buildNavigation(pluginNavItems: PluginNavigationItem[], matterLabel: () => string, addons: {id: string; navigation: {path: string; label: string}[] | null}[] = []): Navigation {
+export function buildNavigation(pluginNavItems: PluginNavigationItem[], matterLabel: () => string, addons: {id: string; navigation: {path: string; label: string}[] | null}[] = [], operator = false): Navigation {
 	const hasCalendar = addons.some(module => module.id === 'calendar');
 	return {
 		practice: practiceLinks(matterLabel).flatMap(link => link.href === '/boards' && hasCalendar
@@ -89,7 +89,10 @@ export function buildNavigation(pluginNavItems: PluginNavigationItem[], matterLa
 					items: pluginNavItems.map((item) => ({ href: item.path, icon: Puzzle, label: () => item.label }))
 				}
 			: null,
-		settings: settingsGroup
+		settings: {
+			...settingsGroup,
+			items: operator ? settingsGroup.items : settingsGroup.items.filter((item) => item.href !== '/admin/plugins')
+		}
 	};
 }
 

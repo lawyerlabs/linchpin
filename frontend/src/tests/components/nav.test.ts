@@ -13,8 +13,12 @@ describe('navigation (ADR-009)', () => {
 			['/files', 'Files']
 		]);
 		expect(nav.plugins).toBeNull();
-		expect(nav.settings.items.map((item) => item.href)).toEqual(['/settings', '/admin/plugins']);
+		expect(nav.settings.items.map((item) => item.href)).toEqual(['/settings']);
 		expect(navigationLinks(nav).some((link) => link.href === '/boards/deadlines')).toBe(false);
+	});
+
+	it('shows instance administration only to operators', () => {
+		expect(buildNavigation([], () => 'Matters', [], true).settings.items.map((item) => item.href)).toEqual(['/settings', '/admin/plugins']);
 	});
 
 	it('keeps practice and settings destinations without any Finance routes', () => {

@@ -21,6 +21,8 @@ func TestCoreWave4AdminAndTenantPermissionMiddleware(t *testing.T) {
 		{TenantID: "tenant-1", UserID: "owner-1", Role: tenant.RoleOwner, IsActive: true},
 		{TenantID: "tenant-1", UserID: "viewer-1", Role: tenant.RoleViewer, IsActive: true},
 	}
+	repo.addTestUser("owner-1", "owner@example.com", "Owner", "password", true)
+	repo.addTestUser("operator-1", "op@example.com", "Operator", "password", true).IsInstanceOperator = true
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
@@ -40,20 +42,16 @@ func TestCoreWave4AdminAndTenantPermissionMiddleware(t *testing.T) {
 			wantBody:   "Authentication required",
 		},
 		{
-			name:       "instance admin requires tenant context",
+			name:       "instance admin rejects a firm owner",
 			handler:    h.RequireInstanceAdmin(next),
-			request:    makeAuthenticatedRequest(http.MethodGet, "/admin/plugins", nil, createTestClaims("owner-1", "owner@example.com", "", "")),
+			request:    makeAuthenticatedRequest(http.MethodGet, "/admin/plugins", nil, createTestClaims("owner-1", "owner@example.com", "tenant-1", tenant.RoleOwner)),
 			wantStatus: http.StatusForbidden,
-			wantBody:   "Tenant admin context required",
+			wantBody:   "Instance operator required",
 		},
 		{
-			name:    "instance admin accepts tenant header",
-			handler: h.RequireInstanceAdmin(next),
-			request: func() *http.Request {
-				req := makeAuthenticatedRequest(http.MethodGet, "/admin/plugins", nil, createTestClaims("owner-1", "owner@example.com", "", ""))
-				req.Header.Set("X-Tenant-ID", "tenant-1")
-				return req
-			}(),
+			name:       "instance admin accepts an operator",
+			handler:    h.RequireInstanceAdmin(next),
+			request:    makeAuthenticatedRequest(http.MethodGet, "/admin/plugins", nil, createTestClaims("operator-1", "op@example.com", "", "")),
 			wantStatus: http.StatusNoContent,
 		},
 		{

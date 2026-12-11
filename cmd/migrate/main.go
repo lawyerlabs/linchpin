@@ -101,6 +101,10 @@ func runMigrationCLI(ctx context.Context, args []string, getenv func(string) str
 	}
 	log.Info().Msg("Connected to database")
 
+	if flags.NArg() > 0 {
+		return setInstanceOperator(ctx, pool, flags.Args())
+	}
+
 	if err := pool.GuardModules(ctx); err != nil {
 		return err
 	}
@@ -127,6 +131,24 @@ func runMigrationCLI(ctx context.Context, args []string, getenv func(string) str
 	}
 
 	log.Info().Msg("Migration completed successfully")
+	return nil
+}
+
+// setInstanceOperator runs `operator grant|revoke <email>`. It needs database access, not a login,
+// so it is also the recovery path when an installation has no operator left.
+func setInstanceOperator(ctx context.Context, db migrationDB, args []string) error {
+	if len(args) != 3 || args[0] != "operator" || (args[1] != "grant" && args[1] != "revoke") {
+		return fmt.Errorf("usage: migrate [-db URL] operator grant|revoke <email>")
+	}
+	email := strings.TrimSpace(args[2])
+	tag, err := db.Exec(ctx, "UPDATE public.users SET is_instance_operator = $1, updated_at = now() WHERE lower(email) = lower($2)", args[1] == "grant", email)
+	if err != nil {
+		return fmt.Errorf("%s operator: %w", args[1], err)
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("no user with email %q", email)
+	}
+	log.Info().Str("email", email).Str("action", args[1]).Msg("Instance operator updated")
 	return nil
 }
 

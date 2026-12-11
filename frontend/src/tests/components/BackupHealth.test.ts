@@ -12,6 +12,7 @@ vi.mock('$app/navigation', () => ({ goto }));
 import BackupStatusCard from '#lib/components/settings/BackupStatusCard.svelte';
 import BackupHealthBanner from '#lib/components/BackupHealthBanner.svelte';
 import { BACKUP_GUIDE_URL } from '#lib/backups.ts';
+import { instanceOperator } from '#lib/stores/instanceOperator.ts';
 
 const repo = (name: 'local' | 'offsite', extra: Partial<BackupRepositoryStatus> = {}): BackupRepositoryStatus => ({
 	name,
@@ -61,6 +62,7 @@ beforeEach(() => {
 	store = new Map();
 	vi.mocked(localStorage.getItem).mockImplementation((key) => store.get(key) ?? null);
 	vi.mocked(localStorage.setItem).mockImplementation((key, value) => void store.set(key, String(value)));
+	instanceOperator.set(true);
 });
 afterEach(() => cleanup());
 
@@ -72,6 +74,13 @@ async function settle() {
 }
 
 describe('BackupStatusCard', () => {
+	it('does not request backup status for non-operators', async () => {
+		instanceOperator.set(false);
+		render(BackupStatusCard);
+		await tick();
+		expect(mockApi.getBackupStatus).not.toHaveBeenCalled();
+	});
+
 	it('shows healthy backups with both copies', async () => {
 		mockApi.getBackupStatus.mockResolvedValue(status());
 		render(BackupStatusCard);
@@ -130,6 +139,13 @@ describe('BackupStatusCard', () => {
 });
 
 describe('BackupHealthBanner', () => {
+	it('does not request backup status for non-operators', async () => {
+		instanceOperator.set(false);
+		render(BackupHealthBanner, { tenantId: 't-1' });
+		await tick();
+		expect(mockApi.getBackupStatus).not.toHaveBeenCalled();
+	});
+
 	it('warns about failing backups and links to the status', async () => {
 		mockApi.getBackupStatus.mockResolvedValue(failingOffsite);
 		render(BackupHealthBanner, { tenantId: 't-1' });

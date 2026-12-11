@@ -17,6 +17,8 @@ type ResetUser struct {
 	Email  string
 	Slug   string
 	Schema string
+	// Operator makes the user an instance operator after seeding. Only local and CI demos set it.
+	Operator bool
 }
 
 // SeedScriptFunc returns the seed script for the selected demo user numbers.

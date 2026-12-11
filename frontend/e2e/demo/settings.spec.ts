@@ -96,6 +96,7 @@ test.describe("Demo Settings", () => {
     // Workspace groups first, then the person's own settings (#234).
     const expectedTargets = [
       "/settings/company",
+      "/settings/modules",
       "/settings/users",
       "/settings/audit",
       "/settings/email",

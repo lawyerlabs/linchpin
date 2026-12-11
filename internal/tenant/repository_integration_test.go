@@ -1294,6 +1294,34 @@ func TestGORMRepository_CreateFirstUser_ClosedOnceUsersExist(t *testing.T) {
 	}
 }
 
+// The installation's first account administers it; later accounts do not.
+func TestGORMRepository_FirstAccountIsInstanceOperator(t *testing.T) {
+	// Its own database: "first account" needs an installation with no users.
+	pool := testutil.NewIsolatedDB(t)
+	repo := NewRepository(pool)
+	ctx := context.Background()
+	newUser := func(name string) *User {
+		return &User{ID: uuid.New().String(), Email: name + "-" + uuid.New().String()[:8] + "@example.com", PasswordHash: "hash", Name: name, IsActive: true, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	}
+	first := newUser("first")
+	if err := repo.CreateFirstUser(ctx, first); err != nil {
+		t.Fatalf("CreateFirstUser: %v", err)
+	}
+	later := newUser("later")
+	if err := repo.CreateUser(ctx, later); err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+	for _, tc := range []struct {
+		user *User
+		want bool
+	}{{first, true}, {later, false}} {
+		got, err := repo.GetUserByID(ctx, tc.user.ID)
+		if err != nil || got.IsInstanceOperator != tc.want {
+			t.Fatalf("%s operator = %v, %v; want %v", tc.user.Name, got, err, tc.want)
+		}
+	}
+}
+
 func TestGORMRepository_CreateTenantOnlyFirm(t *testing.T) {
 	pool := testutil.SetupTestDB(t)
 	repo := NewRepository(pool)

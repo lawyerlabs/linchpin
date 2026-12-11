@@ -578,7 +578,7 @@ GET    /api/v1/admin/plugins/:id/runtime   # Inspect backend runtime status
 POST   /api/v1/admin/plugins/:id/runtime/restart # Restart package runtime
 ```
 
-Admin plugin and registry endpoints require a tenant-scoped token whose current tenant membership is `owner` or `admin`; membership is rechecked when the request runs.
+Admin plugin and registry endpoints act on the whole installation, so they require an instance operator, not a firm role. The flag is rechecked on every request. See [Instance operators](../SELF_HOSTING.md#instance-operators) for who is one and how to grant it.
 
 ### Tenant Endpoints
 

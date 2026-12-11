@@ -194,7 +194,7 @@ async function installWorkflowMock(page: Page, state: MockState) {
 			route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
 		if (path.endsWith('/api/v1/me')) {
-			return json(200, { id: USER_ID, email: 'alex.rivera@example.com', name: 'Alex Rivera', created_at: '2026-01-01T00:00:00Z' });
+			return json(200, { id: USER_ID, email: 'alex.rivera@example.com', name: 'Alex Rivera', is_instance_operator: true, created_at: '2026-01-01T00:00:00Z' });
 		}
 		if (path.endsWith('/api/v1/me/tenants')) {
 			return json(200, [{ tenant, role: state.role, is_default: true }]);

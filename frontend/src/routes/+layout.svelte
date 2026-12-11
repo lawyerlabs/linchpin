@@ -8,6 +8,7 @@
 	import { readableModules, writableModules } from '#lib/stores/moduleWrite.ts';
 	import { authStore, isAuthenticated as authState } from '#lib/stores/auth.ts';
 	import { loadTenantRole, resetTenantRole, tenantMatterLabels, tenantRole } from '#lib/stores/role.ts';
+	import { instanceOperator, loadInstanceOperator, resetInstanceOperator } from '#lib/stores/instanceOperator.ts';
 	import BackupHealthBanner from '#lib/components/BackupHealthBanner.svelte';
 	import ConfirmHost from '#lib/components/ConfirmHost.svelte';
 	import { pluginManager, type PluginNavigationItem } from '#lib/plugins/index.ts';
@@ -43,7 +44,7 @@
 	let addons = $state<Awaited<ReturnType<typeof api.listModules>>>([]);
 	const assistantModule = $derived(addons.find((module) => module.id === 'assistant'));
 	const routeModule = $derived(/^\/modules\/([^/]+)/.exec(page.url.pathname)?.[1] ?? (/^\/finance(\/|$)/.test(page.url.pathname) ? 'finance' : (/^\/calendar(\/|$)/.test(page.url.pathname) ? 'calendar' : undefined)));
-	let nav = $derived(buildNavigation(pluginNavItems, () => $tenantMatterLabels.plural, addons));
+	let nav = $derived(buildNavigation(pluginNavItems, () => $tenantMatterLabels.plural, addons, $instanceOperator));
 	let sidebarOpen = $state(true);
 
 	const tenantParam = $derived(page.url.searchParams.get('tenant'));
@@ -107,8 +108,10 @@
 		const tenantId = page.url.searchParams.get('tenant');
 		if (isAuthenticated) {
 			loadTenantRole(tenantId);
+			loadInstanceOperator();
 		} else {
 			resetTenantRole();
+			resetInstanceOperator();
 		}
 	});
 
@@ -140,6 +143,7 @@
 		api.logout();
 		pluginManager.clear();
 		resetTenantRole();
+		resetInstanceOperator();
 		window.location.href = '/login';
 	}
 </script>
@@ -156,7 +160,7 @@
 		<Sidebar.Inset id="main-content" tabindex={-1} class="min-w-0 pb-8 max-lg:pb-[calc(var(--mobile-dock-offset)+4rem)]">
 			<MobileTopBar {nav} oncreate={() => (showCreate = true)} askOpen={chatOpen} onAsk={$aiEnabled ? () => (chatOpen = !chatOpen) : undefined} onLogout={handleLogout} onSearch={() => search?.openSearch()} />
 			<div class="pt-8 max-lg:pt-4">
-				{#if chatTenant && ($tenantRole === 'owner' || $tenantRole === 'admin')}
+				{#if chatTenant && $instanceOperator}
 					{#key chatTenant}<BackupHealthBanner tenantId={chatTenant} />{/key}
 				{/if}
 				{#if routeModule && !addons.some(module => module.id === routeModule)}

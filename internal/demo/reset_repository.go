@@ -67,6 +67,14 @@ func (r *GORMResetRepository) ResetDemoData(ctx context.Context, users []ResetUs
 			return fmt.Errorf("seed demo data: %w", err)
 		}
 		for _, user := range users {
+			if !user.Operator {
+				continue
+			}
+			if err := tx.Table("users").Where("email = ?", user.Email).Update("is_instance_operator", true).Error; err != nil {
+				return fmt.Errorf("make %s an instance operator: %w", user.Email, err)
+			}
+		}
+		for _, user := range users {
 			if err := database.MigrateTenantSchemaSQL(ctx, tx.Statement.ConnPool, user.Schema, r.tenantModules); err != nil {
 				return fmt.Errorf("migrate tenant schema %s: %w", user.Schema, err)
 			}

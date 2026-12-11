@@ -45,6 +45,35 @@ func TestResetService_ResetMigratesTenantModulesAfterSeed(t *testing.T) {
 	require.Equal(t, 1, applied)
 }
 
+func TestResetService_ResetSetsRequestedInstanceOperators(t *testing.T) {
+	pool := testutil.SetupTestDB(t)
+	ctx := context.Background()
+	operatorSchema := "tenant_demo_reset_operator"
+	memberSchema := "tenant_demo_reset_member"
+	users := []ResetUser{
+		{Number: 12, Email: "demo-operator@example.com", Slug: "demo-operator", Schema: operatorSchema, Operator: true},
+		{Number: 13, Email: "demo-member@example.com", Slug: "demo-member", Schema: memberSchema},
+	}
+	cleanup := func() {
+		_, _ = pool.Exec(ctx, "DROP SCHEMA IF EXISTS "+operatorSchema+" CASCADE; DROP SCHEMA IF EXISTS "+memberSchema+" CASCADE")
+		_, _ = pool.Exec(ctx, "DELETE FROM public.users WHERE email IN ($1, $2)", users[0].Email, users[1].Email)
+	}
+	cleanup()
+	t.Cleanup(cleanup)
+
+	seedSQL := "CREATE SCHEMA " + operatorSchema + "; CREATE SCHEMA " + memberSchema + ";" +
+		" INSERT INTO public.users (email, password_hash, name) VALUES ('" + users[0].Email + "', 'hash', 'Operator'), ('" + users[1].Email + "', 'hash', 'Member')"
+	service, err := NewResetService(ctx, pool, func([]int) string { return seedSQL })
+	require.NoError(t, err)
+	require.NoError(t, service.Reset(ctx, users, []int{users[0].Number, users[1].Number}))
+
+	for _, user := range users {
+		var operator bool
+		require.NoError(t, pool.QueryRow(ctx, "SELECT is_instance_operator FROM public.users WHERE email = $1", user.Email).Scan(&operator))
+		require.Equal(t, user.Operator, operator, user.Email)
+	}
+}
+
 func TestResetService_ResetFailsWhenTenantMigrationFails(t *testing.T) {
 	pool := testutil.SetupTestDB(t)
 	ctx := context.Background()

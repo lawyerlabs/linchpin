@@ -590,6 +590,8 @@ func (r *GORMRepository) CreateFirstUser(ctx context.Context, user *User) error 
 		if exists {
 			return ErrRegistrationClosed
 		}
+		// The installation's first account administers it.
+		user.IsInstanceOperator = true
 		return createUser(tx, user)
 	})
 }
@@ -623,6 +625,7 @@ func (r *GORMRepository) CreateFirstOwner(ctx context.Context, user *User, tenan
 		if firms > 0 {
 			return ErrFirmExists
 		}
+		user.IsInstanceOperator = true
 		if err := createUser(tx, user); err != nil {
 			return err
 		}
@@ -650,13 +653,14 @@ func usersExist(db *gorm.DB) (bool, error) {
 
 func createUser(db *gorm.DB, user *User) error {
 	userModel := &models.User{
-		ID:           user.ID,
-		Email:        user.Email,
-		PasswordHash: user.PasswordHash,
-		Name:         user.Name,
-		IsActive:     user.IsActive,
-		CreatedAt:    user.CreatedAt,
-		UpdatedAt:    user.UpdatedAt,
+		ID:                 user.ID,
+		Email:              user.Email,
+		PasswordHash:       user.PasswordHash,
+		Name:               user.Name,
+		IsActive:           user.IsActive,
+		IsInstanceOperator: user.IsInstanceOperator,
+		CreatedAt:          user.CreatedAt,
+		UpdatedAt:          user.UpdatedAt,
 	}
 
 	if err := db.Create(userModel).Error; err != nil {
@@ -964,17 +968,18 @@ func modelToTenant(m *models.Tenant) *Tenant {
 
 func modelToUser(m *models.User) *User {
 	return &User{
-		ID:            m.ID,
-		Email:         m.Email,
-		PasswordHash:  m.PasswordHash,
-		Name:          m.Name,
-		IsActive:      m.IsActive,
-		Phone:         m.Phone,
-		Jurisdiction:  m.Jurisdiction,
-		LicenseType:   m.LicenseType,
-		LicenseNumber: m.LicenseNumber,
-		CreatedAt:     m.CreatedAt,
-		UpdatedAt:     m.UpdatedAt,
+		ID:                 m.ID,
+		Email:              m.Email,
+		PasswordHash:       m.PasswordHash,
+		Name:               m.Name,
+		IsActive:           m.IsActive,
+		Phone:              m.Phone,
+		Jurisdiction:       m.Jurisdiction,
+		LicenseType:        m.LicenseType,
+		LicenseNumber:      m.LicenseNumber,
+		IsInstanceOperator: m.IsInstanceOperator,
+		CreatedAt:          m.CreatedAt,
+		UpdatedAt:          m.UpdatedAt,
 	}
 }
 

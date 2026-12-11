@@ -114,17 +114,19 @@ func (s *TenantSettings) Scan(src interface{}) error {
 
 // User represents a system user
 type User struct {
-	ID            string    `json:"id"`
-	Email         string    `json:"email"`
-	PasswordHash  string    `json:"-"`
-	Name          string    `json:"name"`
-	IsActive      bool      `json:"is_active"`
-	Phone         string    `json:"phone"`
-	Jurisdiction  string    `json:"jurisdiction"`
-	LicenseType   string    `json:"license_type"`
-	LicenseNumber string    `json:"license_number"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	ID            string `json:"id"`
+	Email         string `json:"email"`
+	PasswordHash  string `json:"-"`
+	Name          string `json:"name"`
+	IsActive      bool   `json:"is_active"`
+	Phone         string `json:"phone"`
+	Jurisdiction  string `json:"jurisdiction"`
+	LicenseType   string `json:"license_type"`
+	LicenseNumber string `json:"license_number"`
+	// IsInstanceOperator may administer the whole installation, whatever the user's firm roles.
+	IsInstanceOperator bool      `json:"is_instance_operator"`
+	CreatedAt          time.Time `json:"created_at"`
+	UpdatedAt          time.Time `json:"updated_at"`
 }
 
 // TenantUser represents a user's membership in a tenant

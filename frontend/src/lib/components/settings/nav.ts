@@ -21,6 +21,8 @@ export type SettingsLink = {
 	icon: Component;
 	/** Only owners and admins see it. The API enforces access either way; this only decides what is listed. */
 	adminOnly?: boolean;
+	/** Only instance operators see it. */
+	operatorOnly?: boolean;
 };
 
 export type SettingsGroup = {
@@ -57,7 +59,7 @@ export const settingsGroups: SettingsGroup[] = [
 		links: [
 			{ href: '/settings/email', label: m.settings_emailSettings, description: m.settings_emailSettingsDesc, icon: Mail, adminOnly: true },
 			{ href: '/settings/plugins', label: m.settings_plugins, description: m.settings_pluginsDesc, icon: Puzzle, adminOnly: true },
-			{ href: '/admin/plugins', label: m.settings_adminPlugins, description: m.settings_adminPluginsDesc, icon: Server, adminOnly: true }
+			{ href: '/admin/plugins', label: m.settings_adminPlugins, description: m.settings_adminPluginsDesc, icon: Server, operatorOnly: true }
 		]
 	},
 	{
@@ -74,13 +76,14 @@ export const settingsGroups: SettingsGroup[] = [
 /** Groups and links this role should see. Groups left empty disappear. */
 export function visibleSettingsGroups(
 	role: string | null | undefined,
-	groups = settingsGroups
+	groups = settingsGroups,
+	operator = false
 ): SettingsGroup[] {
 	const admin = can(role, 'settings');
 	return groups
 		.map((group) => ({
 			...group,
-			links: group.links.filter((link) => admin || !link.adminOnly)
+			links: group.links.filter((link) => (admin || !link.adminOnly) && (operator || !link.operatorOnly))
 		}))
 		.filter((group) => group.links.length > 0);
 }

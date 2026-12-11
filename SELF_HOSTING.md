@@ -146,6 +146,22 @@ off. Everyone else joins by invitation (Step 5).
 > Create the owner account right away. Until it exists, anyone on your Tailscale
 > network who opens the address could create it instead.
 
+### Instance operators
+
+The owner account is also the server's **instance operator**. Operators can
+install plugins, manage plugin registries, and see backup status for the whole
+server. Being a firm owner or admin is not enough.
+
+To make someone else an operator, open the droplet **Console** and paste,
+with their email:
+
+```sh
+cd /opt/linchpin && docker compose run --rm migrate /app/migrate -db "postgres://linchpin:$(grep '^DB_PASSWORD=' .env | cut -d= -f2)@db:5432/linchpin?sslmode=disable" operator grant person@yourfirm.ca
+```
+
+Use `operator revoke` instead of `operator grant` to remove it. This also works
+if no operator is left.
+
 ## Step 5: Add your staff
 
 Each person needs two things: access to your private network, and a Linchpin

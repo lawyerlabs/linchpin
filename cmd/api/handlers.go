@@ -161,7 +161,9 @@ func decodeJSON(r *http.Request, v interface{}) error {
 	return json.NewDecoder(r.Body).Decode(v)
 }
 
-// RequireInstanceAdmin restricts instance-level administration to current tenant owners/admins.
+// RequireInstanceAdmin restricts installation-wide administration (plugins, registries, backups) to
+// instance operators. Firm roles never qualify: anyone who can create a firm owns it. The flag is read
+// on every request so a revoke takes effect at once.
 func (h *Handlers) RequireInstanceAdmin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		claims, ok := auth.GetClaims(r.Context())
@@ -169,33 +171,19 @@ func (h *Handlers) RequireInstanceAdmin(next http.Handler) http.Handler {
 			respondError(w, http.StatusUnauthorized, "Authentication required")
 			return
 		}
-
-		tenantID := strings.TrimSpace(claims.TenantID)
-		if tenantID == "" {
-			tenantID = strings.TrimSpace(r.Header.Get("X-Tenant-ID"))
-		}
-		if tenantID == "" || h.tenantService == nil {
-			respondError(w, http.StatusForbidden, "Tenant admin context required")
-			return
-		}
-
-		role, err := h.tenantService.GetUserRole(r.Context(), tenantID, claims.UserID)
-		if err != nil {
+		if h.tenantService == nil {
 			respondError(w, http.StatusForbidden, "Access denied")
 			return
 		}
-		if role != tenant.RoleOwner && role != tenant.RoleAdmin {
-			respondError(w, http.StatusForbidden, "Insufficient permissions")
+		user, err := h.tenantService.GetUserByID(r.Context(), claims.UserID)
+		if err != nil || !user.IsActive || !user.IsInstanceOperator {
+			respondError(w, http.StatusForbidden, "Instance operator required")
 			return
 		}
-
-		claims.TenantID = tenantID
-		claims.Role = role
 		next.ServeHTTP(w, r)
 	})
 }
 
-// RequireTenantPermission restricts tenant routes using the caller's current tenant membership.
 func (h *Handlers) RequireTenantPermission(check func(tenant.RolePermissions) bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1190,7 +1178,7 @@ func (h *Handlers) generateRefreshTokenWithClaims(userID string) (string, *auth.
 // @Tags Users
 // @Produce json
 // @Security BearerAuth
-// @Success 200 {object} object{id=string,email=string,name=string,phone=string,jurisdiction=string,license_type=string,license_number=string,created_at=string}
+// @Success 200 {object} object{id=string,email=string,name=string,phone=string,jurisdiction=string,license_type=string,license_number=string,is_instance_operator=boolean,created_at=string}
 // @Failure 401 {object} object{error=string}
 // @Router /me [get]
 func (h *Handlers) GetCurrentUser(w http.ResponseWriter, r *http.Request) {
@@ -1211,14 +1199,15 @@ func (h *Handlers) GetCurrentUser(w http.ResponseWriter, r *http.Request) {
 
 func currentUserJSON(user *tenant.User) map[string]interface{} {
 	return map[string]interface{}{
-		"id":             user.ID,
-		"email":          user.Email,
-		"name":           user.Name,
-		"phone":          user.Phone,
-		"jurisdiction":   user.Jurisdiction,
-		"license_type":   user.LicenseType,
-		"license_number": user.LicenseNumber,
-		"created_at":     user.CreatedAt,
+		"id":                   user.ID,
+		"email":                user.Email,
+		"name":                 user.Name,
+		"phone":                user.Phone,
+		"jurisdiction":         user.Jurisdiction,
+		"license_type":         user.LicenseType,
+		"license_number":       user.LicenseNumber,
+		"is_instance_operator": user.IsInstanceOperator,
+		"created_at":           user.CreatedAt,
 	}
 }
 
@@ -1230,7 +1219,7 @@ func currentUserJSON(user *tenant.User) map[string]interface{} {
 // @Produce json
 // @Security BearerAuth
 // @Param request body tenant.UpdateUserProfileRequest true "Profile fields"
-// @Success 200 {object} object{id=string,email=string,name=string,phone=string,jurisdiction=string,license_type=string,license_number=string,created_at=string}
+// @Success 200 {object} object{id=string,email=string,name=string,phone=string,jurisdiction=string,license_type=string,license_number=string,is_instance_operator=boolean,created_at=string}
 // @Failure 400 {object} object{error=string}
 // @Failure 401 {object} object{error=string}
 // @Router /me [put]

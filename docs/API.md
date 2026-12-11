@@ -769,6 +769,7 @@ Authorization: Bearer <token>
   "jurisdiction": "ON",
   "license_type": "lawyer",
   "license_number": "12345A",
+  "is_instance_operator": false,
   "created_at": "2025-01-01T00:00:00Z"
 }
 ```
@@ -1096,7 +1097,7 @@ GET /admin/backup-status
 Authorization: Bearer <token>
 ```
 
-Reports the health of a self-hosted installation's backups. Like the other admin endpoints, it requires a tenant-scoped access token whose current tenant membership is `owner` or `admin`; other roles get `403`. It is available in practice-only mode too.
+Reports the health of a self-hosted installation's backups. Like the other admin endpoints, it requires an instance operator; everyone else gets `403`. It is available in practice-only mode too.
 
 The API reads the backup service's status file from `BACKUP_STATUS_FILE`. When that setting is unset, or the file is missing, unreadable, not valid JSON or a version other than 1, the response is `not_configured`. Development installs and hosted deployments look like this.
 
@@ -1130,7 +1131,7 @@ Authorization: Bearer <token>
 ```
 
 `POST /admin/plugin-registries` accepts `name`, `url`, and optional `description`.
-Admin registry and plugin endpoints require a tenant-scoped access token whose current tenant membership is `owner` or `admin`; the API rechecks current membership instead of trusting stale role claims.
+Admin endpoints act on the whole installation, so they require an instance operator, not a firm role. Firm owners and admins who are not operators get `403` (`Instance operator required`), and `X-Tenant-ID` makes no difference. The installation's first account is an operator; on upgrade, a server with exactly one firm makes that firm's active owners operators, and a server with several firms starts with none. Grant or revoke with `migrate -db "$DATABASE_URL" operator grant|revoke <email>`. The flag is read on every request, so a revoke takes effect at once.
 
 ### Admin Plugins
 

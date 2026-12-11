@@ -57,7 +57,7 @@ async function mockApi(page: Page) {
     const path = new URL(request.url()).pathname;
     let body: unknown = [];
     if (path.endsWith('/api/v1/me')) {
-      body = { id: 'u1', email: 'test@example.com', name: 'Test User', created_at: '2026-01-01T00:00:00Z' };
+      body = { id: 'u1', email: 'test@example.com', name: 'Test User', is_instance_operator: true, created_at: '2026-01-01T00:00:00Z' };
     } else if (path.endsWith('/api/v1/me/tenants')) {
       body = [{ tenant, role: 'owner', is_default: true }];
     } else if (/\/api\/v1\/tenants\/[\w-]+$/.test(path)) {

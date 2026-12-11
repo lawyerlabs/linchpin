@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -66,7 +67,53 @@ func TestCoreSchemaBuildsPracticeTenant(t *testing.T) {
 		return exists
 	}
 	require.True(t, column(), "002 adds the installation credential column")
-	require.NoError(t, migrateDown(ctx, pool, "../../migrations", 1))
+	require.NoError(t, migrateDown(ctx, pool, "../../migrations", 2))
 	require.False(t, column(), "002 rolls back")
 	require.ErrorContains(t, migrateDown(ctx, pool, "../../migrations", 1), "cannot be migrated down")
+}
+
+// 003 makes owners of a single-firm install its operators, leaves multi-firm installs with none,
+// and `operator grant|revoke` changes the flag by email.
+func TestInstanceOperatorMigrationAndCommand(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		firms int
+		want  bool
+	}{{"single firm keeps its owner", 1, true}, {"multi-firm starts with none", 2, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			pool := setupMigrationTestDB(t)
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			require.NoError(t, ensureMigrationsTable(ctx, pool))
+			require.NoError(t, migrateUp(ctx, pool, "../../migrations", 2))
+
+			_, err := pool.Exec(ctx, `INSERT INTO public.users (id, email, password_hash, name) VALUES
+				('a1111111-1111-1111-1111-111111111111', 'owner@firm.test', 'h', 'Owner'),
+				('a2222222-2222-2222-2222-222222222222', 'staff@firm.test', 'h', 'Staff')`)
+			require.NoError(t, err)
+			for i := 1; i <= tc.firms; i++ {
+				id := fmt.Sprintf("b%d111111-1111-1111-1111-111111111111", i)
+				_, err = pool.Exec(ctx, `INSERT INTO public.tenants (id, name, slug, schema_name) VALUES ($1, 'Firm', $2, $3)`, id, fmt.Sprintf("firm%d", i), fmt.Sprintf("tenant_firm%d", i))
+				require.NoError(t, err)
+				_, err = pool.Exec(ctx, `INSERT INTO public.tenant_users (tenant_id, user_id, role) VALUES ($1, 'a1111111-1111-1111-1111-111111111111', 'owner'), ($1, 'a2222222-2222-2222-2222-222222222222', 'admin')`, id)
+				require.NoError(t, err)
+			}
+			require.NoError(t, migrateUp(ctx, pool, "../../migrations", 0))
+
+			operator := func(email string) bool {
+				var is bool
+				require.NoError(t, pool.QueryRow(ctx, "SELECT is_instance_operator FROM public.users WHERE email = $1", email).Scan(&is))
+				return is
+			}
+			assert.Equal(t, tc.want, operator("owner@firm.test"))
+			assert.False(t, operator("staff@firm.test"), "firm admins are never backfilled")
+
+			require.NoError(t, setInstanceOperator(ctx, pool, []string{"operator", "grant", " STAFF@firm.test "}))
+			assert.True(t, operator("staff@firm.test"))
+			require.NoError(t, setInstanceOperator(ctx, pool, []string{"operator", "revoke", "staff@firm.test"}))
+			assert.False(t, operator("staff@firm.test"))
+			require.ErrorContains(t, setInstanceOperator(ctx, pool, []string{"operator", "grant", "nobody@firm.test"}), "no user")
+			require.ErrorContains(t, setInstanceOperator(ctx, pool, []string{"operator", "promote", "staff@firm.test"}), "usage")
+		})
+	}
 }

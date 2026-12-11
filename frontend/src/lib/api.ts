@@ -1780,6 +1780,7 @@ export interface CurrentUser {
   id: string;
   email: string;
   name: string;
+  is_instance_operator?: boolean;
   phone?: string;
   jurisdiction?: string;
   /** "none", "lawyer" or "paralegal"; empty when never set. */
