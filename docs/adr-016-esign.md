@@ -65,8 +65,10 @@ core.
    placement happens in Linchpin's send dialog or uses Documenso's defaults; there is no Documenso editor.
 3. Linchpin distributes the envelope with `distributionMethod: NONE`, takes each signer's signing URL from the
    response, and emails it through the firm's email settings. Documenso's own emails are switched off per envelope
-   (`meta.emailSettings`), so clients get no "sent using Documenso" footer. Documenso's logo still shows on the
-   signing page; v1 accepts that. Signing is by link only. Embedded signing is out: clients do not use Linchpin, and
+   (all nine `meta.emailSettings` flags false; verified, see the spike note), so clients get no "sent using
+   Documenso" footer. The signing page shows the firm's logo, not Documenso's: the installer sets team branding
+   (logo, company details) and the `hidePoweredBy` claim flag on the unmodified image (verified, see the spike note).
+   Signing is by link only. Embedded signing is out: clients do not use Linchpin, and
    Documenso places embedding on paid plans.
 4. Every 5 minutes, the poll job checks envelopes that are not finished. On completion it saves the signed PDF and the
    audit certificate to the same matter's Files as new files, linked to the original.
@@ -149,7 +151,6 @@ before a user sends.
 The [spike](plans/2026-12-11-esign-spike.md) proved create, send, sign, status, download, cancel and reject through the
 v2 API on Documenso v2.22.0, with fields placed by page and percent, and produced the edge route list.
 
-- Confirm that `meta.emailSettings` suppresses every Documenso email (signed, completed, rejected) before phase 3.
 - Prove it on a real install with edge, firm domain and a phone over mobile data.
 - Confirm the *Electronic Commerce Act* exclusions against the current statute before the send dialog copy ships.
 

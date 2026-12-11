@@ -105,10 +105,26 @@ other tRPC procedure.
    phase 4.
 3. **Branding.** Signing emails carry "This document was sent using Documenso" with Documenso Inc.'s postal address.
    The signing page shows the Documenso logo. With signup disabled, the "Create your account" prompt on the completion
-   page is gone. Removing the footer and logo is a paid feature or a modified image; the ADR says unmodified. Firms
-   must accept this, or we revisit.
+   page is gone. **Resolved without a paid licence or a fork** (follow-up check below).
 4. **Account setup has no API, and signup must be disabled after it** (see above). Phase 6 scripts steps 1–5, then
    restarts Documenso with signup disabled.
+
+## Follow-up: branding check
+
+Run on the same v2.22.0 image, self-host (billing disabled), no licence:
+
+1. `team.settings.update` (tRPC, session cookie, `x-team-id`) with `brandingEnabled: true`, `brandingUrl`,
+   `brandingCompanyDetails`: accepted.
+2. `team.settings.updateBrandingLogo` (multipart, PNG): accepted. The claim check on logos only runs when billing is on.
+3. With branding on, Documenso's emails showed the firm logo and company details and dropped Documenso Inc.'s address,
+   but still said "This document was sent using Documenso".
+4. Setting `{"hidePoweredBy": true}` in the organisation's `OrganisationClaim.flags` (SQL; the admin Claims page also
+   works) removed that line. Emails then had no Documenso mention.
+5. The signing page (phone and desktop, Playwright) showed the firm logo from `/api/branding/logo/team/<id>`, no
+   Documenso text and no "Powered by".
+
+Phase 6 adds steps 1, 2 and 4 to account setup, before signup is disabled. Linchpin still sends the signing email
+itself; this only matters if a firm turns Documenso's emails back on.
 
 ## Other notes
 
@@ -118,11 +134,28 @@ other tRPC procedure.
 - Database size after six small envelopes: 13 MB.
 - The signer page loads about 214 asset files. Expect a few MB per first visit.
 
+## Follow-up: Documenso email switches (same image, fresh install)
+
+Four envelopes, each with two signers, `distributionMethod: NONE`, Mailpit cleared first:
+
+| Envelope | `meta.emailSettings` | Action | Emails received |
+|---|---|---|---|
+| control | defaults (all true) | both signers sign | 1: owner "Signing Complete!" with the Documenso footer |
+| off | all nine flags false | both signers sign | 0 |
+| off | all nine flags false | one signer rejects | 0 |
+| off | all nine flags false | owner cancels | 0 |
+
+The settings go in `meta.emailSettings` on both `envelope/create` and `envelope/distribute`, and GET returns them. The
+email jobs (`send.recipient.signed.email`, `send.document.completed.emails`, `send.signing.rejected.emails`,
+`send.document.cancelled.emails`, `send.document.pending.email`) still run and complete; they send nothing.
+`distributionMethod: NONE` alone stops signer emails but not the owner's completion email, so set every flag false.
+Two-signer envelopes completed normally.
+
 ## Not checked
 
 - A real phone over mobile data (headless Chrome at phone size only).
 - Adobe Reader's view of the signature (self-signed, so expected "unverified").
 - A timestamp server (`NEXT_PRIVATE_SIGNING_TIMESTAMP_AUTHORITY`).
 - DOCX upload (v1 is PDF-only).
-- Envelopes with several signers or signing order.
+- Signing order.
 - Recipient expiry (`expire-recipients-sweep` job exists).

@@ -16,7 +16,7 @@ Two extension mechanisms. Each has one job.
 | Mechanism | Use | Runs |
 |---|---|---|
 | **Module** | Paid or optional capability that touches core data or money (Trust) | In the API process, inside the host's database transaction |
-| **Runtime plugin** | Outbound integrations (CanLII, e-sign, accounting export). Calendar sync is a module ([ADR-015](adr-015-calendar-module.md)) | Existing `internal/plugin` runtime |
+| **Runtime plugin** | Outbound integrations (CanLII, accounting export). Calendar sync ([ADR-015](adr-015-calendar-module.md)) and e-sign ([ADR-016](adr-016-esign.md)) are modules | Existing `internal/plugin` runtime |
 
 Core jurisdiction packs (#143) were dropped after #165 removed Estonia; regulator rules inside a module (such as LSO in ADR-006) remain internal to that module.
 
