@@ -396,9 +396,37 @@ so pick a quiet time.
 The updater locks this installation until it exits. It checks Docker/Compose,
 required secrets, database readiness and at least 1 GiB free disk before downloading
 and pulling a staged release. Allow additional space for your database dump and
-images. A preflight or pull failure leaves the installed release and settings alone.
-Missing secrets now block updates: restore the original values, especially the
-credential-encryption and backup keys; do not generate replacements for lost keys.
+images. A preflight failure changes nothing except the lock file and a new
+receipt in `receipts/`. A pull failure also leaves the installed release and
+settings alone.
+
+**If the update stops with "Required secret ... is missing or empty":**
+
+1. **Stop.** Do not run `install.sh` to fix this. Each run fills any secret that is
+   missing or empty, not only on first setup. Running it on a `.env` that lost a
+   key would create a new key, and old provider keys and backups would then be
+   unreadable. Do not retry the update with a new `.env` either.
+2. **Find the original `.env`.** Look for your secure copy: the one kept with
+   your backups, your operator's records, or a copy from before the problem.
+   Use a copy from before the secret went missing.
+3. **Restore only the missing original values.** Keep the current `.env` and
+   release settings; do not replace them wholesale with an older backup. Before
+   editing `/opt/linchpin/.env`, run `chmod 600 /opt/linchpin/.env` and
+   `chown root:root /opt/linchpin/.env`. In a secure editor, restore the missing
+   values from the original copy without changing other settings.
+4. **Check without printing values.** Run
+   `grep -E '^(DB_PASSWORD|JWT_SECRET|CREDENTIALS_MASTER_KEY|RESTIC_PASSWORD)=.' /opt/linchpin/.env | cut -d= -f1`.
+   All four names should appear. Confirm restored values match the original
+   copy; this command checks presence, not identity or validity. Don't paste
+   the file or its values into chat, tickets, or screenshots.
+5. **Retry the same update.** Preflight checks run before anything else changes.
+   If the key is still missing, stop and escalate.
+
+**If no original copy exists,** stop and escalate to your operator or support
+contact now. Give them only the message above, not the `.env` contents. Do not
+replace the secret yourself. A replacement cannot decrypt the old data. If
+`RESTIC_PASSWORD` is the missing key, the encrypted backups can't be opened
+without the original password. Your firm's password manager may hold it.
 
 The old API stops before a separate migration runs. Only a successful migration
 permits API/frontend startup; exactly one running API container is required.
@@ -464,7 +492,8 @@ tailnet, with no host ports exposed. Uploaded files live in the
   `sha256sum -c --ignore-missing SHA256SUMS`.
 - **Secrets:** the installer generates `DB_PASSWORD`, `JWT_SECRET`,
   `CREDENTIALS_MASTER_KEY` and `RESTIC_PASSWORD` in `.env` when missing and never
-  replaces an existing value. The updater requires all four to exist. `RESTIC_PASSWORD` is printed once, in the run that
+  replaces an existing value. The updater never generates secrets; it refuses to
+  run unless all four exist. `RESTIC_PASSWORD` is printed once, in the run that
   creates it. `CREDENTIALS_MASTER_KEY` encrypts saved provider keys; the backups
   include `.env` for that reason.
 - **Backups:** the `backup` service runs the

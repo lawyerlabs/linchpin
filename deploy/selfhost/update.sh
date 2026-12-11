@@ -131,6 +131,8 @@ step=preflight-docker
 docker info >/dev/null 2>&1 || fail "Docker is not usable."
 step=preflight-compose
 docker compose version >/dev/null 2>&1 || fail "Docker Compose is not usable."
+# Only install.sh creates secrets. This updater refuses to run without them, and never
+# generates a replacement: a new key cannot decrypt old provider keys or backups.
 for key in DB_PASSWORD JWT_SECRET CREDENTIALS_MASTER_KEY RESTIC_PASSWORD; do
   step=preflight-secret
   value=$(sed -n "s/^$key=//p" .env)
