@@ -100,7 +100,6 @@ test.describe("Demo Settings", () => {
       "/settings/audit",
       "/settings/email",
       "/settings/plugins",
-      "/admin/plugins",
       "/settings/security",
       "/settings/api-access",
     ];

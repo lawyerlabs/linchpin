@@ -626,6 +626,7 @@
   "practiceOnboarding_sampleTasksFailed": "We could not confirm that the starter's tasks were added to the sample matter; they may or may not be there. Check the sample before applying the starter again.",
   "plugins_title": "Plugin Marketplace",
   "plugins_subtitle": "Manage plugins and registries for your Linchpin instance",
+  "plugins_operatorOnly": "Only instance operators can manage plugins",
   "plugins_searchPlugins": "Search Plugins",
   "plugins_installFromUrl": "+ Install from URL",
   "plugins_installedPlugins": "Installed Plugins",

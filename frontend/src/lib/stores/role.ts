@@ -5,6 +5,8 @@ import { can, type Permission } from '#lib/utils/permissions.ts';
 
 /** The signed-in person's role in the tenant on screen, or null while unknown. */
 export const tenantRole = writable<string | null>(null);
+/** Whether the signed-in user may administer instance-wide plugins. */
+export const instanceOperator = writable(false);
 
 /** `$canWrite('contacts')` tells a screen whether to offer a kind of change. */
 export const canWrite = derived(tenantRole, (role) => (permission: Permission) => can(role, permission));
@@ -58,6 +60,7 @@ export async function loadTenantRole(tenantId: string | null): Promise<void> {
 
 /** Forget the cached memberships, for example after signing out. */
 export function resetTenantRole(): void {
+	instanceOperator.set(false);
 	targetTenant = null;
 	tenantDisplayName.set(null);
 	tenantMatterLabels.set(getMatterLabels(null));

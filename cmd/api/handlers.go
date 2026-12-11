@@ -45,6 +45,7 @@ import (
 
 // Handlers contains all HTTP handlers
 type Handlers struct {
+	config                   *Config
 	agentMembers             *tenant.GORMRepository
 	chatHistory              *ai.History
 	moduleDB                 *gorm.DB
@@ -1271,7 +1272,7 @@ func (h *Handlers) generateRefreshTokenWithClaims(userID string) (string, *auth.
 // @Tags Users
 // @Produce json
 // @Security BearerAuth
-// @Success 200 {object} object{id=string,email=string,name=string,phone=string,jurisdiction=string,license_type=string,license_number=string,created_at=string}
+// @Success 200 {object} object{id=string,email=string,name=string,phone=string,jurisdiction=string,license_type=string,license_number=string,is_instance_operator=bool,created_at=string}
 // @Failure 401 {object} object{error=string}
 // @Router /me [get]
 func (h *Handlers) GetCurrentUser(w http.ResponseWriter, r *http.Request) {
@@ -1287,19 +1288,20 @@ func (h *Handlers) GetCurrentUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	respondJSON(w, http.StatusOK, currentUserJSON(user))
+	respondJSON(w, http.StatusOK, currentUserJSON(user, h.isInstanceOperator(r, h.config, claims)))
 }
 
-func currentUserJSON(user *tenant.User) map[string]interface{} {
+func currentUserJSON(user *tenant.User, isInstanceOperator bool) map[string]interface{} {
 	return map[string]interface{}{
-		"id":             user.ID,
-		"email":          user.Email,
-		"name":           user.Name,
-		"phone":          user.Phone,
-		"jurisdiction":   user.Jurisdiction,
-		"license_type":   user.LicenseType,
-		"license_number": user.LicenseNumber,
-		"created_at":     user.CreatedAt,
+		"id":                   user.ID,
+		"email":                user.Email,
+		"name":                 user.Name,
+		"phone":                user.Phone,
+		"jurisdiction":         user.Jurisdiction,
+		"license_type":         user.LicenseType,
+		"license_number":       user.LicenseNumber,
+		"is_instance_operator": isInstanceOperator,
+		"created_at":           user.CreatedAt,
 	}
 }
 
@@ -1311,7 +1313,7 @@ func currentUserJSON(user *tenant.User) map[string]interface{} {
 // @Produce json
 // @Security BearerAuth
 // @Param request body tenant.UpdateUserProfileRequest true "Profile fields"
-// @Success 200 {object} object{id=string,email=string,name=string,phone=string,jurisdiction=string,license_type=string,license_number=string,created_at=string}
+// @Success 200 {object} object{id=string,email=string,name=string,phone=string,jurisdiction=string,license_type=string,license_number=string,is_instance_operator=bool,created_at=string}
 // @Failure 400 {object} object{error=string}
 // @Failure 401 {object} object{error=string}
 // @Router /me [put]
@@ -1338,7 +1340,7 @@ func (h *Handlers) UpdateCurrentUser(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusInternalServerError, "Failed to update profile")
 		return
 	}
-	respondJSON(w, http.StatusOK, currentUserJSON(user))
+	respondJSON(w, http.StatusOK, currentUserJSON(user, h.isInstanceOperator(r, h.config, claims)))
 }
 
 // ListMyTenants returns all tenants the current user belongs to

@@ -11,9 +11,6 @@ const dialogs = [
 		await drawer.locator('.tenant-selector button').first().press('Enter');
 		await page.getByRole('menuitem', { name: /create organization/i }).press('Enter');
 	} },
-	{ route: '/admin/plugins', name: 'Install Plugin from URL', open: async (page: Page) => {
-		await page.getByRole('main').getByRole('button', { name: /install from url/i }).first().press('Enter');
-	} }
 ];
 
 for (const { route, name, open } of dialogs) {

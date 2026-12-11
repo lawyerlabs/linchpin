@@ -424,7 +424,7 @@ func buildInstalledAPIApplication(ctx context.Context, cfg *Config, pgxPool *pgx
 		chatHistory = &ai.History{DB: taskDB}
 	}
 	// Create handlers
-	handlers := &Handlers{chatHistory: chatHistory, licensing: licensing, unlock: licensing.Unlock(), moduleDB: taskDB,
+	handlers := &Handlers{config: cfg, chatHistory: chatHistory, licensing: licensing, unlock: licensing.Unlock(), moduleDB: taskDB,
 		agentMembers:             tenant.NewGORMRepository(taskDB),
 		taskRepo:                 taskRepo,
 		taskSearch:               taskRepo,
@@ -582,6 +582,7 @@ func resolveAllowedOrigins(raw string, production bool) ([]string, error) {
 }
 
 func setupRouter(cfg *Config, h *Handlers, tokenService *auth.TokenService) *chi.Mux {
+	h.config = cfg
 	r := chi.NewRouter()
 
 	// Middleware

@@ -1736,6 +1736,28 @@ func TestGetCurrentUser(t *testing.T) {
 			},
 		},
 		{
+			name:       "active listed instance operator",
+			claims:     &auth.Claims{UserID: "operator-1", Email: "operator@example.com"},
+			wantStatus: http.StatusOK,
+			setupMock: func(m *mockTenantRepository) {
+				m.addTestUser("operator-1", "operator@example.com", "Operator", "password123", true)
+			},
+			checkResponse: func(t *testing.T, resp map[string]interface{}) {
+				assert.Equal(t, true, resp["is_instance_operator"])
+			},
+		},
+		{
+			name:       "non-operator",
+			claims:     &auth.Claims{UserID: "user-2", Email: "user2@example.com"},
+			wantStatus: http.StatusOK,
+			setupMock: func(m *mockTenantRepository) {
+				m.addTestUser("user-2", "user2@example.com", "User", "password123", true)
+			},
+			checkResponse: func(t *testing.T, resp map[string]interface{}) {
+				assert.Equal(t, false, resp["is_instance_operator"])
+			},
+		},
+		{
 			name:           "unauthenticated request",
 			claims:         nil,
 			wantStatus:     http.StatusUnauthorized,
@@ -1755,6 +1777,7 @@ func TestGetCurrentUser(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			h, repo := setupAuthTestHandlers()
+			h.config = &Config{InstanceOperatorUserIDs: []string{"operator-1"}}
 
 			if tt.setupMock != nil {
 				tt.setupMock(repo)

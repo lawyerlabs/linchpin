@@ -7,7 +7,7 @@
 	import { aiEnabled } from '#lib/stores/ai.ts';
 	import { readableModules, writableModules } from '#lib/stores/moduleWrite.ts';
 	import { authStore, isAuthenticated as authState } from '#lib/stores/auth.ts';
-	import { loadTenantRole, resetTenantRole, tenantMatterLabels, tenantRole } from '#lib/stores/role.ts';
+	import { instanceOperator, loadTenantRole, resetTenantRole, tenantMatterLabels, tenantRole } from '#lib/stores/role.ts';
 	import BackupHealthBanner from '#lib/components/BackupHealthBanner.svelte';
 	import ConfirmHost from '#lib/components/ConfirmHost.svelte';
 	import { pluginManager, type PluginNavigationItem } from '#lib/plugins/index.ts';
@@ -43,8 +43,26 @@
 	let addons = $state<Awaited<ReturnType<typeof api.listModules>>>([]);
 	const assistantModule = $derived(addons.find((module) => module.id === 'assistant'));
 	const routeModule = $derived(/^\/modules\/([^/]+)/.exec(page.url.pathname)?.[1] ?? (/^\/finance(\/|$)/.test(page.url.pathname) ? 'finance' : (/^\/calendar(\/|$)/.test(page.url.pathname) ? 'calendar' : undefined)));
-	let nav = $derived(buildNavigation(pluginNavItems, () => $tenantMatterLabels.plural, addons));
+	let nav = $derived(buildNavigation(pluginNavItems, () => $tenantMatterLabels.plural, addons, $instanceOperator));
 	let sidebarOpen = $state(true);
+	let operatorUserID = $state<string | null>(null);
+	let operatorRequest = 0;
+	$effect(() => {
+		const request = ++operatorRequest;
+		const accessToken = $authStore.accessToken;
+		operatorUserID = null;
+		instanceOperator.set(false);
+		if (!isAuthenticated) {
+			return;
+		}
+		void api.getCurrentUser().then((user) => {
+			if (request !== operatorRequest || accessToken !== $authStore.accessToken) return;
+			operatorUserID = user.id;
+			instanceOperator.set(user.is_instance_operator === true);
+		}).catch(() => {
+			if (request === operatorRequest && accessToken === $authStore.accessToken) instanceOperator.set(false);
+		});
+	});
 
 	const tenantParam = $derived(page.url.searchParams.get('tenant'));
 	$effect(() => {
@@ -137,6 +155,8 @@
 	}
 
 	function handleLogout() {
+		operatorUserID = null;
+		instanceOperator.set(false);
 		api.logout();
 		pluginManager.clear();
 		resetTenantRole();

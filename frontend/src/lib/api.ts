@@ -1785,6 +1785,7 @@ export interface CurrentUser {
   /** "none", "lawyer" or "paralegal"; empty when never set. */
   license_type?: string;
   license_number?: string;
+  is_instance_operator?: boolean;
   created_at: string;
 }
 

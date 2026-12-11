@@ -769,6 +769,7 @@ Authorization: Bearer <token>
   "jurisdiction": "ON",
   "license_type": "lawyer",
   "license_number": "12345A",
+  "is_instance_operator": false,
   "created_at": "2025-01-01T00:00:00Z"
 }
 ```
