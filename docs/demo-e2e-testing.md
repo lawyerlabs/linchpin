@@ -39,6 +39,34 @@ export PUBLIC_API_URL=http://localhost:8080
 export DEMO_RESET_SECRET=test-demo-secret
 ```
 
+### Instance Operator Plugin Branch
+
+`e2e/demo/plugins-settings.spec.ts` toggles a tenant plugin, then opens `/admin/plugins`. What that
+admin half asserts depends on whether the API lists the demo users in `INSTANCE_OPERATOR_USER_IDS`:
+
+- Leave `EXPECT_INSTANCE_OPERATOR` unset when the API configures no instance operators, including the
+  hosted public demo. The spec asserts the admin plugin and registry reads return `403 Instance
+  operator access required`, the plugin permissions read still returns `200`, and the page shows the
+  destructive operator error. It makes no instance-wide administrative mutation.
+- Set `EXPECT_INSTANCE_OPERATOR=true` when the API names the demo users as operators, as the sharded
+  local CI job and `scripts/test-demo-loop.sh` do. The spec asserts `200` plugin, registry and
+  permissions responses, then installs and uninstalls a plugin.
+
+Using the local database and API environment configured above, start the API from the repository
+root with the operator setting explicitly removed:
+
+```bash
+env -u INSTANCE_OPERATOR_USER_IDS DEMO_MODE=true DEMO_RESET_SECRET=test-demo-secret go run ./cmd/api
+```
+
+Then run the denial branch from `frontend/` (tenant plugin toggles still mutate demo data):
+
+```bash
+env -u EXPECT_INSTANCE_OPERATOR CI=true BASE_URL=http://localhost:5173 PUBLIC_API_URL=http://localhost:8080 \
+  DEMO_RESET_SECRET=test-demo-secret \
+  bunx playwright test --config=playwright.demo.config.ts --project=demo-chromium e2e/demo/plugins-settings.spec.ts
+```
+
 ## Commands
 
 Run commands from `frontend/`.
@@ -139,8 +167,13 @@ CI=true \
 BASE_URL=http://localhost:5173 \
 PUBLIC_API_URL=http://localhost:8080 \
 DEMO_RESET_SECRET=test-demo-secret \
+EXPECT_INSTANCE_OPERATOR=true \
 bunx playwright test --config=playwright.demo.config.ts --project=demo-chromium --shard=<shard>/4
 ```
+
+The sharded job sets `EXPECT_INSTANCE_OPERATOR=true` because its API names the demo users as
+instance operators. The hosted `e2e-demo` job leaves the flag unset, so the plugins spec takes the
+no-operator denial branch there.
 
 The separate `e2e-demo` job targets an externally hosted demo and remains optional/informational (`continue-on-error: true`) because it only runs when hosted demo URLs and secrets are explicitly configured.
 

@@ -64,6 +64,8 @@ type Config struct {
 	Passkeys passkey.Config
 	// BackupStatusFile is the self-host backup status file; empty means backups are not reported.
 	BackupStatusFile string
+	// InstanceOperatorUserIDs lists the users who may administer instance-wide plugins. Empty means nobody.
+	InstanceOperatorUserIDs []string
 }
 
 // PasswordResetConfig controls optional password reset token email delivery.
@@ -523,6 +525,8 @@ func loadConfig() *Config {
 		ClientIP:       clientIP,
 		// Read-only status written by the self-host backup service; unset on other installs.
 		BackupStatusFile: strings.TrimSpace(os.Getenv("BACKUP_STATUS_FILE")),
+		// Never inferred from firm roles: any user can create a firm and own it.
+		InstanceOperatorUserIDs: parseInstanceOperatorUserIDs(os.Getenv("INSTANCE_OPERATOR_USER_IDS")),
 		PasswordReset: PasswordResetConfig{
 			BaseURL:     strings.TrimSpace(os.Getenv("PASSWORD_RESET_BASE_URL")),
 			ExposeToken: os.Getenv("PASSWORD_RESET_EXPOSE_TOKEN") == "true",
@@ -692,26 +696,32 @@ func setupRouter(cfg *Config, h *Handlers, tokenService *auth.TokenService) *chi
 
 			// Admin routes (instance-level administration)
 			r.Route("/admin", func(r chi.Router) {
-				r.Use(h.RequireInstanceAdmin)
-				r.Get("/backup-status", h.GetBackupStatus)
+				// Backups belong to the firm's own server, so its current owner or admin may read them.
+				r.With(h.RequireTenantAdmin).Get("/backup-status", h.GetBackupStatus)
+				// Reference data that firm admins need to review a plugin's requested permissions.
+				r.With(h.requireInstanceOperatorOrTenantAdmin(cfg)).Get("/plugins/permissions", h.GetAllPermissions)
 
-				// Plugin Registries
-				r.Get("/plugin-registries", h.ListPluginRegistries)
-				r.Post("/plugin-registries", h.AddPluginRegistry)
-				r.Delete("/plugin-registries/{id}", h.RemovePluginRegistry)
-				r.Post("/plugin-registries/{id}/sync", h.SyncPluginRegistry)
+				// Registries and installs affect every firm on the instance.
+				r.Group(func(r chi.Router) {
+					r.Use(h.requireInstanceOperator(cfg))
 
-				// Plugin Management
-				r.Get("/plugins", h.ListPlugins)
-				r.Get("/plugins/search", h.SearchPlugins)
-				r.Get("/plugins/permissions", h.GetAllPermissions)
-				r.Post("/plugins/install", h.InstallPlugin)
-				r.Get("/plugins/{id}", h.GetPlugin)
-				r.Delete("/plugins/{id}", h.UninstallPlugin)
-				r.Post("/plugins/{id}/enable", h.EnablePlugin)
-				r.Post("/plugins/{id}/disable", h.DisablePlugin)
-				r.Get("/plugins/{id}/runtime", h.GetPluginRuntimeStatus)
-				r.Post("/plugins/{id}/runtime/restart", h.RestartPluginRuntime)
+					// Plugin Registries
+					r.Get("/plugin-registries", h.ListPluginRegistries)
+					r.Post("/plugin-registries", h.AddPluginRegistry)
+					r.Delete("/plugin-registries/{id}", h.RemovePluginRegistry)
+					r.Post("/plugin-registries/{id}/sync", h.SyncPluginRegistry)
+
+					// Plugin Management
+					r.Get("/plugins", h.ListPlugins)
+					r.Get("/plugins/search", h.SearchPlugins)
+					r.Post("/plugins/install", h.InstallPlugin)
+					r.Get("/plugins/{id}", h.GetPlugin)
+					r.Delete("/plugins/{id}", h.UninstallPlugin)
+					r.Post("/plugins/{id}/enable", h.EnablePlugin)
+					r.Post("/plugins/{id}/disable", h.DisablePlugin)
+					r.Get("/plugins/{id}/runtime", h.GetPluginRuntimeStatus)
+					r.Post("/plugins/{id}/runtime/restart", h.RestartPluginRuntime)
+				})
 			})
 
 			// Tenant-scoped routes

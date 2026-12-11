@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -161,8 +162,9 @@ func decodeJSON(r *http.Request, v interface{}) error {
 	return json.NewDecoder(r.Body).Decode(v)
 }
 
-// RequireInstanceAdmin restricts instance-level administration to current tenant owners/admins.
-func (h *Handlers) RequireInstanceAdmin(next http.Handler) http.Handler {
+// RequireTenantAdmin restricts a route that has no tenant in its path to callers whose current
+// membership in claims.TenantID or X-Tenant-ID is owner or admin.
+func (h *Handlers) RequireTenantAdmin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		claims, ok := auth.GetClaims(r.Context())
 		if !ok {
@@ -193,6 +195,85 @@ func (h *Handlers) RequireInstanceAdmin(next http.Handler) http.Handler {
 		claims.Role = role
 		next.ServeHTTP(w, r)
 	})
+}
+
+// parseInstanceOperatorUserIDs reads the comma-separated INSTANCE_OPERATOR_USER_IDS setting.
+func parseInstanceOperatorUserIDs(raw string) []string {
+	var ids []string
+	seen := map[string]bool{}
+	for _, part := range strings.Split(raw, ",") {
+		id := strings.TrimSpace(part)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		ids = append(ids, id)
+	}
+	return ids
+}
+
+// isInstanceOperator reports whether the caller is a listed, active instance operator.
+// Operators come only from configuration: a firm role, even owner of a firm the caller created, never counts.
+func (h *Handlers) isInstanceOperator(r *http.Request, cfg *Config, claims *auth.Claims) bool {
+	if cfg == nil || claims.Role == auth.RoleAgent {
+		return false
+	}
+	userID := strings.TrimSpace(claims.UserID)
+	if userID == "" || !slices.Contains(cfg.InstanceOperatorUserIDs, userID) {
+		return false
+	}
+	if h.tenantService == nil {
+		return false
+	}
+	user, err := h.tenantService.GetUserByID(r.Context(), userID)
+	return err == nil && user != nil && user.IsActive
+}
+
+// requireInstanceOperator restricts instance-wide administration, such as plugin registries and
+// plugin installs, to users named in INSTANCE_OPERATOR_USER_IDS. With no operators configured it denies everyone.
+func (h *Handlers) requireInstanceOperator(cfg *Config) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			claims, ok := auth.GetClaims(r.Context())
+			if !ok || strings.TrimSpace(claims.UserID) == "" {
+				respondError(w, http.StatusUnauthorized, "Authentication required")
+				return
+			}
+			if !h.isInstanceOperator(r, cfg, claims) {
+				if cfg != nil && slices.Contains(cfg.InstanceOperatorUserIDs, strings.TrimSpace(claims.UserID)) {
+					respondError(w, http.StatusForbidden, "Access denied")
+					return
+				}
+				respondError(w, http.StatusForbidden, "Instance operator access required")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// requireInstanceOperatorOrTenantAdmin lets read-only reference data reach both instance operators
+// and firm owners or admins.
+func (h *Handlers) requireInstanceOperatorOrTenantAdmin(cfg *Config) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		tenantAdmin := h.RequireTenantAdmin(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			claims, ok := auth.GetClaims(r.Context())
+			if !ok {
+				respondError(w, http.StatusUnauthorized, "Authentication required")
+				return
+			}
+			if claims.Role == auth.RoleAgent {
+				respondError(w, http.StatusForbidden, "Access denied")
+				return
+			}
+			if h.isInstanceOperator(r, cfg, claims) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			tenantAdmin.ServeHTTP(w, r)
+		})
+	}
 }
 
 // RequireTenantPermission restricts tenant routes using the caller's current tenant membership.
