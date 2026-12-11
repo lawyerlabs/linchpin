@@ -78,6 +78,18 @@ func runMigrationCLI(ctx context.Context, args []string, getenv func(string) str
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
+	if flags.NArg() > 0 {
+		// The operator command never migrates, so migration flags would be silently ignored.
+		var migrationFlag string
+		flags.Visit(func(f *flag.Flag) {
+			if f.Name != "db" {
+				migrationFlag = f.Name
+			}
+		})
+		if migrationFlag != "" {
+			return fmt.Errorf("-%s cannot be combined with the operator command", migrationFlag)
+		}
+	}
 
 	// Get database URL
 	databaseURL := *dbURL

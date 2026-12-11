@@ -1,5 +1,6 @@
 import { writable } from 'svelte/store';
 import { api } from '#lib/api.ts';
+import { authStore } from '#lib/stores/auth.ts';
 
 /** Whether the signed-in person may use instance-wide administration. */
 export const instanceOperator = writable(false);
@@ -23,3 +24,13 @@ export function resetInstanceOperator(): void {
 	request = null;
 	instanceOperator.set(false);
 }
+
+// A new sign-in gets a new refresh token (access-token refresh keeps it), so a session switch
+// without a sign-out still drops the previous person's flag and any in-flight answer.
+let session: string | null = null;
+authStore.subscribe(({ refreshToken }) => {
+	if (refreshToken === session) return;
+	session = refreshToken;
+	resetInstanceOperator();
+	if (refreshToken) void loadInstanceOperator();
+});

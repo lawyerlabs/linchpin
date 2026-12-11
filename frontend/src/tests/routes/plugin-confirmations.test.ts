@@ -12,7 +12,8 @@ const mockApi = vi.hoisted(() => ({
 	removePluginRegistry: vi.fn(),
 	listTenantPlugins: vi.fn(),
 	disableTenantPlugin: vi.fn(),
-	enableTenantPlugin: vi.fn()
+	enableTenantPlugin: vi.fn(),
+	getCurrentUser: vi.fn(async () => ({ is_instance_operator: true }))
 }));
 vi.mock('#lib/api.ts', () => ({ api: mockApi }));
 
@@ -111,4 +112,14 @@ it('settings success flash keeps a newer message when an older timer would have 
 	} finally {
 		vi.useRealTimers();
 	}
+});
+
+it('admin plugins page makes no admin request for a non-operator', async () => {
+	const { resetInstanceOperator } = await import('#lib/stores/instanceOperator.ts');
+	resetInstanceOperator();
+	mockApi.getCurrentUser.mockResolvedValueOnce({ is_instance_operator: false });
+	render(AdminPlugins);
+	expect(await screen.findByText(/Only an instance operator/)).toBeTruthy();
+	expect(mockApi.listPlugins).not.toHaveBeenCalled();
+	resetInstanceOperator();
 });

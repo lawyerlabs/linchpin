@@ -504,6 +504,13 @@ func TestRunMigrationCLIErrorBranchesUnit(t *testing.T) {
 		}
 	})
 
+	t.Run("operator command rejects migration flags", func(t *testing.T) {
+		err := runMigrationCLI(context.Background(), []string{"-direction", "down", "operator", "grant", "a@example.com"}, func(string) string { return "postgres://unit" })
+		if err == nil || !strings.Contains(err.Error(), "-direction cannot be combined") {
+			t.Fatalf("expected flag conflict, got %v", err)
+		}
+	})
+
 	t.Run("ping error closes pool", func(t *testing.T) {
 		pool := newFakeMigrationPool(nil)
 		pool.pingErr = errors.New("ping failed")

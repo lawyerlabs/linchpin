@@ -647,6 +647,7 @@
   "plugins_byAuthor": "By {author}",
   "plugins_installedOn": "Installed {date}",
   "plugins_permissions": "Permissions:",
+  "plugins_operatorRequired": "Only an instance operator can manage plugins. Ask whoever runs this server.",
   "plugins_morePermissions": "+{count} more",
   "plugins_official": "Official",
   "plugins_active": "Active",

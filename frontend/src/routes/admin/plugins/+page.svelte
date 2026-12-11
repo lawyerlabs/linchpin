@@ -19,6 +19,8 @@
 		type PermissionRisk
 	} from '#lib/api.ts';
 	import * as m from '#lib/paraglide/messages.js';
+	import { instanceOperator, loadInstanceOperator } from '#lib/stores/instanceOperator.ts';
+	import { get } from 'svelte/store';
 	import SkeletonRows from '#lib/components/SkeletonRows.svelte';
 	import SettingsPageFrame from '#lib/components/settings/SettingsPageFrame.svelte';
 	import SettingsPageHeader from '#lib/components/settings/SettingsPageHeader.svelte';
@@ -57,7 +59,12 @@
 	let activeTab = $state<'installed' | 'registries'>('installed');
 
 	$effect(() => {
-		loadData();
+		// Hidden nav is not a guard: check before any admin request.
+		loadInstanceOperator().then(() => {
+			if (get(instanceOperator)) return loadData();
+			error = m.plugins_operatorRequired();
+			isLoading = false;
+		});
 	});
 
 	async function loadData() {
