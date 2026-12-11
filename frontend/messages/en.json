@@ -1354,6 +1354,8 @@
   "onb_primaryAreaHelp": "The area most of your matters fall under.",
   "onb_otherAreas": "Other areas you handle (optional)",
   "onb_skipLater": "I'll finish this later",
+  "onb_laterNotice": "Firm setup is not finished. What you entered is saved.",
+  "onb_resumeSetup": "Resume setup",
   "onb_sampleBody": "We'll create a sample client file with a task board so you can see how Linchpin works.",
   "onb_openSample": "Open my sample matter",
   "onb_finishWithoutSample": "Finish without a sample",
