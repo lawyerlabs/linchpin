@@ -77,7 +77,7 @@ func (s *Service) create(ctx context.Context, schema, tenantID, userID string, r
 	if inv.IssueDate.IsZero() {
 		inv.IssueDate = now
 	}
-	inv.IssueDate = calendarDay(inv.IssueDate)
+	inv.IssueDate = accounting.CalendarDay(inv.IssueDate)
 	if inv.DueDate.IsZero() {
 		days, err := s.paymentTermsDays(ctx, schema, tenantID, inv.ContactID)
 		if err != nil {
@@ -85,7 +85,7 @@ func (s *Service) create(ctx context.Context, schema, tenantID, userID string, r
 		}
 		inv.DueDate = inv.IssueDate.AddDate(0, 0, days)
 	}
-	inv.DueDate = calendarDay(inv.DueDate)
+	inv.DueDate = accounting.CalendarDay(inv.DueDate)
 	if inv.Currency == "" {
 		settings, err := s.ledger.GetSettings(ctx, schema, tenantID)
 		if err != nil {
@@ -288,15 +288,9 @@ func statusAfterPayment(inv *Invoice, paid decimal.Decimal) InvoiceStatus {
 		return StatusPaid
 	case paid.IsPositive():
 		return StatusPartiallyPaid
-	case calendarDay(time.Now()).After(inv.DueDate):
+	case accounting.CalendarDay(time.Now()).After(inv.DueDate):
 		return StatusOverdue
 	default:
 		return StatusSent
 	}
-}
-
-// calendarDay keeps the date as given and drops the time, so a date means the same day everywhere.
-func calendarDay(t time.Time) time.Time {
-	y, m, d := t.Date()
-	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
