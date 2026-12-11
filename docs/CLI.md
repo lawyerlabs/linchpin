@@ -35,7 +35,7 @@ Before changing `cmd/oa`, run the focused CLI-only gate:
 make test-cli-coverage
 ```
 
-The focused target writes `coverage-cli.out`, fails if any `cmd/oa` function is below 100.0%, and is cleaned by `make clean`.
+The focused target writes `coverage-cli.out`, fails if any executable `cmd/oa` statement is uncovered, and is cleaned by `make clean`.
 
 
 ## Finance ledger and bank statements
