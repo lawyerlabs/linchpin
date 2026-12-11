@@ -6,8 +6,10 @@ package modules
 
 import module1 "github.com/lawyerlabs/linchpin/ee/assistant"
 import module2 "github.com/lawyerlabs/linchpin/ee/finance"
+import module3 "github.com/lawyerlabs/linchpin/ee/calendar"
 
 func init() {
 	module1.Register(Installed)
 	module2.Register(Installed)
+	module3.Register(Installed)
 }

@@ -1,0 +1,1 @@
+-- Shared public migrations for calendar module (empty for now).

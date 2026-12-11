@@ -261,7 +261,7 @@ jobs:
         id: changes
         run: |
           if [ "${{ github.event_name }}" != pull_request ] || git diff --name-only HEAD^1 HEAD |
-            grep -qE '^(Dockerfile|frontend/(Dockerfile|\.dockerignore|package\.json|bun\.lock|bunfig\.toml|patches/)|ee/finance/frontend/|go\.(mod|sum)$|\.github/workflows/ci\.yml$)'; then
+            grep -qE '^(Dockerfile|frontend/(Dockerfile|\.dockerignore|package\.json|bun\.lock|bunfig\.toml|patches/)|ee/(finance|calendar)/frontend/|go\.(mod|sum)$|\.github/workflows/ci\.yml$)'; then
             echo build=true >> "$GITHUB_OUTPUT"
           else
             echo "No Dockerfile, dependency or workflow changes; skipping the image builds."

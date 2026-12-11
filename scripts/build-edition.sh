@@ -25,13 +25,15 @@ if [ "$edition" = ee ]; then
 	# The SIL OFL requires its text to travel with the Newsreader fonts embedded in the finance PDFs.
 	cp ee/finance/internal/pdf/fonts/OFL.txt "$out/LICENSE-FONT-NEWSREADER"
 	# Module SQL is also embedded in the binary; these copies are for audit, not for applying.
-	for m in finance assistant; do
+	for m in finance assistant calendar; do
 		mkdir -p "$out/modules/$m"
 		cp ee/$m/migrations/*.sql "$out/modules/$m/"
 	done
-	# Finance's shared (public) SQL, prefixed so it cannot collide with its per-firm files.
-	for f in ee/finance/public/*.sql; do
-		cp "$f" "$out/modules/finance/public-$(basename "$f")"
+	# Shared (public) SQL of finance and calendar, prefixed so it cannot collide with per-firm files.
+	for m in finance calendar; do
+		for f in ee/$m/public/*.sql; do
+			cp "$f" "$out/modules/$m/public-$(basename "$f")"
+		done
 	done
 	printf '%s\n' ee > "$out/EDITION"
 	sum_files="$sum_files EDITION LICENSE-EE LICENSE-FONT-NEWSREADER modules/*/*.sql"

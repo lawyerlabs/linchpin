@@ -41,4 +41,19 @@ describe('navigation (ADR-009)', () => {
 		expect(hrefs.indexOf('/plugins/time')).toBeGreaterThan(hrefs.indexOf('/files'));
 		expect(hrefs.indexOf('/plugins/time')).toBeLessThan(hrefs.indexOf('/settings'));
 	});
+
+	it('includes calendar in practice links immediately after workflows when calendar module entitlement is present, without duplicate addon group', () => {
+		const nav = buildNavigation([], () => 'Matters', [{ id: 'calendar', navigation: null }, { id: 'other', navigation: [{ path: '/modules/other', label: 'Other' }] }]);
+		const practiceHrefs = nav.practice.map(link => link.href);
+		expect(practiceHrefs).toEqual(['/dashboard', '/matters', '/boards', '/calendar', '/contacts', '/files']);
+		expect(nav.addons.map(g => g.id)).toEqual(['other']);
+		expect(navigationLinks(nav).filter(l => l.href === '/calendar')).toHaveLength(1);
+	});
+
+	it('omits calendar from practice links and search when calendar module entitlement is absent', () => {
+		const nav = buildNavigation([], () => 'Matters', [{ id: 'other', navigation: [{ path: '/modules/other', label: 'Other' }] }]);
+		const practiceHrefs = nav.practice.map(link => link.href);
+		expect(practiceHrefs).not.toContain('/calendar');
+		expect(navigationLinks(nav).map(l => l.href)).not.toContain('/calendar');
+	});
 });

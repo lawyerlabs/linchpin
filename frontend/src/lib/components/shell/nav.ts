@@ -8,6 +8,7 @@ import Settings from '@lucide/svelte/icons/settings';
 import SquareKanban from '@lucide/svelte/icons/square-kanban';
 import Users from '@lucide/svelte/icons/users';
 import Box from '@lucide/svelte/icons/box';
+import Calendar from '@lucide/svelte/icons/calendar';
 import * as m from '#lib/paraglide/messages.js';
 
 export type NavLink = {
@@ -69,9 +70,12 @@ export const settingsGroup: NavGroup = {
 };
 
 export function buildNavigation(pluginNavItems: PluginNavigationItem[], matterLabel: () => string, addons: {id: string; navigation: {path: string; label: string}[] | null}[] = []): Navigation {
+	const hasCalendar = addons.some(module => module.id === 'calendar');
 	return {
-		practice: practiceLinks(matterLabel),
-		addons: addons.filter(module => module.navigation?.length).map(module => ({
+		practice: practiceLinks(matterLabel).flatMap(link => link.href === '/boards' && hasCalendar
+			? [link, { href: '/calendar', label: () => 'Calendar', icon: Calendar }]
+			: [link]),
+		addons: addons.filter(module => module.id !== 'calendar' && module.navigation?.length).map(module => ({
 			id: module.id,
 			label: () => module.id,
 			icon: Box,

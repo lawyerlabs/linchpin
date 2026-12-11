@@ -1,0 +1,1 @@
+-- Calendar has no tenant tables until Outlook sync is implemented.
