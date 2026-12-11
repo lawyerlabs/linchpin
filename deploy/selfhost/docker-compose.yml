@@ -70,6 +70,8 @@ services:
       - WEBAUTHN_RP_ORIGINS=https://${APP_HOST:-pending}
       # Backup health shown to owners and admins; written by the backup service.
       - BACKUP_STATUS_FILE=/backup-status/status.json
+      # Comma-separated user IDs that manage instance-wide plugin registries and installs; empty means nobody.
+      - INSTANCE_OPERATOR_USER_IDS=${INSTANCE_OPERATOR_USER_IDS:-}
       # Outgoing email (password resets, invitations, reminders). Off until SMTP_HOST and SMTP_FROM_EMAIL are set;
       # see "Email" in SELF_HOSTING.md. Port 465 uses TLS from connect (Cloudflare), 587 uses STARTTLS.
       - PASSWORD_RESET_SMTP_HOST=${SMTP_HOST:-}

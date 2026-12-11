@@ -1,8 +1,11 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -240,12 +243,13 @@ func TestSetupRouterDisablesRateLimitInDemoMode(t *testing.T) {
 	assert.Equal(t, "http://localhost:5173", rr.Header().Get("Access-Control-Allow-Origin"))
 }
 
-func TestAdminRoutesRequireTenantOwnerOrAdmin(t *testing.T) {
-	cfg := &Config{AllowedOrigins: []string{"http://localhost:5173"}}
+func TestAdminRoutesRequireInstanceOperator(t *testing.T) {
+	cfg := &Config{AllowedOrigins: []string{"http://localhost:5173"}, InstanceOperatorUserIDs: []string{"operator-1"}}
 	tokenService := auth.NewTokenService("secret", time.Minute, time.Hour)
 	handlers, _ := setupPluginTestHandlers(t)
 	tenantRepo := newMockTenantRepository()
 	tenantRepo.addTestTenant("tenant-1", "Tenant One", "tenant-one")
+	tenantRepo.addTestUser("operator-1", "operator-1@example.com", "Operator", "password123", true)
 	now := time.Now()
 	tenantRepo.tenantUsers["tenant-1"] = []tenant.TenantUser{
 		{TenantID: "tenant-1", UserID: "owner-1", Role: tenant.RoleOwner, IsActive: true, CreatedAt: now},
@@ -262,6 +266,7 @@ func TestAdminRoutesRequireTenantOwnerOrAdmin(t *testing.T) {
 
 	tests := []struct {
 		name         string
+		path         string
 		userID       string
 		tenantID     string
 		claimRole    string
@@ -280,15 +285,16 @@ func TestAdminRoutesRequireTenantOwnerOrAdmin(t *testing.T) {
 			claimRole:   tenant.RoleAdmin,
 			bearerToken: true,
 			wantStatus:  http.StatusForbidden,
-			wantError:   "Tenant admin context required",
+			wantError:   "Instance operator access required",
 		},
 		{
-			name:         "explicit tenant header accepts current admin membership",
+			name:         "explicit tenant header rejects current admin membership for instance operator routes",
 			userID:       "admin-1",
 			claimRole:    tenant.RoleViewer,
 			headerTenant: "tenant-1",
 			bearerToken:  true,
-			wantStatus:   http.StatusOK,
+			wantStatus:   http.StatusForbidden,
+			wantError:    "Instance operator access required",
 		},
 		{
 			name:         "explicit tenant header rejects current viewer membership",
@@ -297,7 +303,7 @@ func TestAdminRoutesRequireTenantOwnerOrAdmin(t *testing.T) {
 			headerTenant: "tenant-1",
 			bearerToken:  true,
 			wantStatus:   http.StatusForbidden,
-			wantError:    "Insufficient permissions",
+			wantError:    "Instance operator access required",
 		},
 		{
 			name:        "stale admin claim with current viewer membership is rejected",
@@ -306,7 +312,7 @@ func TestAdminRoutesRequireTenantOwnerOrAdmin(t *testing.T) {
 			claimRole:   tenant.RoleAdmin,
 			bearerToken: true,
 			wantStatus:  http.StatusForbidden,
-			wantError:   "Insufficient permissions",
+			wantError:   "Instance operator access required",
 		},
 		{
 			name:        "accountant membership is rejected",
@@ -315,7 +321,7 @@ func TestAdminRoutesRequireTenantOwnerOrAdmin(t *testing.T) {
 			claimRole:   tenant.RoleAccountant,
 			bearerToken: true,
 			wantStatus:  http.StatusForbidden,
-			wantError:   "Insufficient permissions",
+			wantError:   "Instance operator access required",
 		},
 		{
 			name:        "inactive owner membership is rejected",
@@ -324,29 +330,41 @@ func TestAdminRoutesRequireTenantOwnerOrAdmin(t *testing.T) {
 			claimRole:   tenant.RoleOwner,
 			bearerToken: true,
 			wantStatus:  http.StatusForbidden,
-			wantError:   "Access denied",
+			wantError:   "Instance operator access required",
 		},
 		{
-			name:        "current owner membership is accepted",
+			name:        "firm owner membership is not an instance operator",
 			userID:      "owner-1",
 			tenantID:    "tenant-1",
+			claimRole:   tenant.RoleOwner,
+			bearerToken: true,
+			wantStatus:  http.StatusForbidden,
+			wantError:   "Instance operator access required",
+		},
+		{
+			name:        "configured instance operator without tenant is accepted",
+			userID:      "operator-1",
 			claimRole:   tenant.RoleViewer,
 			bearerToken: true,
 			wantStatus:  http.StatusOK,
 		},
 		{
-			name:        "current admin membership is accepted",
-			userID:      "admin-1",
-			tenantID:    "tenant-1",
-			claimRole:   tenant.RoleViewer,
-			bearerToken: true,
-			wantStatus:  http.StatusOK,
+			name:         "configured instance operator with tenant header is accepted",
+			userID:       "operator-1",
+			headerTenant: "tenant-1",
+			claimRole:    tenant.RoleViewer,
+			bearerToken:  true,
+			wantStatus:   http.StatusOK,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/plugins", nil)
+			path := tt.path
+			if path == "" {
+				path = "/api/v1/admin/plugins"
+			}
+			req := httptest.NewRequest(http.MethodGet, path, nil)
 			if tt.bearerToken {
 				token, err := tokenService.GenerateAccessToken(tt.userID, tt.userID+"@example.com", tt.tenantID, tt.claimRole)
 				require.NoError(t, err)
@@ -362,6 +380,182 @@ func TestAdminRoutesRequireTenantOwnerOrAdmin(t *testing.T) {
 			if tt.wantError != "" {
 				assert.Contains(t, rr.Body.String(), tt.wantError)
 			}
+		})
+	}
+}
+
+func TestAdminPermissionsPathRequiresOperatorOrTenantOwnerAdmin(t *testing.T) {
+	cfg := &Config{AllowedOrigins: []string{"http://localhost:5173"}, InstanceOperatorUserIDs: []string{"operator-1"}}
+	tokenService := auth.NewTokenService("secret", time.Minute, time.Hour)
+	handlers, _ := setupPluginTestHandlers(t)
+	tenantRepo := newMockTenantRepository()
+	tenantRepo.addTestTenant("tenant-1", "Tenant One", "tenant-one")
+	tenantRepo.addTestUser("operator-1", "operator-1@example.com", "Operator", "password123", true)
+	now := time.Now()
+	tenantRepo.tenantUsers["tenant-1"] = []tenant.TenantUser{
+		{TenantID: "tenant-1", UserID: "owner-1", Role: tenant.RoleOwner, IsActive: true, CreatedAt: now},
+		{TenantID: "tenant-1", UserID: "admin-1", Role: tenant.RoleAdmin, IsActive: true, CreatedAt: now},
+		{TenantID: "tenant-1", UserID: "accountant-1", Role: tenant.RoleAccountant, IsActive: true, CreatedAt: now},
+		{TenantID: "tenant-1", UserID: "viewer-1", Role: tenant.RoleViewer, IsActive: true, CreatedAt: now},
+	}
+	handlers.tenantService = newTestTenantService(tenantRepo)
+
+	t.Setenv("DEMO_MODE", "true")
+	t.Setenv("CORS_DEBUG", "")
+	router := setupRouter(cfg, handlers, tokenService)
+
+	tests := []struct {
+		name         string
+		userID       string
+		tenantID     string
+		claimRole    string
+		headerTenant string
+		wantStatus   int
+		wantError    string
+	}{
+		{
+			name:       "operator without tenant context",
+			userID:     "operator-1",
+			claimRole:  tenant.RoleViewer,
+			wantStatus: http.StatusOK,
+		},
+		{
+			name:       "owner with tenant claim",
+			userID:     "owner-1",
+			tenantID:   "tenant-1",
+			claimRole:  tenant.RoleViewer,
+			wantStatus: http.StatusOK,
+		},
+		{
+			name:         "admin with tenant header",
+			userID:       "admin-1",
+			claimRole:    tenant.RoleViewer,
+			headerTenant: "tenant-1",
+			wantStatus:   http.StatusOK,
+		},
+		{
+			name:       "accountant with tenant claim",
+			userID:     "accountant-1",
+			tenantID:   "tenant-1",
+			claimRole:  tenant.RoleAdmin,
+			wantStatus: http.StatusForbidden,
+			wantError:  "Insufficient permissions",
+		},
+		{
+			name:         "viewer with tenant header",
+			userID:       "viewer-1",
+			claimRole:    tenant.RoleAdmin,
+			headerTenant: "tenant-1",
+			wantStatus:   http.StatusForbidden,
+			wantError:    "Insufficient permissions",
+		},
+		{
+			name:       "stale admin claim with viewer membership",
+			userID:     "viewer-1",
+			tenantID:   "tenant-1",
+			claimRole:  tenant.RoleAdmin,
+			wantStatus: http.StatusForbidden,
+			wantError:  "Insufficient permissions",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			token, err := tokenService.GenerateAccessToken(tt.userID, tt.userID+"@example.com", tt.tenantID, tt.claimRole)
+			require.NoError(t, err)
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/plugins/permissions", nil)
+			req.Header.Set("Authorization", "Bearer "+token)
+			if tt.headerTenant != "" {
+				req.Header.Set("X-Tenant-ID", tt.headerTenant)
+			}
+
+			rr := httptest.NewRecorder()
+			router.ServeHTTP(rr, req)
+			assert.Equal(t, tt.wantStatus, rr.Code, "response body: %s", rr.Body.String())
+			if tt.wantError != "" {
+				assert.Contains(t, rr.Body.String(), tt.wantError)
+			}
+		})
+	}
+}
+
+func TestCreateTenantDoesNotGrantInstanceOperatorAccess(t *testing.T) {
+	t.Setenv("SIGNUP_FIRST_USER_ONLY", "false")
+	t.Setenv("DEMO_MODE", "true")
+	t.Setenv("CORS_DEBUG", "")
+	cfg := &Config{AllowedOrigins: []string{"http://localhost:5173"}, InstanceOperatorUserIDs: []string{"operator-1"}}
+	tokenService := auth.NewTokenService("secret", time.Minute, time.Hour)
+	handlers, _ := setupPluginTestHandlers(t)
+	tenantRepo := newMockTenantRepository()
+	tenantRepo.addTestUser("regular-1", "regular@example.com", "Regular", "password123", true)
+	handlers.tenantService = newTestTenantService(tenantRepo)
+	router := setupRouter(cfg, handlers, tokenService)
+
+	userToken, err := tokenService.GenerateAccessToken("regular-1", "regular@example.com", "", "")
+	require.NoError(t, err)
+	createReq := httptest.NewRequest(http.MethodPost, "/api/v1/tenants", strings.NewReader(`{"name":"Regular Firm","slug":"regular-firm"}`))
+	createReq.Header.Set("Authorization", "Bearer "+userToken)
+	createReq.Header.Set("Content-Type", "application/json")
+	createRR := httptest.NewRecorder()
+	router.ServeHTTP(createRR, createReq)
+	require.Equal(t, http.StatusCreated, createRR.Code, createRR.Body.String())
+
+	var created map[string]any
+	require.NoError(t, json.Unmarshal(createRR.Body.Bytes(), &created))
+	tenantID, _ := created["id"].(string)
+	require.NotEmpty(t, tenantID)
+	role, err := handlers.tenantService.GetUserRole(context.Background(), tenantID, "regular-1")
+	require.NoError(t, err)
+	assert.Equal(t, tenant.RoleOwner, role)
+
+	const wantError = "Instance operator access required"
+	for _, tt := range []struct {
+		name         string
+		method       string
+		path         string
+		body         string
+		tenantClaim  string
+		headerTenant string
+	}{
+		{name: "owner token tenant reads plugins", method: http.MethodGet, path: "/api/v1/admin/plugins", tenantClaim: tenantID},
+		{name: "owner token tenant adds registry", method: http.MethodPost, path: "/api/v1/admin/plugin-registries", body: `{}`, tenantClaim: tenantID},
+		{name: "owner token tenant installs plugin", method: http.MethodPost, path: "/api/v1/admin/plugins/install", body: `{}`, tenantClaim: tenantID},
+		{name: "owner tenant header reads plugins", method: http.MethodGet, path: "/api/v1/admin/plugins", headerTenant: tenantID},
+		{name: "owner tenant header adds registry", method: http.MethodPost, path: "/api/v1/admin/plugin-registries", body: `{}`, headerTenant: tenantID},
+		{name: "owner tenant header installs plugin", method: http.MethodPost, path: "/api/v1/admin/plugins/install", body: `{}`, headerTenant: tenantID},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			token, err := tokenService.GenerateAccessToken("regular-1", "regular@example.com", tt.tenantClaim, tenant.RoleOwner)
+			require.NoError(t, err)
+			req := httptest.NewRequest(tt.method, tt.path, strings.NewReader(tt.body))
+			req.Header.Set("Authorization", "Bearer "+token)
+			req.Header.Set("Content-Type", "application/json")
+			if tt.headerTenant != "" {
+				req.Header.Set("X-Tenant-ID", tt.headerTenant)
+			}
+			rr := httptest.NewRecorder()
+			router.ServeHTTP(rr, req)
+			assert.Equal(t, http.StatusForbidden, rr.Code, "response body: %s", rr.Body.String())
+			assert.Contains(t, rr.Body.String(), wantError)
+		})
+	}
+}
+
+func TestParseInstanceOperatorUserIDs(t *testing.T) {
+	tests := []struct {
+		name string
+		raw  string
+		want []string
+	}{
+		{name: "empty", raw: "", want: nil},
+		{name: "only separators and spaces", raw: " , ,, ", want: nil},
+		{name: "trims whitespace", raw: " op-1 ,\top-2\t", want: []string{"op-1", "op-2"}},
+		{name: "drops duplicates keeping first order", raw: "op-2,op-1,op-2, op-1", want: []string{"op-2", "op-1"}},
+		{name: "single id", raw: "operator-1", want: []string{"operator-1"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, parseInstanceOperatorUserIDs(tt.raw))
 		})
 	}
 }
