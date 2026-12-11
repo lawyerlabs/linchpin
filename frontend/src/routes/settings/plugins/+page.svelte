@@ -21,13 +21,14 @@
 	import SettingsPageHeader from '#lib/components/settings/SettingsPageHeader.svelte';
 	import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 	import { requireTenantId, parseApiError } from '#lib/utils/tenant.ts';
+	import { useFlash } from '#lib/composables/useFlash.svelte.ts';
 
 	let tenantPlugins = $state<TenantPlugin[]>([]);
 	let allPermissions = $state<Record<string, PluginPermission>>({});
 
 	let isLoading = $state(true);
 	let error = $state('');
-	let successMessage = $state('');
+	const successFlash = useFlash();
 	let actionLoading = $state(false);
 
 	// Modal states
@@ -70,8 +71,7 @@
 		try {
 			const updated = await api.enableTenantPlugin(tenantId, pluginId);
 			tenantPlugins = tenantPlugins.map((p) => (p.plugin_id === updated.plugin_id ? updated : p));
-			successMessage = m.plugins_enabledSuccess();
-			setTimeout(() => (successMessage = ''), 3000);
+			successFlash.flash(m.plugins_enabledSuccess());
 		} catch (err) {
 			error = parseApiError(err);
 		} finally {
@@ -95,8 +95,7 @@
 			tenantPlugins = tenantPlugins.map((p) =>
 				p.plugin_id === pluginId ? { ...p, is_enabled: false, enabled_at: undefined } : p
 			);
-			successMessage = m.plugins_disabledSuccess();
-			setTimeout(() => (successMessage = ''), 3000);
+			successFlash.flash(m.plugins_disabledSuccess());
 		} catch (err) {
 			error = parseApiError(err);
 		} finally {
@@ -135,8 +134,7 @@
 			);
 			showSettings = false;
 			selectedPlugin = null;
-			successMessage = m.plugins_settingsSaved();
-			setTimeout(() => (successMessage = ''), 3000);
+			successFlash.flash(m.plugins_settingsSaved());
 		} catch (err) {
 			error = parseApiError(err);
 		} finally {
@@ -187,8 +185,8 @@
 		description={m.plugins_managePlugins()}
 	/>
 
-	{#if successMessage}
-		<ErrorAlert message={successMessage} type="success" onDismiss={() => (successMessage = '')} />
+	{#if successFlash.message}
+		<ErrorAlert message={successFlash.message} type="success" onDismiss={() => successFlash.clear()} />
 	{/if}
 
 	{#if error}
