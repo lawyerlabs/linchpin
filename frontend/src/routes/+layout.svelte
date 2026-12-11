@@ -45,12 +45,23 @@
 	const routeModule = $derived(/^\/modules\/([^/]+)/.exec(page.url.pathname)?.[1] ?? (/^\/finance(\/|$)/.test(page.url.pathname) ? 'finance' : (/^\/calendar(\/|$)/.test(page.url.pathname) ? 'calendar' : undefined)));
 	let nav = $derived(buildNavigation(pluginNavItems, () => $tenantMatterLabels.plural, addons, $instanceOperator));
 	let sidebarOpen = $state(true);
+	let operatorUserID = $state<string | null>(null);
+	let operatorRequest = 0;
 	$effect(() => {
+		const request = ++operatorRequest;
+		const accessToken = $authStore.accessToken;
+		operatorUserID = null;
+		instanceOperator.set(false);
 		if (!isAuthenticated) {
-			instanceOperator.set(false);
 			return;
 		}
-		void api.getCurrentUser().then((user) => instanceOperator.set(user.is_instance_operator === true)).catch(() => instanceOperator.set(false));
+		void api.getCurrentUser().then((user) => {
+			if (request !== operatorRequest || accessToken !== $authStore.accessToken) return;
+			operatorUserID = user.id;
+			instanceOperator.set(user.is_instance_operator === true);
+		}).catch(() => {
+			if (request === operatorRequest && accessToken === $authStore.accessToken) instanceOperator.set(false);
+		});
 	});
 
 	const tenantParam = $derived(page.url.searchParams.get('tenant'));
@@ -144,6 +155,8 @@
 	}
 
 	function handleLogout() {
+		operatorUserID = null;
+		instanceOperator.set(false);
 		api.logout();
 		pluginManager.clear();
 		resetTenantRole();

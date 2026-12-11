@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { page } from '../mocks/app/state.svelte';
 import AdminPlugins from '../../routes/admin/plugins/+page.svelte';
@@ -8,6 +8,7 @@ const mockApi = vi.hoisted(() => ({
 	listPlugins: vi.fn(),
 	listPluginRegistries: vi.fn(),
 	getPluginPermissions: vi.fn(),
+	getCurrentUser: vi.fn(),
 	uninstallPlugin: vi.fn(),
 	removePluginRegistry: vi.fn(),
 	listTenantPlugins: vi.fn(),
@@ -33,6 +34,10 @@ afterEach(() => {
 	page.url = new URL('http://localhost');
 });
 
+beforeEach(() => {
+	mockApi.getCurrentUser.mockResolvedValue({ is_instance_operator: true });
+});
+
 it('admin uninstall asks via AlertDialog and only calls the API after confirm', async () => {
 	mockApi.listPlugins.mockResolvedValue([plugin]);
 	mockApi.listPluginRegistries.mockResolvedValue([]);
@@ -52,6 +57,23 @@ it('admin uninstall asks via AlertDialog and only calls the API after confirm', 
 	const dialog = await screen.findByRole('alertdialog');
 	await fireEvent.click(within(dialog).getByRole('button', { name: 'Uninstall' }));
 	await waitFor(() => expect(mockApi.uninstallPlugin).toHaveBeenCalledWith('p1'));
+});
+
+it('admin plugins denies non-operators without loading plugin data', async () => {
+	mockApi.getCurrentUser.mockResolvedValue({ is_instance_operator: false });
+	render(AdminPlugins);
+
+	expect(await screen.findByText('Only instance operators can manage plugins')).toBeVisible();
+	expect(mockApi.listPlugins).not.toHaveBeenCalled();
+});
+
+it('admin plugins shows a retriable load error when the current-user request fails', async () => {
+	mockApi.getCurrentUser.mockRejectedValue(new Error('Profile unavailable'));
+	render(AdminPlugins);
+
+	expect(await screen.findByText('Failed to load data')).toBeVisible();
+	expect(screen.getByRole('button', { name: 'Try Again' })).toBeVisible();
+	expect(screen.queryByText('Only instance operators can manage plugins')).toBeNull();
 });
 
 it('settings disable asks via AlertDialog and keeps the tenant guard before the dialog', async () => {

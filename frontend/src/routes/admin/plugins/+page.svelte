@@ -30,7 +30,7 @@
 	let allPermissions = $state<Record<string, PluginPermission>>({});
 
 	let isLoading = $state(true);
-	let isInstanceOperator = $state(false);
+	let isInstanceOperator = $state<boolean | null>(null);
 	let error = $state('');
 	const flashMsg = useFlash();
 	const flash = flashMsg.flash;
@@ -63,11 +63,13 @@
 
 	async function loadData() {
 		isLoading = true;
+		isInstanceOperator = null;
 		error = '';
 
 		try {
-			isInstanceOperator = (await api.getCurrentUser()).is_instance_operator === true;
-			if (!isInstanceOperator) return;
+			const user = await api.getCurrentUser();
+			isInstanceOperator = user.is_instance_operator === true;
+			if (isInstanceOperator === false) return;
 			const [pluginsData, registriesData, permissionsData] = await Promise.all([
 				api.listPlugins(),
 				api.listPluginRegistries(),
@@ -77,7 +79,7 @@
 			registries = registriesData;
 			allPermissions = permissionsData;
 		} catch (err) {
-			error = err instanceof Error ? err.message : m.plugins_failedToLoad();
+			error = m.plugins_failedToLoad();
 		} finally {
 			isLoading = false;
 		}
@@ -263,7 +265,7 @@
 		scope="workspace"
 		title={m.plugins_title()}
 		description={m.plugins_subtitle()}
-		actions={isInstanceOperator ? [
+		actions={isInstanceOperator === true ? [
 			{ label: m.plugins_searchPlugins(), variant: 'secondary', onclick: () => (showSearch = true) },
 			{ label: m.plugins_installFromUrl(), onclick: () => (showInstallPlugin = true) }
 		] : []}
@@ -273,13 +275,16 @@
 		<Alert.Root variant="success">{flashMsg.message}</Alert.Root>
 	{/if}
 
-	{#if !isLoading && !isInstanceOperator}
+	{#if isInstanceOperator === false}
 		<Alert.Root variant="destructive">{m.plugins_operatorOnly()}</Alert.Root>
 	{:else if error}
-		<Alert.Root variant="destructive">{error}</Alert.Root>
+		<Alert.Root variant="destructive">
+			{error}
+			<Button variant="outline" onclick={loadData}>{m.common_retry()}</Button>
+		</Alert.Root>
 	{/if}
 
-	{#if isInstanceOperator}
+	{#if isInstanceOperator === true}
 	<div class="tabs mb-6 flex flex-wrap gap-2">
 		<Button
 			variant="ghost"
