@@ -125,7 +125,9 @@ the only one you keep.
 If you skipped off-site backup, the installer ends with a warning that every
 backup is on the server. You can add off-site backup later by following
 [Off-site backup](#off-site-backup-to-digitalocean-spaces) and running the
-install command again. Running it again is safe and keeps your data.
+install command again only if existing secrets are intact. If a secret was
+lost from an existing installation, follow [Updating](#updating) to restore
+its original value first.
 
 ## Step 4: Create the owner account
 
@@ -217,7 +219,8 @@ connecting. Both are encrypted.
 
 The installer keeps existing email settings. To change them, edit the lines
 starting with `SMTP_` in `/opt/linchpin/.env` on the server, then run the
-install command again.
+install command again only if existing secrets are intact. Restore any lost
+original secrets first as described in [Updating](#updating).
 
 ---
 
@@ -281,8 +284,9 @@ storage is $0.02 per GiB a month. (Checked December 2026; see
    **Full Access** key: it can reach every bucket in your account.
 
 3. **Tell Linchpin.** Run the install command from Step 3 again (or, on a new
-   server, during Step 3). Choose **1**, then paste the bucket name, the Access
-   Key ID and the Secret Key. The installer makes a test backup. If the bucket
+   server, during Step 3). For an existing installation, first confirm its
+   original secrets are intact; see [Updating](#updating) if one is missing.
+   Choose **1**, then paste the bucket name, the Access Key ID and the Secret Key. The installer makes a test backup. If the bucket
    or key is wrong, it says so, keeps backing up on the server only, and you can
    run it again.
 
@@ -352,8 +356,10 @@ supports your installation; it takes about 20 minutes in the AWS console.
    the 30 days are up. The policy doesn't include
    `s3:BypassGovernanceRetention`, so this key can't remove locked versions.
 
-3. **Tell Linchpin:** run the install command again, choose **2**, and enter
-   `s3:s3.ca-central-1.amazonaws.com/BUCKET`, then the access key ID and secret.
+3. **Tell Linchpin:** confirm existing secrets are intact before rerunning the
+   installer; see [Updating](#updating) if one is missing. Run the install command
+   again, choose **2**, and enter `s3:s3.ca-central-1.amazonaws.com/BUCKET`, then
+   the access key ID and secret.
 
 **Cost (estimate; check [AWS pricing](https://aws.amazon.com/s3/pricing/)):** in
 `ca-central-1`, S3 Standard storage is about $0.025 per GB a month, and uploads
@@ -393,6 +399,64 @@ command, for example `bash /opt/linchpin/update.sh 0.2.0`.
 Linchpin is unavailable for a minute or two. Updates never install themselves,
 so pick a quiet time.
 
+The updater locks this installation until it exits. It checks Docker/Compose,
+required secrets, database readiness and at least 1 GiB free disk before downloading
+and pulling a staged release. Allow additional space for your database dump and
+images. After the updater starts, a preflight failure leaves release settings
+and services unchanged; it may create a lock file and a receipt in `receipts/`.
+The download command above replaces `update.sh` before preflight begins. A pull
+failure also leaves the installed release and settings alone.
+
+**If the update stops with "Required secret ... is missing or empty":**
+
+1. **Stop.** Do not run `install.sh` to fix this. Each run fills any secret that is
+   missing or empty, not only on first setup. Running it on a `.env` that lost a
+   key would create a new key, and old provider keys and backups would then be
+   unreadable. Do not retry the update with a new `.env` either.
+2. **Find the original `.env`.** Look for your secure copy: the one kept with
+   your backups, your operator's records, or a copy from before the problem.
+   Use a copy from before the secret went missing.
+3. **Restore only the missing original values.** Keep the current `.env` and
+   release settings; do not replace them wholesale with an older backup. Before
+   editing `/opt/linchpin/.env`, run `chmod 600 /opt/linchpin/.env` and
+   `chown root:root /opt/linchpin/.env`. In a secure editor, restore the missing
+   values from the original copy without changing other settings.
+4. **Check without printing values.** Run
+   `grep -E '^(DB_PASSWORD|JWT_SECRET|CREDENTIALS_MASTER_KEY|RESTIC_PASSWORD)=.' /opt/linchpin/.env | cut -d= -f1`.
+   All four names should appear. Confirm restored values match the original
+   copy; this command checks presence, not identity or validity. Don't paste
+   the file or its values into chat, tickets, or screenshots.
+5. **Retry with the intended version pinned.** Run
+   `bash /opt/linchpin/update.sh VERSION` with the version you originally
+   intended to install (for example `0.2.0`). Without a version argument, the
+   updater selects the newest release again, which may have changed. If the
+   secret check still fails, stop and escalate.
+
+**If no original copy exists,** stop and escalate to your operator or support
+contact now. Give them only the message above, not the `.env` contents. Do not
+replace the secret yourself. A replacement cannot decrypt the old data. If
+`RESTIC_PASSWORD` is the missing key, the encrypted backups can't be opened
+without the original password. Your firm's password manager may hold it.
+
+The old API stops before a separate migration runs. Only a successful migration
+permits API/frontend startup; exactly one running API container is required.
+Receipts live in `/opt/linchpin/receipts/` (owner-only), with migration output in
+separate `.migration.log` files. Logs can contain sensitive details; do not share
+those files as sanitized receipts.
+
+- **Preflight/pull failure:** fix the reported cause, then retry the same release.
+- **Migration failure:** the API stays stopped and installed release settings stay
+  unchanged. Keep the receipt, migration log and pre-update dump. Review migration
+  state with your operator before retrying the same release; a failed migration
+  may have applied some changes. Do not start old code or downgrade automatically.
+- **Startup failure:** migration may already have succeeded. Keep the new settings
+  and inspect health/logs before retrying. Restore or downgrade only after an
+  operator establishes schema compatibility and approves any potential data loss.
+- **Encrypted backup failure:** the existing warning-and-continue policy remains;
+  the receipt records the failure and the database dump remains available. Firm
+  approval of a blocking policy is still needed. Backup freshness enforcement is
+  explicitly pending a firm-approved threshold, recorded as TODO in each receipt.
+
 ## If something goes wrong
 
 | Problem | Try this |
@@ -402,7 +466,7 @@ so pick a quiet time.
 | Still not opening | Open the droplet **Console** and paste `cd /opt/linchpin && docker compose ps`. [Ask for help](#getting-help) and include a screenshot. |
 | A staff member can't open it | Check they accepted the Tailscale invite and their device shows in the Tailscale **Machines** list. |
 | Forgot your Linchpin password | Ask another owner or admin to reset it. If you are the only owner, [ask for help](#getting-help). |
-| Installer stopped with an error | Running the install command again is safe. If it fails again, [ask for help](#getting-help) and include a screenshot. |
+| Installer stopped with an error | Retry only if existing secrets are intact. If a secret was lost or is missing from an existing installation, follow [Updating](#updating) to restore its original value; do not rerun the installer. Otherwise retry, and [ask for help](#getting-help) if it fails again. Redact secrets from screenshots. |
 
 ### Getting help
 
@@ -436,9 +500,10 @@ tailnet, with no host ports exposed. Uploaded files live in the
   compose file. To check the installer itself before running it, download
   `install.sh` and `SHA256SUMS` from the release page and run
   `sha256sum -c --ignore-missing SHA256SUMS`.
-- **Secrets:** the scripts generate `DB_PASSWORD`, `JWT_SECRET`,
+- **Secrets:** the installer generates `DB_PASSWORD`, `JWT_SECRET`,
   `CREDENTIALS_MASTER_KEY` and `RESTIC_PASSWORD` in `.env` when missing and never
-  replace an existing value. `RESTIC_PASSWORD` is printed once, in the run that
+  replaces an existing value. The updater never generates secrets; it refuses to
+  run unless all four exist. `RESTIC_PASSWORD` is printed once, in the run that
   creates it. `CREDENTIALS_MASTER_KEY` encrypts saved provider keys; the backups
   include `.env` for that reason.
 - **Backups:** the `backup` service runs the
