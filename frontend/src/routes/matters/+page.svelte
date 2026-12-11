@@ -8,6 +8,8 @@
 	import { NativeSelect } from '#lib/components/ui/native-select/index.ts';
 	import * as Table from '#lib/components/ui/table/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import * as Card from '#lib/components/ui/card/index.ts';
+	import * as Empty from '#lib/components/ui/empty/index.ts';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import MatterEditSheet from '#lib/workflows/MatterEditSheet.svelte';
 	import type { WorkflowHeroAction } from '#lib/components/WorkflowHero.svelte';
@@ -125,6 +127,12 @@
 		if (pending) query.set('pending_review', 'true');
 		return '/boards?' + query;
 	}
+
+	function clearFilters() {
+		search = '';
+		filterStage = '';
+		filterLawyer = '';
+	}
 </script>
 
 <svelte:head><title>{data.labels.plural}</title></svelte:head>
@@ -171,7 +179,29 @@
 			</NativeSelect>
 		</div>
 
-		<div class="max-w-full rounded-md border">
+		{#if !filtered.length}
+			<!-- `empty-state` is an E2E hook, not a style. Shown instead of the table so the
+					mobile card CSS does not re-layout the message. -->
+			<Card.Root class="empty-state text-center text-muted-foreground p-4 md:p-6">
+				<Empty.Root>
+					<Empty.Header>
+						<Empty.Title>
+							{data.matters.length > 0
+								? m.matters_noMatch({ matters: data.labels.plural.toLowerCase() })
+								: m.workspace_empty({ matters: data.labels.plural.toLowerCase() })}
+						</Empty.Title>
+					</Empty.Header>
+					{#if data.matters.length > 0}
+						<Empty.Content>
+							<Button variant="outline" onclick={clearFilters}>{m.workflows_clearFilters()}</Button>
+						</Empty.Content>
+					{/if}
+				</Empty.Root>
+			</Card.Root>
+		{/if}
+
+		{#if filtered.length}
+			<div class="max-w-full rounded-md border">
 			<!-- Headers and cells wrap (shadcn defaults to nowrap) so all columns fit beside the sidebar at 1280px. -->
 			<Table.Root class="table-mobile-cards">
 				<Table.Caption class="sr-only">{data.labels.plural}</Table.Caption>
@@ -216,14 +246,18 @@
 								</a>
 							</Table.Cell>
 							<Table.Cell class="whitespace-normal" data-label={m.workspace_reviews()}>
-								<a
-									class="inline-flex items-center gap-1 underline underline-offset-2"
-									href={board(row, true)}
-									aria-label={m.workspace_reviewLink({ count: row.outstanding_reviews, matter: row.name })}
-								>
-									<ClipboardCheckIcon size={14} aria-hidden="true" />
-									{m.matters_reviewsPending({ count: row.outstanding_reviews })}
-								</a>
+								{#if row.outstanding_reviews > 0}
+									<a
+										class="inline-flex items-center gap-1 underline underline-offset-2"
+										href={board(row, true)}
+										aria-label={m.workspace_reviewLink({ count: row.outstanding_reviews, matter: row.name })}
+									>
+										<ClipboardCheckIcon size={14} aria-hidden="true" />
+										{m.matters_reviewsPending({ count: row.outstanding_reviews })}
+									</a>
+								{:else}
+									<span class="text-muted-foreground">{m.matters_reviewsPending({ count: row.outstanding_reviews })}</span>
+								{/if}
 							</Table.Cell>
 							{#if data.canManage}
 								<Table.Cell class="actions-cell">
@@ -238,18 +272,11 @@
 								</Table.Cell>
 							{/if}
 						</Table.Row>
-					{:else}
-						<Table.Row>
-							<Table.Cell colspan={data.canManage ? 9 : 8}>
-								{data.matters.length > 0
-									? m.matters_noMatch({ matters: data.labels.plural.toLowerCase() })
-									: m.workspace_empty({ matters: data.labels.plural.toLowerCase() })}
-							</Table.Cell>
-						</Table.Row>
 					{/each}
 				</Table.Body>
 			</Table.Root>
 		</div>
+	{/if}
 	</div>
 
 	{#if data.canManage}<MatterEditSheet bind:this={sheet} tenantId={data.tenantId} {refresh} />{/if}

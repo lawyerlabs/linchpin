@@ -96,8 +96,9 @@ async function runDesktop(page: Page, { matter, board, task, q, shot }: Flow) {
 	await page.goto('/matters/' + matter.id + q);
 	await shot(page, 'matter-workspace', '/matters/:matterId', [
 		page.getByRole('heading', { name: 'Lease negotiation', level: 1 }),
-		page.getByText(SAMPLE_DATE, { exact: true }),
-		page.getByRole('link', { name: /Outstanding reviews/ })
+		page.locator('time[datetime="' + SAMPLE_DATE + '"]'),
+		page.getByRole('link', { name: /Outstanding reviews/ }),
+		page.locator('section[aria-labelledby="matter-tasks-heading"]').getByRole('link', { name: 'All tasks on the board' })
 	]);
 
 	await page.goto('/boards' + q + '&board=' + board.id);
@@ -138,8 +139,9 @@ async function runMobile(page: Page, { matter, board, task, q, shot }: Flow) {
 	await page.goto('/matters/' + matter.id + q);
 	await shot(page, m('matter-workspace'), '/matters/:matterId', [
 		page.getByRole('heading', { name: 'Lease negotiation', level: 1 }),
-		page.getByText(SAMPLE_DATE, { exact: true }),
-		page.getByRole('link', { name: /Outstanding reviews/ })
+		page.locator('time[datetime="' + SAMPLE_DATE + '"]'),
+		page.getByRole('link', { name: /Outstanding reviews/ }),
+		page.locator('section[aria-labelledby="matter-tasks-heading"]').getByRole('link', { name: 'All tasks on the board' })
 	], true);
 
 	await page.goto('/boards' + q + '&matter=' + matter.id + '&pending_review=true&board=' + board.id + '&task=' + task.id);

@@ -5021,6 +5021,12 @@ const docTemplate = `{
                     },
                     {
                         "type": "boolean",
+                        "description": "Only tasks outside completed columns",
+                        "name": "incomplete",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
                         "description": "Only pending reviews this user may decide",
                         "name": "needs_my_review",
                         "in": "query"
@@ -6159,6 +6165,12 @@ const docTemplate = `{
                         "type": "boolean",
                         "description": "Only tasks with an undecided current draft",
                         "name": "pending_review",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only tasks outside completed columns",
+                        "name": "incomplete",
                         "in": "query"
                     },
                     {
@@ -9232,6 +9244,12 @@ const docTemplate = `{
                         "type": "boolean",
                         "description": "Only tasks with an undecided current draft",
                         "name": "pending_review",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only tasks outside completed columns",
+                        "name": "incomplete",
                         "in": "query"
                     },
                     {
