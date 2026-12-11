@@ -198,6 +198,7 @@ In this table, "Not built" means the decision stands but no code for it is in th
 | [013](docs/adr-013-finance-module.md) | Finance module | Accepted. In progress under `ee/finance` |
 | [014](docs/adr-014-group-financial-reporting.md) | Group financial reporting across firms | Proposed. Owners of every firm; one snapshot across firms |
 | [015](docs/adr-015-calendar-module.md) | Calendar module with two-way Outlook sync | Proposed. Not built |
+| [016](docs/adr-016-esign.md) | E-signature through a per-firm Documenso | Proposed. Not built |
 
 ---
 
