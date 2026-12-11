@@ -105,7 +105,7 @@ test('decide one exact draft from a two-matter client workspace', async ({ page,
 	await row.getByRole('link', { name: first.name, exact: true }).click();
 	await expect(page.getByRole('heading', { name: first.name })).toBeVisible();
 	await expect(page.getByText('Drafting › Negotiation', { exact: true })).toBeVisible();
-	await page.getByRole('navigation', { name: first.name }).getByRole('link', { name: 'Tasks', exact: true }).click();
+	await page.locator('section[aria-labelledby="matter-tasks-heading"]').getByRole('link', { name: 'All tasks on the board' }).click();
 	await expect(page).toHaveURL(new RegExp('/boards\\?.*matter=' + first.id));
 	await expect(page.getByTestId('workflow-board-scroll')).toBeVisible();
 });

@@ -89,6 +89,17 @@ func TestRoutedTaskDeadlines(t *testing.T) {
 	body := map[string]any{"title": "Review", "due_date": due, "assignee_user_id": viewer, "board_id": b.ID, "column_id": col.ID}
 	var task tasks.Task
 	require.NoError(t, json.Unmarshal(call("POST", "/matters/"+m.ID+"/tasks", body, owner, "owner", 201), &task))
+	var filed tasks.Task
+	require.NoError(t, json.Unmarshal(call("POST", "/matters/"+m.ID+"/tasks", map[string]any{"title": "Filed", "board_id": installed.Board.ID, "column_id": installed.Columns[4].ID}, owner, "owner", 201), &filed))
+	var open tasks.Page
+	require.NoError(t, json.Unmarshal(call("GET", "/matters/"+m.ID+"/tasks?incomplete=true&limit=200", nil, owner, "owner", 200), &open))
+	ids := map[string]bool{}
+	for _, item := range open.Items {
+		ids[item.ID] = true
+	}
+	require.True(t, ids[task.ID])
+	require.False(t, ids[filed.ID])
+	call("GET", "/matters/"+m.ID+"/tasks?incomplete=maybe", nil, owner, "owner", 400)
 	call("PATCH", "/tasks/"+task.ID, map[string]any{"title": "Updated"}, viewer, "viewer", 403)
 	path := "/tasks/" + task.ID
 	call("PUT", path+"/pin", nil, viewer, "viewer", 200)

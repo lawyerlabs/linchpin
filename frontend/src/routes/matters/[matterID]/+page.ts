@@ -6,12 +6,13 @@ import type { PageLoad } from './$types';
 
 export const ssr = false;
 
-export const load = (async ({ params, url }) => {
+export const load = (async ({ params, url, depends }) => {
 	const tenantId = url.searchParams.get('tenant');
 	if (!tenantId) error(400, m.errors_noOrganizationSelected());
+	depends('workspace:matter');
 	const [matter, tenant] = await Promise.all([
 		api.getMatter(tenantId, params.matterID),
 		api.getTenant(tenantId),
 	]);
-	return { tenantId, matter, labels: getMatterLabels(tenant) };
+	return { tenantId, matter, labels: getMatterLabels(tenant), timezone: tenant?.settings?.timezone };
 }) satisfies PageLoad;

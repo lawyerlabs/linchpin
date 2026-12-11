@@ -44,7 +44,7 @@
 			);
 			if (from !== base) return;
 			name = '';
-			await goto(`${base}&matter=${matter.id}`, { refreshAll: true });
+			await goto(`/matters/${matter.id}?tenant=${data.tenantId}`, { refreshAll: true });
 		} catch (e) {
 			if (from === base) failure = parseApiError(e);
 		} finally {
@@ -99,7 +99,7 @@
 								<Table.Cell data-label={m.common_actions()} class="actions-cell text-right">
 									<a
 										class={buttonVariants({ variant: 'outline', size: 'sm' })}
-										href={`${base}&matter=${matter.id}`}
+										href={`/matters/${matter.id}?tenant=${data.tenantId}`}
 										aria-label={m.contacts_mattersOpen({ name: matter.name })}
 									>{m.contacts_mattersOpen({ name: matter.name })}</a>
 								</Table.Cell>

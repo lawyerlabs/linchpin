@@ -49,6 +49,9 @@
 @source './routes/+error.svelte';
 @source './lib/components/DashboardRail.svelte';
 @source './lib/components/SetupCenter.svelte';
+@source './routes/matters';
+@source './lib/workflows';
+@source './lib/files';
 
 /*
  * Never generate Tailwind's `container` utility. Legacy .container (app.css) owns that class,

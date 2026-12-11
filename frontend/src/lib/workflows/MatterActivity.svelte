@@ -107,6 +107,9 @@
 		'from',
 		'through',
 	];
+	function clearFilters() {
+		for (const k of keys) filters[k] = '';
+	}
 	function dateKey(iso: string) {
 		const d = new Date(iso);
 		return [
@@ -196,7 +199,14 @@
 				>{m.matterActivity_retry()}</Button
 			>
 		</p>
-	{:else if !matches.length}<p>{m.matterActivity_empty()}</p>
+	{:else if !matches.length}
+		{#if !rows.length}<p>{m.matterActivity_empty()}</p>
+		{:else}
+			<p>{m.matterActivity_no_results()}</p>
+			<Button variant="outline" onclick={clearFilters}
+				>{m.matterActivity_clear_filters()}</Button
+			>
+		{/if}
 	{:else}
 		<div class:report={!matterId}>
 			<div class="line headings text-muted-foreground text-xs">

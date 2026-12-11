@@ -5214,6 +5214,10 @@ paths:
         in: query
         name: pending_review
         type: boolean
+      - description: Only tasks outside completed columns
+        in: query
+        name: incomplete
+        type: boolean
       - description: Only pending reviews this user may decide
         in: query
         name: needs_my_review
@@ -5940,6 +5944,10 @@ paths:
       - description: Only tasks with an undecided current draft
         in: query
         name: pending_review
+        type: boolean
+      - description: Only tasks outside completed columns
+        in: query
+        name: incomplete
         type: boolean
       - description: Only pending reviews this user may decide
         in: query
@@ -7906,6 +7914,10 @@ paths:
       - description: Only tasks with an undecided current draft
         in: query
         name: pending_review
+        type: boolean
+      - description: Only tasks outside completed columns
+        in: query
+        name: incomplete
         type: boolean
       - description: Only pending reviews this user may decide
         in: query

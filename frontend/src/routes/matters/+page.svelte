@@ -2,35 +2,25 @@
 	import { untrack } from 'svelte';
 	import { invalidate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { api, type MatterWorkspaceRow, type TenantUser } from '#lib/api.ts';
+	import type { MatterWorkspaceRow } from '#lib/api.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { NativeSelect } from '#lib/components/ui/native-select/index.ts';
-	import * as Field from '#lib/components/ui/field/index.ts';
-	import * as Sheet from '#lib/components/ui/sheet/index.ts';
 	import * as Table from '#lib/components/ui/table/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import * as Card from '#lib/components/ui/card/index.ts';
+	import * as Empty from '#lib/components/ui/empty/index.ts';
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import MatterEditSheet from '#lib/workflows/MatterEditSheet.svelte';
 	import type { WorkflowHeroAction } from '#lib/components/WorkflowHero.svelte';
 	import ClipboardCheckIcon from '@lucide/svelte/icons/clipboard-check';
 	import * as m from '#lib/paraglide/messages.js';
-	import { HttpError } from '#lib/errors.ts';
 	import { canWrite, tenantRole } from '#lib/stores/role.ts';
-	import { parseApiError } from '#lib/utils/tenant.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
-	// ── Edit sheet state ──────────────────────────────────────────────────────
-	let editing = $state.raw<MatterWorkspaceRow | null>(null);
-	let sheetOpen = $state(false);
-	let members = $state<TenantUser[]>([]);
-	let membersReady = $state(false);
-	let saving = $state(false);
-	let failure = $state('');
-	let reference = $state('');
-	let date = $state('');
-	let lawyer = $state('');
+	let sheet = $state<ReturnType<typeof MatterEditSheet>>();
 
 	// ── Search / filter / sort state ─────────────────────────────────────────
 	const STAGE_NONE = '__none__';
@@ -49,8 +39,6 @@
 		search = '';
 		filterStage = '';
 		filterLawyer = '';
-		sheetOpen = false;
-		editing = null;
 	});
 
 	// ── Derived filter options ────────────────────────────────────────────────
@@ -115,104 +103,9 @@
 			});
 	});
 
-	// ── Edit helpers ──────────────────────────────────────────────────────────
-	function editingCurrent(row: MatterWorkspaceRow) {
-		return editing === row && row.tenant_id === data.tenantId;
-	}
-
-	async function edit(row: MatterWorkspaceRow) {
-		editing = row;
-		reference = row.reference;
-		date = row.next_key_date ?? '';
-		lawyer = row.responsible_lawyer_id ?? '';
-		failure = '';
-		membersReady = false;
-		members = [];
-		sheetOpen = true;
-		try {
-			const [users, access] = await Promise.all([
-				api.listTenantUsers(row.tenant_id),
-				api.getMatterAccess(row.tenant_id, row.id),
-			]);
-			if (!editingCurrent(row)) return;
-			members = users.filter(
-				(u) =>
-					u.is_active &&
-					u.role !== 'viewer' &&
-					u.role !== 'agent' &&
-					(!access.restricted || u.role === 'owner' || access.user_ids.includes(u.user_id)),
-			);
-			membersReady = true;
-		} catch (err) {
-			if (editingCurrent(row)) failure = parseApiError(err);
-		}
-	}
-
-	async function save(event: SubmitEvent) {
-		event.preventDefault();
-		if (!editing || !membersReady || editing.tenant_id !== data.tenantId || saving) return;
-		const row = editing;
-		saving = true;
-		failure = '';
-		try {
-			await api.setMatterMetadata(row.tenant_id, row.id, {
-				reference,
-				next_key_date: date || null,
-				responsible_lawyer_id: lawyer || null,
-				practice_area: row.practice_area,
-				expected: {
-					reference: row.reference,
-					next_key_date: row.next_key_date,
-					responsible_lawyer_id: row.responsible_lawyer_id,
-					practice_area: row.practice_area,
-				},
-			});
-			if (!editingCurrent(row)) return;
-			await invalidate('workspace:matters');
-			if (editingCurrent(row)) sheetOpen = false;
-			// editing cleared after close animation via onOpenChangeComplete
-		} catch (err) {
-			if (!editingCurrent(row)) return;
-			if (err instanceof HttpError && err.status === 409) {
-				try {
-					await invalidate('workspace:matters');
-					if (!editingCurrent(row)) return;
-					const fresh = data.matters.find((mx) => mx.id === row.id);
-					if (!fresh) {
-						sheetOpen = false;
-						return;
-					}
-					if (
-						fresh.reference !== row.reference ||
-						fresh.responsible_lawyer_id !== row.responsible_lawyer_id ||
-						fresh.next_key_date !== row.next_key_date ||
-						fresh.practice_area !== row.practice_area
-					) {
-						await edit(fresh);
-						if (editingCurrent(fresh) && membersReady) failure = parseApiError(err);
-						return;
-					}
-				} catch (refreshError) {
-					membersReady = false;
-					failure = parseApiError(refreshError);
-					return;
-				}
-			}
-			if (editingCurrent(row)) failure = parseApiError(err);
-		} finally {
-			saving = false;
-		}
-	}
-
-	// Called by Sheet after the close animation finishes — safe to blank the panel
-	function onSheetClosed() {
-		editing = null;
-	}
-
-	// ignore close requests (Esc/overlay) while saving
-	function setSheetOpen(open: boolean) {
-		if (!open && saving) return;
-		sheetOpen = open;
+	async function refresh(id: string) {
+		await invalidate('workspace:matters');
+		return data.matters.find((row) => row.id === id);
 	}
 
 	// Matters are created from a contact's page, so this navigates to the contacts list.
@@ -233,6 +126,12 @@
 		const query = new URLSearchParams({ tenant: row.tenant_id, matter: row.id });
 		if (pending) query.set('pending_review', 'true');
 		return '/boards?' + query;
+	}
+
+	function clearFilters() {
+		search = '';
+		filterStage = '';
+		filterLawyer = '';
 	}
 </script>
 
@@ -280,7 +179,29 @@
 			</NativeSelect>
 		</div>
 
-		<div class="max-w-full rounded-md border">
+		{#if !filtered.length}
+			<!-- `empty-state` is an E2E hook, not a style. Shown instead of the table so the
+					mobile card CSS does not re-layout the message. -->
+			<Card.Root class="empty-state text-center text-muted-foreground p-4 md:p-6">
+				<Empty.Root>
+					<Empty.Header>
+						<Empty.Title>
+							{data.matters.length > 0
+								? m.matters_noMatch({ matters: data.labels.plural.toLowerCase() })
+								: m.workspace_empty({ matters: data.labels.plural.toLowerCase() })}
+						</Empty.Title>
+					</Empty.Header>
+					{#if data.matters.length > 0}
+						<Empty.Content>
+							<Button variant="outline" onclick={clearFilters}>{m.workflows_clearFilters()}</Button>
+						</Empty.Content>
+					{/if}
+				</Empty.Root>
+			</Card.Root>
+		{/if}
+
+		{#if filtered.length}
+			<div class="max-w-full rounded-md border">
 			<!-- Headers and cells wrap (shadcn defaults to nowrap) so all columns fit beside the sidebar at 1280px. -->
 			<Table.Root class="table-mobile-cards">
 				<Table.Caption class="sr-only">{data.labels.plural}</Table.Caption>
@@ -325,14 +246,18 @@
 								</a>
 							</Table.Cell>
 							<Table.Cell class="whitespace-normal" data-label={m.workspace_reviews()}>
-								<a
-									class="inline-flex items-center gap-1 underline underline-offset-2"
-									href={board(row, true)}
-									aria-label={m.workspace_reviewLink({ count: row.outstanding_reviews, matter: row.name })}
-								>
-									<ClipboardCheckIcon size={14} aria-hidden="true" />
-									{m.matters_reviewsPending({ count: row.outstanding_reviews })}
-								</a>
+								{#if row.outstanding_reviews > 0}
+									<a
+										class="inline-flex items-center gap-1 underline underline-offset-2"
+										href={board(row, true)}
+										aria-label={m.workspace_reviewLink({ count: row.outstanding_reviews, matter: row.name })}
+									>
+										<ClipboardCheckIcon size={14} aria-hidden="true" />
+										{m.matters_reviewsPending({ count: row.outstanding_reviews })}
+									</a>
+								{:else}
+									<span class="text-muted-foreground">{m.matters_reviewsPending({ count: row.outstanding_reviews })}</span>
+								{/if}
 							</Table.Cell>
 							{#if data.canManage}
 								<Table.Cell class="actions-cell">
@@ -340,83 +265,19 @@
 										variant="outline"
 										size="sm"
 										aria-label={m.workspace_editRow({ matter: row.name })}
-										onclick={() => edit(row)}
+										onclick={() => sheet?.edit(row)}
 									>
 										{m.common_edit()}
 									</Button>
 								</Table.Cell>
 							{/if}
 						</Table.Row>
-					{:else}
-						<Table.Row>
-							<Table.Cell colspan={data.canManage ? 9 : 8}>
-								{data.matters.length > 0
-									? m.matters_noMatch({ matters: data.labels.plural.toLowerCase() })
-									: m.workspace_empty({ matters: data.labels.plural.toLowerCase() })}
-							</Table.Cell>
-						</Table.Row>
 					{/each}
 				</Table.Body>
 			</Table.Root>
 		</div>
+	{/if}
 	</div>
 
-	<!-- Edit sheet — escapes scroll context, clears mobile dock -->
-	{#if data.canManage && editing?.tenant_id === data.tenantId}
-		<Sheet.Root
-			bind:open={() => sheetOpen, setSheetOpen}
-			onOpenChangeComplete={(open) => { if (!open) onSheetClosed(); }}
-		>
-			<Sheet.Content side="right">
-				<Sheet.Header>
-					<Sheet.Title>{m.workspace_editRow({ matter: editing.name })}</Sheet.Title>
-					<Sheet.Description>{editing.reference} · {editing.client_name ?? ''}</Sheet.Description>
-				</Sheet.Header>
-				<form class="flex flex-col gap-4 p-4" onsubmit={save}>
-					<Field.Field>
-						<Field.Label for="matter-reference">{m.workspace_reference()}</Field.Label>
-						<Input
-							id="matter-reference"
-							required
-							maxlength={64}
-							bind:value={reference}
-						/>
-					</Field.Field>
-					<Field.Field>
-						<Field.Label for="matter-lawyer">{m.workspace_lawyer()}</Field.Label>
-						<NativeSelect
-							id="matter-lawyer"
-							bind:value={lawyer}
-							disabled={!membersReady}
-						>
-							<option value="">{m.workspace_unassigned()}</option>
-							{#each members as member (member.user_id)}
-								<option value={member.user_id}>{member.name || member.user_id}</option>
-							{/each}
-						</NativeSelect>
-					</Field.Field>
-					<Field.Field>
-						<Field.Label for="matter-date">{m.workspace_keyDate()}</Field.Label>
-						<Input
-							id="matter-date"
-							type="date"
-							bind:value={date}
-						/>
-					</Field.Field>
-					{#if failure}<p role="alert" class="text-sm text-destructive">{failure}</p>{/if}
-					<Sheet.Footer>
-						<Button type="submit" disabled={saving || !membersReady}>{m.common_save()}</Button>
-						<Button
-							type="button"
-							variant="outline"
-							disabled={saving}
-							onclick={() => { sheetOpen = false; }}
-						>
-							{m.common_cancel()}
-						</Button>
-					</Sheet.Footer>
-				</form>
-			</Sheet.Content>
-		</Sheet.Root>
-	{/if}
+	{#if data.canManage}<MatterEditSheet bind:this={sheet} tenantId={data.tenantId} {refresh} />{/if}
 {/if}

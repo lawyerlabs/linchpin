@@ -54,6 +54,9 @@ describe('firm-wide workspace', () => {
 			'href',
 			'/boards?tenant=firm&matter=m1&pending_review=true',
 		);
+		// Zero reviews stay plain text instead of a dead-end link to an empty filtered board.
+		expect(within(screen.getByRole('table')).getByText('0 pending')).toBeInTheDocument();
+		expect(screen.queryByRole('link', { name: '0 outstanding reviews for Closing' })).toBeNull();
 		expect(screen.queryByRole('button', { name: 'Edit Lease' })).toBeNull();
 	});
 
@@ -82,6 +85,8 @@ describe('firm-wide workspace', () => {
 		expect(rows()[0]).toContain('Closing');
 		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search cases' }), { target: { value: 'zzz' } });
 		expect(screen.getByText('No cases match your search or filters.')).toBeVisible();
+		await fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+		expect(rows()).toHaveLength(2);
 		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search cases' }), { target: { value: '' } });
 		await fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'name' } });
 		expect(rows()[0]).toContain('Closing');
@@ -107,6 +112,12 @@ describe('firm-wide workspace', () => {
 		expect(rows()[0]).toContain('Orphan');
 		await fireEvent.change(stage, { target: { value: '' } });
 		expect(rows()).toHaveLength(3);
+	});
+	it('replaces the table with an empty-state card when the tenant has no matters', () => {
+		render(MatterWorkspace, { data: { ...data, matters: [] } });
+		expect(screen.getByText('No cases available.')).toBeVisible();
+		expect(screen.queryByRole('table')).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
 	});
 	it('closes the edit sheet on cancel and after a successful save', async () => {
 		vi.spyOn(api, 'getMatterAccess').mockResolvedValue({ restricted: false, user_ids: [] });
