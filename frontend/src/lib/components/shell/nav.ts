@@ -59,17 +59,17 @@ export function practiceLinks(matterLabel: () => string): PracticeLink[] {
 }
 
 /** Pinned to the bottom of the rail; it also holds the sign-out action. */
-export const settingsGroup: NavGroup = {
+export const settingsGroup = (isInstanceOperator = false): NavGroup => ({
 	id: 'settings',
 	label: m.nav_settings,
 	icon: Settings,
 	items: [
 		{ href: '/settings', icon: Settings, label: m.nav_settings },
-		{ href: '/admin/plugins', icon: Puzzle, label: m.nav_plugins }
+		...(isInstanceOperator ? [{ href: '/admin/plugins', icon: Puzzle, label: m.nav_plugins }] : [])
 	]
-};
+});
 
-export function buildNavigation(pluginNavItems: PluginNavigationItem[], matterLabel: () => string, addons: {id: string; navigation: {path: string; label: string}[] | null}[] = []): Navigation {
+export function buildNavigation(pluginNavItems: PluginNavigationItem[], matterLabel: () => string, addons: {id: string; navigation: {path: string; label: string}[] | null}[] = [], isInstanceOperator = false): Navigation {
 	const hasCalendar = addons.some(module => module.id === 'calendar');
 	return {
 		practice: practiceLinks(matterLabel).flatMap(link => link.href === '/boards' && hasCalendar
@@ -89,7 +89,7 @@ export function buildNavigation(pluginNavItems: PluginNavigationItem[], matterLa
 					items: pluginNavItems.map((item) => ({ href: item.path, icon: Puzzle, label: () => item.label }))
 				}
 			: null,
-		settings: settingsGroup
+		settings: settingsGroup(isInstanceOperator)
 	};
 }
 

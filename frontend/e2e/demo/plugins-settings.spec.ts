@@ -27,7 +27,6 @@ const demoInstallPluginName = 'Demo Admin Install';
 const demoInstallPluginSlug = 'demo-admin-install';
 const demoInstallRepositoryUrl = 'https://github.com/lawyerlabs/linchpin-demo-admin-plugin';
 const expectInstanceOperator = process.env.EXPECT_INSTANCE_OPERATOR === 'true';
-const operatorDeniedMessage = 'Instance operator access required';
 
 function responsePath(responseUrl: string) {
 	return new URL(responseUrl).pathname;
@@ -130,17 +129,15 @@ test.describe('Plugins Settings View', () => {
 		expect(disabledPlugin.status).toBe('disabled');
 		await expect(pluginCard.locator('[data-slot=badge]')).toContainText(/disabled|keelatud/i);
 
-		const responses = await openAdminPluginsPage(page, testInfo);
-		expect(responses.permissions.status()).toBe(200);
 		if (!expectInstanceOperator) {
-			expect(responses.plugins.status()).toBe(403);
-			expect(responses.registries.status()).toBe(403);
-			expect(await responses.plugins.text()).toContain(operatorDeniedMessage);
-			expect(await responses.registries.text()).toContain(operatorDeniedMessage);
+			await navigateTo(page, '/admin/plugins', testInfo);
 			await expect(page.locator('main [data-slot=alert][data-variant=destructive]'))
-				.toContainText(operatorDeniedMessage);
+				.toContainText('Only instance operators can manage plugins');
 			return;
 		}
+
+		const responses = await openAdminPluginsPage(page, testInfo);
+		expect(responses.permissions.status()).toBe(200);
 
 		expect(responses.plugins.status()).toBe(200);
 		expect(responses.registries.status()).toBe(200);

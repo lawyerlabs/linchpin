@@ -7,7 +7,7 @@
 	import { page } from '$app/state';
 	import Search from '@lucide/svelte/icons/search';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import { tenantDisplayName, tenantRole } from '#lib/stores/role.ts';
+	import { instanceOperator, tenantDisplayName, tenantRole } from '#lib/stores/role.ts';
 	import { activeSettingsLink, filterSettingsGroups, visibleSettingsGroups, type SettingsScope } from './nav';
 	import * as m from '#lib/paraglide/messages.js';
 
@@ -15,7 +15,7 @@
 
 	let query = $state('');
 	let tenantId = $derived(page.url.searchParams.get('tenant') ?? '');
-	let groups = $derived(filterSettingsGroups(visibleSettingsGroups($tenantRole), query));
+	let groups = $derived(filterSettingsGroups(visibleSettingsGroups($tenantRole, $instanceOperator), query));
 	let active = $derived(activeSettingsLink(page.url.pathname));
 
 	const href = (path: string) => (tenantId ? `${path}?tenant=${encodeURIComponent(tenantId)}` : path);

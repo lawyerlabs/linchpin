@@ -30,6 +30,7 @@
 	let allPermissions = $state<Record<string, PluginPermission>>({});
 
 	let isLoading = $state(true);
+	let isInstanceOperator = $state(false);
 	let error = $state('');
 	const flashMsg = useFlash();
 	const flash = flashMsg.flash;
@@ -65,6 +66,8 @@
 		error = '';
 
 		try {
+			isInstanceOperator = (await api.getCurrentUser()).is_instance_operator === true;
+			if (!isInstanceOperator) return;
 			const [pluginsData, registriesData, permissionsData] = await Promise.all([
 				api.listPlugins(),
 				api.listPluginRegistries(),
@@ -260,20 +263,23 @@
 		scope="workspace"
 		title={m.plugins_title()}
 		description={m.plugins_subtitle()}
-		actions={[
+		actions={isInstanceOperator ? [
 			{ label: m.plugins_searchPlugins(), variant: 'secondary', onclick: () => (showSearch = true) },
 			{ label: m.plugins_installFromUrl(), onclick: () => (showInstallPlugin = true) }
-		]}
+		] : []}
 	/>
 
 	{#if flashMsg.message}
 		<Alert.Root variant="success">{flashMsg.message}</Alert.Root>
 	{/if}
 
-	{#if error}
+	{#if !isLoading && !isInstanceOperator}
+		<Alert.Root variant="destructive">{m.plugins_operatorOnly()}</Alert.Root>
+	{:else if error}
 		<Alert.Root variant="destructive">{error}</Alert.Root>
 	{/if}
 
+	{#if isInstanceOperator}
 	<div class="tabs mb-6 flex flex-wrap gap-2">
 		<Button
 			variant="ghost"
@@ -460,6 +466,7 @@
 				{/each}
 			</div>
 		{/if}
+	{/if}
 	{/if}
 </SettingsPageFrame>
 
