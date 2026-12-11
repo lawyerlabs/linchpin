@@ -94,7 +94,6 @@ firm sees no routes.
 - Upload to Documenso and create the envelope; distribute with `distributionMethod: NONE` and all
   `meta.emailSettings` off; email each signer's signing URL through the firm's email settings (new template). Store
   the row, audit `esign.sent` with user, matter and file.
-- Before starting: confirm on a Documenso instance that those settings stop every Documenso email.
 - Cancel route: cancel in Documenso, mark cancelled, audit.
 - Documenso client is a small HTTP client in the module with fixed timeouts and a body limit. Tests use an
   `httptest` fake of the spike's recorded responses.

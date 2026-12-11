@@ -39,7 +39,8 @@ Practice packages must not import books packages. Books reads practice data, suc
 
 - The tenant chart of accounts stays in core. It is seeded per profile rather than hardcoded (`tenant/repository_gorm.go:71`).
 - Navigation and dashboard render from the profile and enabled capabilities. [ADR-009](adr-009-practice-navigation.md) sets the layout.
-- Integrations such as calendar, e-sign, accounting export, and CanLII are runtime plugins, not core features.
+- Integrations such as accounting export and CanLII are runtime plugins, not core features. Calendar sync
+  ([ADR-015](adr-015-calendar-module.md)) and e-sign ([ADR-016](adr-016-esign.md)) are modules instead.
 - Payroll is out of scope for practice v1. [ADR-008](adr-008-payroll.md) places it on the books side.
 - #143 continues inside the books core, and its Phase 6 and Phase 7 deletions move into this decision.
 

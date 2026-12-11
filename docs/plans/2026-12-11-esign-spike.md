@@ -118,11 +118,28 @@ other tRPC procedure.
 - Database size after six small envelopes: 13 MB.
 - The signer page loads about 214 asset files. Expect a few MB per first visit.
 
+## Follow-up: Documenso email switches (same image, fresh install)
+
+Four envelopes, each with two signers, `distributionMethod: NONE`, Mailpit cleared first:
+
+| Envelope | `meta.emailSettings` | Action | Emails received |
+|---|---|---|---|
+| control | defaults (all true) | both signers sign | 1: owner "Signing Complete!" with the Documenso footer |
+| off | all nine flags false | both signers sign | 0 |
+| off | all nine flags false | one signer rejects | 0 |
+| off | all nine flags false | owner cancels | 0 |
+
+The settings go in `meta.emailSettings` on both `envelope/create` and `envelope/distribute`, and GET returns them. The
+email jobs (`send.recipient.signed.email`, `send.document.completed.emails`, `send.signing.rejected.emails`,
+`send.document.cancelled.emails`, `send.document.pending.email`) still run and complete; they send nothing.
+`distributionMethod: NONE` alone stops signer emails but not the owner's completion email, so set every flag false.
+Two-signer envelopes completed normally.
+
 ## Not checked
 
 - A real phone over mobile data (headless Chrome at phone size only).
 - Adobe Reader's view of the signature (self-signed, so expected "unverified").
 - A timestamp server (`NEXT_PRIVATE_SIGNING_TIMESTAMP_AUTHORITY`).
 - DOCX upload (v1 is PDF-only).
-- Envelopes with several signers or signing order.
+- Signing order.
 - Recipient expiry (`expire-recipients-sweep` job exists).
