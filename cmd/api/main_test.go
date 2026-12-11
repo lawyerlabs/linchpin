@@ -541,6 +541,69 @@ func TestCreateTenantDoesNotGrantInstanceOperatorAccess(t *testing.T) {
 	}
 }
 
+// With no configured instance operators every instance-wide admin route denies, even for an active
+// tenant owner; the firm-scoped reference routes keep working.
+func TestAdminRoutesDenyWithoutConfiguredInstanceOperators(t *testing.T) {
+	cfg := &Config{AllowedOrigins: []string{"http://localhost:5173"}}
+	tokenService := auth.NewTokenService("secret", time.Minute, time.Hour)
+	handlers, _ := setupPluginTestHandlers(t)
+	tenantRepo := newMockTenantRepository()
+	tenantRepo.addTestTenant("tenant-1", "Tenant One", "tenant-one")
+	tenantRepo.addTestUser("owner-1", "owner-1@example.com", "Owner", "password123", true)
+	tenantRepo.tenantUsers["tenant-1"] = []tenant.TenantUser{
+		{TenantID: "tenant-1", UserID: "owner-1", Role: tenant.RoleOwner, IsActive: true, CreatedAt: time.Now()},
+	}
+	handlers.tenantService = newTestTenantService(tenantRepo)
+
+	t.Setenv("DEMO_MODE", "true")
+	t.Setenv("CORS_DEBUG", "")
+	router := setupRouter(cfg, handlers, tokenService)
+
+	token, err := tokenService.GenerateAccessToken("owner-1", "owner-1@example.com", "tenant-1", tenant.RoleOwner)
+	require.NoError(t, err)
+
+	for _, tt := range []struct {
+		name   string
+		method string
+		path   string
+		body   string
+	}{
+		{name: "list plugins", method: http.MethodGet, path: "/api/v1/admin/plugins"},
+		{name: "list plugin registries", method: http.MethodGet, path: "/api/v1/admin/plugin-registries"},
+		{name: "add plugin registry", method: http.MethodPost, path: "/api/v1/admin/plugin-registries", body: `{}`},
+		{name: "install plugin", method: http.MethodPost, path: "/api/v1/admin/plugins/install", body: `{}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(tt.method, tt.path, strings.NewReader(tt.body))
+			req.Header.Set("Authorization", "Bearer "+token)
+			rr := httptest.NewRecorder()
+
+			router.ServeHTTP(rr, req)
+
+			assert.Equal(t, http.StatusForbidden, rr.Code, "response body: %s", rr.Body.String())
+			assert.Contains(t, rr.Body.String(), "Instance operator access required")
+		})
+	}
+
+	for _, tt := range []struct {
+		name string
+		path string
+	}{
+		{name: "plugin permissions stay available to a firm owner", path: "/api/v1/admin/plugins/permissions"},
+		{name: "backup status stays available to a firm owner", path: "/api/v1/admin/backup-status"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tt.path, nil)
+			req.Header.Set("Authorization", "Bearer "+token)
+			rr := httptest.NewRecorder()
+
+			router.ServeHTTP(rr, req)
+
+			assert.Equal(t, http.StatusOK, rr.Code, "response body: %s", rr.Body.String())
+		})
+	}
+}
+
 func TestParseInstanceOperatorUserIDs(t *testing.T) {
 	tests := []struct {
 		name string

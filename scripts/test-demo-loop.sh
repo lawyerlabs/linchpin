@@ -148,6 +148,8 @@ while [ $ATTEMPT -lt $MAX_RETRIES ]; do
     export BASE_URL=http://localhost:5173
     export PUBLIC_API_URL=http://localhost:8080
     export DEMO_RESET_SECRET=test-demo-secret
+    # Above, INSTANCE_OPERATOR_USER_IDS names the demo users as instance operators.
+    export EXPECT_INSTANCE_OPERATOR=true
 
     # Start dev server in background for this attempt
     bun run dev &

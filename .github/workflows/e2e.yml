@@ -249,6 +249,9 @@ jobs:
           PUBLIC_API_URL: http://localhost:8080
           DEMO_RESET_SECRET: test-demo-secret
           PLAYWRIGHT_GLOBAL_TIMEOUT_MS: 720000
+          # The sharded local demo stack names the demo users as INSTANCE_OPERATOR_USER_IDS, so
+          # admin plugin install and uninstall must succeed. The hosted demo job leaves this unset.
+          EXPECT_INSTANCE_OPERATOR: "true"
 
       - name: Show API log
         if: failure()
