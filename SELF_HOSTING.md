@@ -393,6 +393,60 @@ command, for example `bash /opt/linchpin/update.sh 0.2.0`.
 Linchpin is unavailable for a minute or two. Updates never install themselves,
 so pick a quiet time.
 
+The updater locks this installation until it exits. It checks Docker/Compose,
+required secrets, database readiness and at least 1 GiB free disk before downloading
+and pulling a staged release. Allow additional space for your database dump and
+images. A preflight failure changes nothing except the lock file and a new
+receipt in `receipts/`. A pull failure also leaves the installed release and
+settings alone.
+
+**If the update stops with "Required secret ... is missing or empty":**
+
+1. **Stop.** Do not run `install.sh` to fix this. Each run fills any secret that is
+   missing or empty, not only on first setup. Running it on a `.env` that lost a
+   key would create a new key, and old provider keys and backups would then be
+   unreadable. Do not retry the update with a new `.env` either.
+2. **Find the original `.env`.** Look for your secure copy: the one kept with
+   your backups, your operator's records, or a copy from before the problem.
+   Use a copy from before the secret went missing.
+3. **Restore only the missing original values.** Keep the current `.env` and
+   release settings; do not replace them wholesale with an older backup. Before
+   editing `/opt/linchpin/.env`, run `chmod 600 /opt/linchpin/.env` and
+   `chown root:root /opt/linchpin/.env`. In a secure editor, restore the missing
+   values from the original copy without changing other settings.
+4. **Check without printing values.** Run
+   `grep -E '^(DB_PASSWORD|JWT_SECRET|CREDENTIALS_MASTER_KEY|RESTIC_PASSWORD)=.' /opt/linchpin/.env | cut -d= -f1`.
+   All four names should appear. Confirm restored values match the original
+   copy; this command checks presence, not identity or validity. Don't paste
+   the file or its values into chat, tickets, or screenshots.
+5. **Retry the same update.** Preflight checks run before anything else changes.
+   If the key is still missing, stop and escalate.
+
+**If no original copy exists,** stop and escalate to your operator or support
+contact now. Give them only the message above, not the `.env` contents. Do not
+replace the secret yourself. A replacement cannot decrypt the old data. If
+`RESTIC_PASSWORD` is the missing key, the encrypted backups can't be opened
+without the original password. Your firm's password manager may hold it.
+
+The old API stops before a separate migration runs. Only a successful migration
+permits API/frontend startup; exactly one running API container is required.
+Receipts live in `/opt/linchpin/receipts/` (owner-only), with migration output in
+separate `.migration.log` files. Logs can contain sensitive details; do not share
+those files as sanitized receipts.
+
+- **Preflight/pull failure:** fix the reported cause, then retry the same release.
+- **Migration failure:** the API stays stopped and installed release settings stay
+  unchanged. Keep the receipt, migration log and pre-update dump. Review migration
+  state with your operator before retrying the same release; a failed migration
+  may have applied some changes. Do not start old code or downgrade automatically.
+- **Startup failure:** migration may already have succeeded. Keep the new settings
+  and inspect health/logs before retrying. Restore or downgrade only after an
+  operator establishes schema compatibility and approves any potential data loss.
+- **Encrypted backup failure:** the existing warning-and-continue policy remains;
+  the receipt records the failure and the database dump remains available. Firm
+  approval of a blocking policy is still needed. Backup freshness enforcement is
+  explicitly pending a firm-approved threshold, recorded as TODO in each receipt.
+
 ## If something goes wrong
 
 | Problem | Try this |
@@ -436,9 +490,10 @@ tailnet, with no host ports exposed. Uploaded files live in the
   compose file. To check the installer itself before running it, download
   `install.sh` and `SHA256SUMS` from the release page and run
   `sha256sum -c --ignore-missing SHA256SUMS`.
-- **Secrets:** the scripts generate `DB_PASSWORD`, `JWT_SECRET`,
+- **Secrets:** the installer generates `DB_PASSWORD`, `JWT_SECRET`,
   `CREDENTIALS_MASTER_KEY` and `RESTIC_PASSWORD` in `.env` when missing and never
-  replace an existing value. `RESTIC_PASSWORD` is printed once, in the run that
+  replaces an existing value. The updater never generates secrets; it refuses to
+  run unless all four exist. `RESTIC_PASSWORD` is printed once, in the run that
   creates it. `CREDENTIALS_MASTER_KEY` encrypts saved provider keys; the backups
   include `.env` for that reason.
 - **Backups:** the `backup` service runs the

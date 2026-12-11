@@ -63,7 +63,7 @@ services:
       # Only the Tailscale proxy may supply X-Forwarded-For, so rate limits are per staff device.
       - TRUSTED_PROXY_CIDRS=${LINCHPIN_NETWORK_PREFIX:-172.30.209}.10/32
       - DOCUMENTS_DIR=/app/data/documents
-      # Encrypts saved provider keys. install.sh and update.sh generate it; without it the credential store is off.
+      # Encrypts saved provider keys. install.sh generates it once; update.sh never does. Without it the credential store is off.
       - CREDENTIALS_MASTER_KEY=${CREDENTIALS_MASTER_KEY:-}
       # Passkeys belong to this address. If APP_HOST ever changes, staff must enroll their passkeys again.
       - WEBAUTHN_RP_ID=${APP_HOST:-pending}
