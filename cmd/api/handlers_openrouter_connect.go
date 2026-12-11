@@ -18,6 +18,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/rs/zerolog/log"
 
+	"github.com/lawyerlabs/linchpin/internal/auth"
 	"github.com/lawyerlabs/linchpin/internal/credentials"
 	"github.com/lawyerlabs/linchpin/internal/tenant"
 )
@@ -55,6 +56,8 @@ type openRouterConnectState struct {
 	UserID    string `json:"u"`
 	Verifier  string `json:"v"`
 	ExpiresAt int64  `json:"e"`
+	// Acknowledged records that the admin agreed to data sharing before leaving for OpenRouter.
+	Acknowledged bool `json:"a"`
 }
 
 // openRouterCookiePath scopes the sign-in cookie to the connect routes of one workspace.
@@ -83,11 +86,13 @@ func (h *Handlers) openRouterCallbackURL(r *http.Request) (string, bool) {
 
 // StartOpenRouterConnect begins the OpenRouter sign-in (OAuth PKCE).
 // @Summary Start connecting OpenRouter
-// @Description Returns the openrouter.ai authorization URL and sets a short-lived, encrypted sign-in cookie that holds the PKCE verifier. The callback is the calling browser's Linchpin origin, which must be an allowed origin. Requires owner or admin on an interactive session.
+// @Description Returns the openrouter.ai authorization URL and sets a short-lived, encrypted sign-in cookie that holds the PKCE verifier. The admin must agree to send workspace data to OpenRouter (acknowledge_data_sharing); the agreement is recorded when the key is saved. The callback is the calling browser's Linchpin origin, which must be an allowed origin. Requires owner or admin on an interactive session.
 // @Tags Provider keys
+// @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param tenantID path string true "Tenant ID"
+// @Param request body object{acknowledge_data_sharing=bool} true "Must be true: the admin agrees to send workspace data to OpenRouter"
 // @Success 200 {object} object{authorization_url=string}
 // @Failure 400 {object} object{error=string}
 // @Failure 403 {object} object{error=string}
@@ -96,6 +101,17 @@ func (h *Handlers) openRouterCallbackURL(r *http.Request) (string, bool) {
 func (h *Handlers) StartOpenRouterConnect(w http.ResponseWriter, r *http.Request) {
 	claims, ok := h.authorizeCredentialAdmin(w, r)
 	if !ok {
+		return
+	}
+	var req struct {
+		AcknowledgeDataSharing bool `json:"acknowledge_data_sharing"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxCredentialRequestBytes)
+	if !decodeJSONRequest(w, r, &req) {
+		return
+	}
+	if !req.AcknowledgeDataSharing {
+		respondError(w, http.StatusBadRequest, "Agree to data sharing with OpenRouter before connecting")
 		return
 	}
 	callback, ok := h.openRouterCallbackURL(r)
@@ -111,7 +127,7 @@ func (h *Handlers) StartOpenRouterConnect(w http.ResponseWriter, r *http.Request
 	}
 	verifier := base64.RawURLEncoding.EncodeToString(random)
 	expires := time.Now().Add(openRouterConnectTTL)
-	payload, err := json.Marshal(openRouterConnectState{TenantID: tenantID, UserID: claims.UserID, Verifier: verifier, ExpiresAt: expires.Unix()})
+	payload, err := json.Marshal(openRouterConnectState{TenantID: tenantID, UserID: claims.UserID, Verifier: verifier, ExpiresAt: expires.Unix(), Acknowledged: true})
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "Failed to start the OpenRouter sign-in")
 		return
@@ -160,7 +176,8 @@ func (h *Handlers) openOpenRouterState(r *http.Request, tenantID, userID string)
 	if err := json.Unmarshal([]byte(plaintext), &state); err != nil {
 		return nil, false
 	}
-	if state.TenantID != tenantID || state.UserID != userID || state.Verifier == "" || time.Now().Unix() >= state.ExpiresAt {
+	// A sign-in without the agreement (started before it was required) must start again.
+	if state.TenantID != tenantID || state.UserID != userID || state.Verifier == "" || !state.Acknowledged || time.Now().Unix() >= state.ExpiresAt {
 		return nil, false
 	}
 	return &state, true
@@ -168,7 +185,7 @@ func (h *Handlers) openOpenRouterState(r *http.Request, tenantID, userID string)
 
 // CompleteOpenRouterConnect exchanges the authorization code for a key and saves it.
 // @Summary Finish connecting OpenRouter
-// @Description Verifies the sign-in cookie from start (same workspace and user, not expired), exchanges the code with OpenRouter and saves the key as the ai.openrouter provider entry. The key is never returned. Requires owner or admin on an interactive session.
+// @Description Verifies the sign-in cookie from start (same workspace and user, not expired), exchanges the code with OpenRouter, saves the key as the ai.openrouter provider entry and records the data-sharing agreement given at start. The key is never returned. Requires owner or admin on an interactive session.
 // @Tags Provider keys
 // @Accept json
 // @Produce json
@@ -223,11 +240,22 @@ func (h *Handlers) CompleteOpenRouterConnect(w http.ResponseWriter, r *http.Requ
 		credentials.FieldBaseURL: openRouterBaseURL,
 		credentials.FieldAPIKey:  key,
 	}
-	if err := h.changeProvider(r, claims, tenant.AuditActionProviderKeysUpdated, openRouterProviderID,
-		map[string]string{"fields": "api_key,base_url,label", "source": "openrouter_oauth"},
-		func(ctx context.Context, tenantID string) error {
-			return h.credentialService.Put(ctx, tenantID, claims.UserID, openRouterProviderID, values)
-		}); err != nil {
+	// The key and the agreement given at start are saved together, so a canceled sign-in leaves no
+	// agreement behind and a connected key is never left unacknowledged.
+	if err := h.credentialService.InTransaction(r.Context(), func(ctx context.Context) error {
+		if err := h.credentialService.Put(ctx, tenantID, claims.UserID, openRouterProviderID, values); err != nil {
+			return err
+		}
+		if err := h.recordProviderAudit(ctx, tenantID, claims, tenant.AuditActionProviderKeysUpdated,
+			map[string]string{"fields": "api_key,base_url,label", "source": "openrouter_oauth"}); err != nil {
+			return err
+		}
+		if err := h.credentialService.Acknowledge(ctx, tenantID, claims.UserID, openRouterProviderID); err != nil {
+			return err
+		}
+		return h.recordProviderAudit(ctx, tenantID, claims, tenant.AuditActionProviderAcknowledged,
+			map[string]string{"source": "openrouter_oauth"})
+	}); err != nil {
 		respondCredentialError(w, err, "Failed to save the OpenRouter key")
 		return
 	}
@@ -243,6 +271,14 @@ func (h *Handlers) CompleteOpenRouterConnect(w http.ResponseWriter, r *http.Requ
 		}
 	}
 	respondError(w, http.StatusInternalServerError, "Failed to list provider keys")
+}
+
+// recordProviderAudit records an audit event for the OpenRouter entry inside the caller's transaction.
+func (h *Handlers) recordProviderAudit(ctx context.Context, tenantID string, claims *auth.Claims, action string, metadata map[string]string) error {
+	return h.tenantService.RecordTenantAuditEvent(ctx, &tenant.TenantAuditEvent{
+		TenantID: tenantID, ActorUserID: claims.UserID, Action: action,
+		TargetType: tenant.AuditTargetProvider, TargetID: openRouterProviderID, Metadata: metadata,
+	})
 }
 
 // openRouterHTTPClient never follows redirects, so the code and verifier only reach openrouter.ai.

@@ -407,6 +407,18 @@ describe("API Client - Core Functionality", () => {
       expect(result[0].key).toBe("corp");
     });
 
+    it("should start the OpenRouter sign-in with the data-sharing agreement and cookies", async () => {
+      mockJsonResponse({ authorization_url: "https://openrouter.ai/auth?code_challenge=x" });
+
+      await api.startOpenRouterConnect("tenant-123");
+
+      const [url, init] = mockFetch.mock.calls[0];
+      expect(url).toContain("/api/v1/tenants/tenant-123/credentials/openrouter/connect/start");
+      expect(init.method).toBe("POST");
+      expect(init.credentials).toBe("include");
+      expect(JSON.parse(init.body)).toEqual({ acknowledge_data_sharing: true });
+    });
+
     it("should install a starter template by key", async () => {
       mockJsonResponse({ board: { id: "b1", name: "Corporate" }, columns: [], template: { id: "t1", name: "Intake" } }, 201);
 

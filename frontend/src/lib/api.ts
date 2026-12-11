@@ -843,14 +843,15 @@ class ApiClient {
   }
 
   /**
-   * Starts the OpenRouter sign-in. The API sets a short-lived HttpOnly cookie holding the PKCE
-   * verifier, so this call and the completion must send cookies.
+   * Starts the OpenRouter sign-in. Call it only after the admin has agreed to data sharing with
+   * OpenRouter; the API records that agreement when the key is saved. The API sets a short-lived
+   * HttpOnly cookie holding the PKCE verifier, so this call and the completion must send cookies.
    */
   async startOpenRouterConnect(tenantId: string) {
     return this.request<{ authorization_url: string }>(
       "POST",
       `/api/v1/tenants/${tenantId}/credentials/openrouter/connect/start`,
-      {},
+      { acknowledge_data_sharing: true },
       false,
       { ...DEFAULT_RETRY_CONFIG, maxRetries: 0 },
       undefined,

@@ -32,6 +32,8 @@
 	let agreed = $state(false);
 	let formError = $state('');
 	let busy = $state('');
+	/** The admin's data-sharing agreement for Connect OpenRouter, given before leaving for openrouter.ai. */
+	let openRouterAgreed = $state(false);
 	/** Unsaved add-provider form for a new `ai.<slug>` entry; rendered with the list. */
 	let adding = $state<ProviderKeyStatus | null>(null);
 	let rows = $derived(adding ? [...providers, adding] : providers);
@@ -41,6 +43,7 @@
 		const id = tenantId;
 		untrack(() => {
 			closeForm();
+			openRouterAgreed = false;
 			notice = '';
 			void load(id);
 		});
@@ -176,6 +179,7 @@
 
 	/** Sends the admin to openrouter.ai to approve Linchpin; the callback page saves the key. */
 	async function connectOpenRouter() {
+		if (!openRouterAgreed) return;
 		busy = OPENROUTER_ID;
 		error = '';
 		notice = '';
@@ -267,12 +271,19 @@
 			{/if}
 		</Card.Root>
 	{/if}
-	{#if !hasOpenRouter}
+	{#if !hasOpenRouter && adding?.id !== OPENROUTER_ID}
 		<Card.Root class="space-y-2 p-4" aria-labelledby="provider-connect-openrouter">
 			<h3 id="provider-connect-openrouter" class="font-semibold">{m.providerKeys_orTitle()}</h3>
 			<p class="text-sm text-muted-foreground">{m.providerKeys_orDescription()}</p>
+			<p class="text-sm text-muted-foreground">{m.providerKeys_orWhy()}</p>
+			<div class="flex items-start gap-2">
+				<Checkbox id="provider-connect-openrouter-agree" bind:checked={openRouterAgreed} />
+				<Label for="provider-connect-openrouter-agree" class="font-normal leading-snug">
+					{m.providerKeys_ackLabel({ name: m.providerKeys_orTitle() })}
+				</Label>
+			</div>
 			<div class="flex flex-wrap items-center gap-3">
-				<Button size="sm" disabled={busy !== '' || adding !== null} onclick={connectOpenRouter}>
+				<Button size="sm" disabled={!openRouterAgreed || busy !== '' || adding !== null} onclick={connectOpenRouter}>
 					{m.providerKeys_orConnect()}
 				</Button>
 				<Button variant="link" size="sm" disabled={busy !== '' || adding !== null} onclick={pasteOpenRouterKey}>

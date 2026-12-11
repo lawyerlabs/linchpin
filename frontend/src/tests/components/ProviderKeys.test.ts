@@ -74,7 +74,7 @@ describe('Provider keys', () => {
 		expect(screen.getByRole('alert')).toHaveTextContent('Agree to data sharing');
 		expect(mockApi.saveProviderKeys).not.toHaveBeenCalled();
 
-		await fireEvent.click(screen.getByRole('checkbox'));
+		await fireEvent.click(screen.getByRole('checkbox', { name: /to AI assistant/ }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 		await waitFor(() => expect(mockApi.acknowledgeProvider).toHaveBeenCalledWith('tenant-1', 'ai'));
 		expect(mockApi.saveProviderKeys).toHaveBeenCalledWith('tenant-1', 'ai', { base_url: 'https://llm.example', model: 'm1', api_key: SECRET });
@@ -89,7 +89,7 @@ describe('Provider keys', () => {
 		expect(screen.getByLabelText('API key')).toHaveValue('');
 		expect(screen.getByLabelText('API key')).toHaveAttribute('placeholder', 'Leave empty to keep the current value');
 		expect(screen.getByLabelText('Base URL')).toHaveValue('https://llm.example');
-		expect(screen.queryByRole('checkbox')).toBeNull();
+		expect(screen.queryByRole('checkbox', { name: /to AI assistant/ })).toBeNull();
 		await fireEvent.input(screen.getByLabelText('Model'), { target: { value: 'm2' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 		await waitFor(() => expect(mockApi.saveProviderKeys).toHaveBeenCalledWith('tenant-1', 'ai', { model: 'm2' }));
@@ -185,7 +185,7 @@ describe('Provider keys', () => {
 		expect(prompt).toHaveBeenCalled();
 		await fireEvent.input(screen.getByLabelText('Base URL'), { target: { value: 'https://llm.example' } });
 		await fireEvent.input(screen.getByLabelText('API key'), { target: { value: SECRET } });
-		await fireEvent.click(screen.getByRole('checkbox'));
+		await fireEvent.click(screen.getByRole('checkbox', { name: /to Local Model/ }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 		await waitFor(() => expect(mockApi.acknowledgeProvider).toHaveBeenCalledWith('tenant-1', 'ai.local-model'));
 		expect(mockApi.saveProviderKeys).toHaveBeenCalledWith('tenant-1', 'ai.local-model', {
@@ -206,7 +206,7 @@ describe('Provider keys', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Connect DigitalOcean' }));
 		expect(screen.getByLabelText('Base URL')).toHaveValue('https://inference.do-ai.run');
 		await fireEvent.input(screen.getByLabelText('API key'), { target: { value: SECRET } });
-		await fireEvent.click(screen.getByRole('checkbox'));
+		await fireEvent.click(screen.getByRole('checkbox', { name: /to DigitalOcean/ }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 		await waitFor(() => expect(mockApi.acknowledgeProvider).toHaveBeenCalledWith('tenant-1', 'ai.digitalocean'));
 		expect(mockApi.saveProviderKeys).toHaveBeenCalledWith('tenant-1', 'ai.digitalocean', {
@@ -223,11 +223,25 @@ describe('Provider keys', () => {
 		expect(screen.queryByRole('button', { name: 'Connect DigitalOcean' })).toBeNull();
 	});
 
+	it('asks for the data-sharing agreement before the OpenRouter sign-in', async () => {
+		mockApi.listProviderKeys.mockResolvedValue([]);
+		render(ProviderKeys, { tenantId: 'tenant-1' });
+		const connect = await screen.findByRole('button', { name: 'Connect OpenRouter' });
+		expect(screen.getByText(/Linchpin is not an intermediary/)).toBeVisible();
+		expect(screen.getByText(/Why we ask/)).toBeVisible();
+		expect(connect).toBeDisabled();
+		await fireEvent.click(connect);
+		expect(mockConnect.beginOpenRouterConnect).not.toHaveBeenCalled();
+		await fireEvent.click(screen.getByRole('checkbox', { name: /to OpenRouter/ }));
+		expect(connect).toBeEnabled();
+	});
+
 	it('starts the OpenRouter sign-in from the Connect OpenRouter button', async () => {
 		mockApi.listProviderKeys.mockResolvedValue([]);
 		mockConnect.beginOpenRouterConnect.mockReturnValueOnce(new Promise(() => {}));
 		render(ProviderKeys, { tenantId: 'tenant-1' });
-		await fireEvent.click(await screen.findByRole('button', { name: 'Connect OpenRouter' }));
+		await fireEvent.click(await screen.findByRole('checkbox', { name: /to OpenRouter/ }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Connect OpenRouter' }));
 		expect(mockConnect.beginOpenRouterConnect).toHaveBeenCalledWith('tenant-1');
 		expect(screen.getByRole('button', { name: 'Connect OpenRouter' })).toBeDisabled();
 	});
@@ -236,7 +250,8 @@ describe('Provider keys', () => {
 		mockApi.listProviderKeys.mockResolvedValue([]);
 		mockConnect.beginOpenRouterConnect.mockRejectedValueOnce(new HttpError('Open Linchpin from its usual address', 400));
 		render(ProviderKeys, { tenantId: 'tenant-1' });
-		await fireEvent.click(await screen.findByRole('button', { name: 'Connect OpenRouter' }));
+		await fireEvent.click(await screen.findByRole('checkbox', { name: /to OpenRouter/ }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Connect OpenRouter' }));
 		expect(await screen.findByText('Open Linchpin from its usual address')).toBeVisible();
 		expect(screen.getByRole('button', { name: 'Connect OpenRouter' })).toBeEnabled();
 	});
