@@ -58,6 +58,13 @@
 	// Tab state
 	let activeTab = $state<'installed' | 'registries'>('installed');
 
+	// Losing operator status (another sign-in) closes anything already open.
+	$effect(() => {
+		if ($instanceOperator) return;
+		showAddRegistry = showInstallPlugin = showEnablePlugin = showSearch = false;
+		pendingConfirm = null;
+	});
+
 	$effect(() => {
 		// Hidden nav is not a guard: check before any admin request.
 		loadInstanceOperator().then(() => {
