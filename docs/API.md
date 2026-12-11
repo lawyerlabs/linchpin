@@ -1096,7 +1096,7 @@ GET /admin/backup-status
 Authorization: Bearer <token>
 ```
 
-Reports the health of a self-hosted installation's backups. Like the other admin endpoints, it requires a tenant-scoped access token whose current tenant membership is `owner` or `admin`; other roles get `403`. It is available in practice-only mode too.
+Reports the health of a self-hosted installation's backups. It requires a tenant-scoped access token whose current tenant membership is `owner` or `admin`; other roles get `403`. It is available in practice-only mode too.
 
 The API reads the backup service's status file from `BACKUP_STATUS_FILE`. When that setting is unset, or the file is missing, unreadable, not valid JSON or a version other than 1, the response is `not_configured`. Development installs and hosted deployments look like this.
 
@@ -1130,7 +1130,8 @@ Authorization: Bearer <token>
 ```
 
 `POST /admin/plugin-registries` accepts `name`, `url`, and optional `description`.
-Admin registry and plugin endpoints require a tenant-scoped access token whose current tenant membership is `owner` or `admin`; the API rechecks current membership instead of trusting stale role claims.
+Registry and plugin endpoints affect every firm on the instance, so they require an authenticated caller whose user ID is listed in `INSTANCE_OPERATOR_USER_IDS`. The firm role never grants this access, and an empty setting denies everyone. Non-operators get `403`.
+`GET /admin/plugins/permissions` is the exception: the current tenant owner or admin may also read it, identified by `X-Tenant-ID` or the token's tenant context. The API rechecks current membership instead of trusting stale role claims.
 
 ### Admin Plugins
 

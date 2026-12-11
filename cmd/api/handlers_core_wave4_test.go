@@ -11,12 +11,15 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/lawyerlabs/linchpin/internal/auth"
 	"github.com/lawyerlabs/linchpin/internal/tenant"
 )
 
 func TestCoreWave4AdminAndTenantPermissionMiddleware(t *testing.T) {
 	h, repo := setupTenantTestHandlers()
 	repo.addTestTenant("tenant-1", "Tenant One", "tenant-one")
+	repo.addTestUser("operator-1", "operator@example.com", "Operator", "password123", true)
+	repo.addTestUser("inactive-operator", "inactive@example.com", "Inactive", "password123", false)
 	repo.tenantUsers["tenant-1"] = []tenant.TenantUser{
 		{TenantID: "tenant-1", UserID: "owner-1", Role: tenant.RoleOwner, IsActive: true},
 		{TenantID: "tenant-1", UserID: "viewer-1", Role: tenant.RoleViewer, IsActive: true},
@@ -34,27 +37,84 @@ func TestCoreWave4AdminAndTenantPermissionMiddleware(t *testing.T) {
 	}{
 		{
 			name:       "instance admin requires auth claims",
-			handler:    h.RequireInstanceAdmin(next),
+			handler:    h.RequireTenantAdmin(next),
 			request:    httptest.NewRequest(http.MethodGet, "/admin/plugins", nil),
 			wantStatus: http.StatusUnauthorized,
 			wantBody:   "Authentication required",
 		},
 		{
 			name:       "instance admin requires tenant context",
-			handler:    h.RequireInstanceAdmin(next),
+			handler:    h.RequireTenantAdmin(next),
 			request:    makeAuthenticatedRequest(http.MethodGet, "/admin/plugins", nil, createTestClaims("owner-1", "owner@example.com", "", "")),
 			wantStatus: http.StatusForbidden,
 			wantBody:   "Tenant admin context required",
 		},
 		{
 			name:    "instance admin accepts tenant header",
-			handler: h.RequireInstanceAdmin(next),
+			handler: h.RequireTenantAdmin(next),
 			request: func() *http.Request {
 				req := makeAuthenticatedRequest(http.MethodGet, "/admin/plugins", nil, createTestClaims("owner-1", "owner@example.com", "", ""))
 				req.Header.Set("X-Tenant-ID", "tenant-1")
 				return req
 			}(),
 			wantStatus: http.StatusNoContent,
+		},
+
+		{
+			name:       "instance operator requires auth claims",
+			handler:    h.requireInstanceOperator(&Config{InstanceOperatorUserIDs: []string{"operator-1"}})(next),
+			request:    httptest.NewRequest(http.MethodGet, "/admin/plugins", nil),
+			wantStatus: http.StatusUnauthorized,
+			wantBody:   "Authentication required",
+		},
+		{
+			name:    "instance operator rejects unlisted owner",
+			handler: h.requireInstanceOperator(&Config{InstanceOperatorUserIDs: []string{"operator-1"}})(next),
+			request: func() *http.Request {
+				req := makeAuthenticatedRequest(http.MethodGet, "/admin/plugins", nil, createTestClaims("owner-1", "owner@example.com", "", ""))
+				req.Header.Set("X-Tenant-ID", "tenant-1")
+				return req
+			}(),
+			wantStatus: http.StatusForbidden,
+			wantBody:   "Instance operator access required",
+		},
+		{
+			name:       "listed instance operator without tenant service is rejected",
+			handler:    (&Handlers{}).requireInstanceOperator(&Config{InstanceOperatorUserIDs: []string{"operator-1"}})(next),
+			request:    makeAuthenticatedRequest(http.MethodGet, "/admin/plugins", nil, createTestClaims("operator-1", "operator@example.com", "", "")),
+			wantStatus: http.StatusForbidden,
+			wantBody:   "Access denied",
+		},
+		{
+			name:    "empty operator list denies listed user id",
+			handler: h.requireInstanceOperator(&Config{InstanceOperatorUserIDs: nil})(next),
+			request: func() *http.Request {
+				req := makeAuthenticatedRequest(http.MethodGet, "/admin/plugins", nil, createTestClaims("owner-1", "owner@example.com", "", ""))
+				req.Header.Set("X-Tenant-ID", "tenant-1")
+				return req
+			}(),
+			wantStatus: http.StatusForbidden,
+			wantBody:   "Instance operator access required",
+		},
+		{
+			name:       "active listed instance operator is accepted",
+			handler:    h.requireInstanceOperator(&Config{InstanceOperatorUserIDs: []string{"operator-1"}})(next),
+			request:    makeAuthenticatedRequest(http.MethodGet, "/admin/plugins", nil, createTestClaims("operator-1", "operator@example.com", "", "")),
+			wantStatus: http.StatusNoContent,
+		},
+		{
+			name:       "inactive listed instance operator is rejected",
+			handler:    h.requireInstanceOperator(&Config{InstanceOperatorUserIDs: []string{"inactive-operator"}})(next),
+			request:    makeAuthenticatedRequest(http.MethodGet, "/admin/plugins", nil, createTestClaims("inactive-operator", "inactive@example.com", "", "")),
+			wantStatus: http.StatusForbidden,
+			wantBody:   "Access denied",
+		},
+		{
+			name:       "agent instance operator is rejected",
+			handler:    h.requireInstanceOperator(&Config{InstanceOperatorUserIDs: []string{"agent-1"}})(next),
+			request:    makeAuthenticatedRequest(http.MethodGet, "/admin/plugins", nil, createTestClaims("agent-1", "agent@example.com", "", auth.RoleAgent)),
+			wantStatus: http.StatusForbidden,
+			wantBody:   "Access denied",
 		},
 		{
 			name:       "tenant permission requires auth claims",
