@@ -10,7 +10,8 @@ export default defineConfig({
 	test: {
 		include: ['src/**/*.{test,spec}.{js,ts}'],
 		// src/routes/finance is the ee edition link; its tests run under vitest.finance.config.ts.
-		exclude: [...configDefaults.exclude, 'src/routes/finance/**'],
+		// src/routes/calendar is the ee edition link; its tests run under vitest.calendar.config.ts.
+		exclude: [...configDefaults.exclude, 'src/routes/finance/**', 'src/routes/calendar/**'],
 		globals: true,
 		environment: 'jsdom',
 		setupFiles: ['./src/tests/setup.ts'],

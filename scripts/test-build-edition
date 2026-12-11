@@ -13,13 +13,13 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 for f in api migrate migrations/001_core.up.sql LICENSE VERSION SHA256SUMS; do
   [[ -e $tmp/core/$f ]] || fail "core missing $f"
 done
-for f in LICENSE-EE LICENSE-FONT-NEWSREADER EDITION modules/finance/001_ledger.sql modules/finance/public-001_reporting_groups.sql modules/finance/public-002_group_consolidation.sql modules/assistant/001_chat_history.sql; do
+for f in LICENSE-EE LICENSE-FONT-NEWSREADER EDITION modules/finance/001_ledger.sql modules/finance/public-001_reporting_groups.sql modules/finance/public-002_group_consolidation.sql modules/assistant/001_chat_history.sql modules/calendar/001_calendar.sql modules/calendar/public-001_calendar_public.sql; do
   [[ -e $tmp/ee/$f ]] || fail "ee missing $f"
 done
 [[ $(cat "$tmp/core/VERSION") == 0.0.0-test ]] || fail "core VERSION"
 [[ $(cat "$tmp/ee/EDITION") == ee ]] || fail "ee EDITION"
 [[ ! -e $tmp/core/modules && ! -e $tmp/core/LICENSE-EE && ! -e $tmp/core/EDITION ]] || fail "core artifact carries ee files"
-[[ $(grep -c 'finance' "$tmp/core/SHA256SUMS") -eq 0 ]] || fail "core SHA256SUMS lists finance"
+[[ $(grep -c 'finance\|calendar' "$tmp/core/SHA256SUMS") -eq 0 ]] || fail "core SHA256SUMS lists ee module files"
 for d in core ee; do
   for f in LICENSE THIRD_PARTY_NOTICES_GO.txt; do
     grep -q " $f\$" "$tmp/$d/SHA256SUMS" || fail "$d SHA256SUMS lacks $f"
@@ -28,7 +28,9 @@ done
 (cd "$tmp/ee" && sha256sum -c SHA256SUMS >/dev/null) || fail "ee checksums do not verify"
 (cd "$tmp/core" && sha256sum -c SHA256SUMS >/dev/null) || fail "core checksums do not verify"
 if grep -q 'ee/finance\|finance/accounts' "$tmp/core/api"; then fail "core api binary references Finance"; fi
+if grep -q 'ee/calendar' "$tmp/core/api"; then fail "core api binary references Calendar"; fi
 if ! grep -q 'ee/finance' "$tmp/ee/api"; then fail "ee api binary lacks Finance"; fi
+if ! grep -q 'ee/calendar' "$tmp/ee/api"; then fail "ee api binary lacks Calendar"; fi
 if sh scripts/build-edition.sh "$tmp/bad" 1.0.0 bogus 2>/dev/null; then fail "unknown edition accepted"; fi
 [[ ! -e $tmp/bad ]] || fail "invalid edition created output"
 echo ok-all

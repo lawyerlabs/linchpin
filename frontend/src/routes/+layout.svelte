@@ -42,7 +42,7 @@
 	let search = $state<WorkspaceSearch>();
 	let addons = $state<Awaited<ReturnType<typeof api.listModules>>>([]);
 	const assistantModule = $derived(addons.find((module) => module.id === 'assistant'));
-	const routeModule = $derived(/^\/modules\/([^/]+)/.exec(page.url.pathname)?.[1] ?? (/^\/finance(\/|$)/.test(page.url.pathname) ? 'finance' : undefined));
+	const routeModule = $derived(/^\/modules\/([^/]+)/.exec(page.url.pathname)?.[1] ?? (/^\/finance(\/|$)/.test(page.url.pathname) ? 'finance' : (/^\/calendar(\/|$)/.test(page.url.pathname) ? 'calendar' : undefined)));
 	let nav = $derived(buildNavigation(pluginNavItems, () => $tenantMatterLabels.plural, addons));
 	let sidebarOpen = $state(true);
 

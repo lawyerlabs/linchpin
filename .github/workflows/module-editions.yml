@@ -27,7 +27,7 @@ jobs:
           if grep -r '^replace ' ee/ 2>/dev/null | grep -q .; then echo "ee/ must not contain replace directives"; exit 1; fi
       # Regenerate the ee registration so ee tests and the ee artifact register every first-party module.
       - name: Generate ee module imports
-        run: scripts/generate-module-imports.sh github.com/lawyerlabs/linchpin/ee/assistant github.com/lawyerlabs/linchpin/ee/finance
+        run: scripts/generate-module-imports.sh github.com/lawyerlabs/linchpin/ee/assistant github.com/lawyerlabs/linchpin/ee/finance github.com/lawyerlabs/linchpin/ee/calendar
       - name: Finance boundary and edition link tests
         run: |
           scripts/test-core-finance-boundary
@@ -35,8 +35,10 @@ jobs:
           go test -tags ee -count=1 -v ./ee/finance -run '^(TestFinanceImportBoundary|TestCoreDoesNotDependOnEE)$' | tee boundary.log
           grep -q -- '--- PASS: TestFinanceImportBoundary' boundary.log
           grep -q -- '--- PASS: TestCoreDoesNotDependOnEE' boundary.log
+          go test -tags ee -count=1 -v ./ee/calendar -run '^TestCalendarImportBoundary$' | tee calendar-boundary.log
+          grep -q -- '--- PASS: TestCalendarImportBoundary' calendar-boundary.log
       - name: Edition backend tests (ee)
-        run: go test -tags ee -count=1 ./ee/finance/... ./ee/assistant/... ./cmd/api ./cmd/oa ./internal/modules/...
+        run: go test -tags ee -count=1 ./ee/finance/... ./ee/assistant/... ./ee/calendar/... ./cmd/api ./cmd/oa ./internal/modules/...
       # Real PostgreSQL via testcontainers; DATABASE_URL is unset so no shared database is used.
       - name: Finance PostgreSQL integration gate (ee)
         run: |
@@ -83,18 +85,22 @@ jobs:
           bun run check
           bun run build
           test ! -e src/routes/finance
+          test ! -e src/routes/calendar
       - name: Frontend ee (typecheck and build with linked Finance route)
         working-directory: frontend
         run: |
           bun run check:ee
           bun run vitest run --config vitest.finance.config.ts
+          bun run vitest run --config vitest.calendar.config.ts
           bun run build:ee
           test -L src/routes/finance
+          test -L src/routes/calendar
       - name: Frontend core after ee (route removed, build excludes Finance)
         working-directory: frontend
         run: |
           bun run build
           test ! -e src/routes/finance
+          test ! -e src/routes/calendar
       - run: docker build --target builder frontend
       - name: Package editions
         run: |

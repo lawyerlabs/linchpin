@@ -1,9 +1,10 @@
-# ee frontend image: the practice app plus the Finance pages from ee/finance/frontend.
+# ee frontend image: the practice app plus the Finance and Calendar pages from ee/*/frontend.
 # Build from the repository root: docker build -f frontend/Dockerfile.ee .
 # frontend/Dockerfile stays the core (practice-only) build.
 
-# Build stage. The repository layout is kept (/src/frontend beside /src/ee) so the Finance route link
-# that scripts/finance-edition.mjs creates resolves as it does in a checkout.
+# Build stage. The repository layout is kept (/src/frontend beside /src/ee) so the Finance and Calendar
+# route links that scripts/finance-edition.mjs creates resolve as they do in a checkout. Both module
+# directories must exist before build:ee, or the link step fails.
 FROM oven/bun:1-alpine AS builder
 
 WORKDIR /src/frontend
@@ -14,6 +15,7 @@ RUN bun install --frozen-lockfile
 
 COPY frontend/ ./
 COPY ee/finance/frontend /src/ee/finance/frontend
+COPY ee/calendar/frontend /src/ee/calendar/frontend
 RUN bun run build:ee
 
 # Runtime dependencies, as in frontend/Dockerfile.
