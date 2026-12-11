@@ -37,6 +37,37 @@ describe("useFlash", () => {
     destroy();
   });
 
+  it("keeps a newer message when an older timer would have fired", () => {
+    vi.useFakeTimers();
+    const { flash, destroy } = mountFlash();
+
+    flash.flash("old");
+    vi.advanceTimersByTime(FLASH_DURATION_MS - 1);
+    flash.flash("new");
+
+    // The first timer's deadline passes here; it must not clear "new".
+    vi.advanceTimersByTime(1);
+    expect(flash.message).toBe("new");
+
+    vi.advanceTimersByTime(FLASH_DURATION_MS - 1);
+    expect(flash.message).toBe("");
+    destroy();
+  });
+
+  it("clear removes the message and cancels its timer", () => {
+    vi.useFakeTimers();
+    const { flash, destroy } = mountFlash();
+
+    flash.flash("saved");
+    flash.clear();
+    expect(flash.message).toBe("");
+
+    flash.flash("again");
+    vi.advanceTimersByTime(FLASH_DURATION_MS - 1);
+    expect(flash.message).toBe("again");
+    destroy();
+  });
+
   it("cancels the pending timer on teardown", () => {
     vi.useFakeTimers();
     const { flash, destroy } = mountFlash();
