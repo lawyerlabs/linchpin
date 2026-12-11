@@ -249,6 +249,7 @@ candidate run --rm --no-deps -T migrate > "$receipt.migration.log" 2>&1 || migra
 [ "$migration" -eq 0 ] || fail "Migration failed (exit $migration). API remains stopped. Logs: $receipt.migration.log. Do not downgrade automatically."
 
 step=release-activation
+# shortcut: activation is atomic per file, not across files; add crash recovery before unattended updates.
 for file in "${FILES[@]}" SHA256SUMS .env; do mv "$stage/$file" "$DIR/$file"; done
 step=startup
 # --no-deps prevents Compose from re-running migrate or restarting infrastructure.

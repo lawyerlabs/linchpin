@@ -125,7 +125,9 @@ the only one you keep.
 If you skipped off-site backup, the installer ends with a warning that every
 backup is on the server. You can add off-site backup later by following
 [Off-site backup](#off-site-backup-to-digitalocean-spaces) and running the
-install command again. Running it again is safe and keeps your data.
+install command again only if existing secrets are intact. If a secret was
+lost from an existing installation, follow [Updating](#updating) to restore
+its original value first.
 
 ## Step 4: Create the owner account
 
@@ -217,7 +219,8 @@ connecting. Both are encrypted.
 
 The installer keeps existing email settings. To change them, edit the lines
 starting with `SMTP_` in `/opt/linchpin/.env` on the server, then run the
-install command again.
+install command again only if existing secrets are intact. Restore any lost
+original secrets first as described in [Updating](#updating).
 
 ---
 
@@ -281,8 +284,9 @@ storage is $0.02 per GiB a month. (Checked December 2026; see
    **Full Access** key: it can reach every bucket in your account.
 
 3. **Tell Linchpin.** Run the install command from Step 3 again (or, on a new
-   server, during Step 3). Choose **1**, then paste the bucket name, the Access
-   Key ID and the Secret Key. The installer makes a test backup. If the bucket
+   server, during Step 3). For an existing installation, first confirm its
+   original secrets are intact; see [Updating](#updating) if one is missing.
+   Choose **1**, then paste the bucket name, the Access Key ID and the Secret Key. The installer makes a test backup. If the bucket
    or key is wrong, it says so, keeps backing up on the server only, and you can
    run it again.
 
@@ -352,8 +356,10 @@ supports your installation; it takes about 20 minutes in the AWS console.
    the 30 days are up. The policy doesn't include
    `s3:BypassGovernanceRetention`, so this key can't remove locked versions.
 
-3. **Tell Linchpin:** run the install command again, choose **2**, and enter
-   `s3:s3.ca-central-1.amazonaws.com/BUCKET`, then the access key ID and secret.
+3. **Tell Linchpin:** confirm existing secrets are intact before rerunning the
+   installer; see [Updating](#updating) if one is missing. Run the install command
+   again, choose **2**, and enter `s3:s3.ca-central-1.amazonaws.com/BUCKET`, then
+   the access key ID and secret.
 
 **Cost (estimate; check [AWS pricing](https://aws.amazon.com/s3/pricing/)):** in
 `ca-central-1`, S3 Standard storage is about $0.025 per GB a month, and uploads
