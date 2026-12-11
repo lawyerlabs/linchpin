@@ -121,5 +121,7 @@ it('admin plugins page makes no admin request for a non-operator', async () => {
 	render(AdminPlugins);
 	expect(await screen.findByText(/Only an instance operator/)).toBeTruthy();
 	expect(mockApi.listPlugins).not.toHaveBeenCalled();
+	expect(screen.queryByRole('button', { name: /install/i })).toBeNull();
+	expect(screen.queryByRole('button', { name: /search/i })).toBeNull();
 	resetInstanceOperator();
 });

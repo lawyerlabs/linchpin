@@ -267,10 +267,10 @@
 		scope="workspace"
 		title={m.plugins_title()}
 		description={m.plugins_subtitle()}
-		actions={[
+		actions={$instanceOperator ? [
 			{ label: m.plugins_searchPlugins(), variant: 'secondary', onclick: () => (showSearch = true) },
 			{ label: m.plugins_installFromUrl(), onclick: () => (showInstallPlugin = true) }
-		]}
+		] : []}
 	/>
 
 	{#if flashMsg.message}
@@ -281,6 +281,7 @@
 		<Alert.Root variant="destructive">{error}</Alert.Root>
 	{/if}
 
+	{#if $instanceOperator}
 	<div class="tabs mb-6 flex flex-wrap gap-2">
 		<Button
 			variant="ghost"
@@ -467,6 +468,7 @@
 				{/each}
 			</div>
 		{/if}
+	{/if}
 	{/if}
 </SettingsPageFrame>
 

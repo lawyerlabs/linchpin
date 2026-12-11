@@ -35,6 +35,17 @@ describe('instance operator store', () => {
 		expect(get(instanceOperator)).toBe(false);
 	});
 
+	it('clears a cached operator at once when another person signs in', async () => {
+		mockApi.getCurrentUser
+			.mockResolvedValueOnce({ is_instance_operator: true })
+			.mockReturnValueOnce(new Promise(() => {}));
+		auth.signIn('operator-session');
+		await loadInstanceOperator();
+		expect(get(instanceOperator)).toBe(true);
+		auth.signIn('staff-session');
+		expect(get(instanceOperator)).toBe(false);
+	});
+
 	it('drops the previous person when another signs in without signing out', async () => {
 		let answerFirst!: (u: { is_instance_operator: boolean }) => void;
 		mockApi.getCurrentUser
