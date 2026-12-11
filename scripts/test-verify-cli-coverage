@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Exercise the operator CLI coverage gate against synthetic profiles.
+set -euo pipefail
+scripts=$(cd "$(dirname "$0")" && pwd)
+verify="$scripts/verify-cli-coverage.sh"
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/verify-cli-coverage.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+pkg=github.com/lawyerlabs/linchpin/cmd/oa
+other=github.com/lawyerlabs/linchpin/cmd/api
+fail() { echo "FAIL: $*" >&2; exit 1; }
+run() {
+	"$verify" "$tmp/$1"
+}
+
+cat >"$tmp/covered.profile" <<EOF
+mode: atomic
+$pkg/main.go:10.1,12.2 5 3
+$pkg/main.go:20.1,20.2 0 6
+$other/main.go:10.1,12.2 4 0
+EOF
+run covered.profile >/dev/null || fail "covered profile with a zero-statement block failed"
+
+cat >"$tmp/uncovered.profile" <<EOF
+mode: atomic
+$pkg/main.go:10.1,12.2 5 0
+EOF
+if run uncovered.profile >/dev/null 2>"$tmp/uncovered.err"; then fail "uncovered profile passed"; fi
+grep -q 'main.go:10.1,12.2: 5 statement' "$tmp/uncovered.err" || fail "uncovered error lacks block detail"
+
+cat >"$tmp/partial.profile" <<EOF
+mode: atomic
+$pkg/main.go:10.1,12.2 5 3
+$pkg/main.go:20.1,20.2 2 0
+EOF
+if run partial.profile >/dev/null 2>&1; then fail "partially covered profile passed"; fi
+
+cat >"$tmp/zero-only.profile" <<EOF
+mode: atomic
+$pkg/main.go:10.1,10.2 0 6
+$pkg/main.go:20.1,20.2 0 0
+EOF
+if run zero-only.profile >/dev/null 2>"$tmp/zero-only.err"; then fail "zero-statement-only profile passed"; fi
+grep -q 'no executable cmd/oa statements' "$tmp/zero-only.err" || fail "zero-only error lacks explanation"
+
+cat >"$tmp/absent.profile" <<EOF
+mode: atomic
+$other/main.go:10.1,12.2 4 1
+EOF
+if run absent.profile >/dev/null 2>"$tmp/absent.err"; then fail "profile without cmd/oa entries passed"; fi
+grep -q 'no cmd/oa coverage entries' "$tmp/absent.err" || fail "absent package error lacks explanation"
+
+if "$verify" "$tmp/missing.profile" >/dev/null 2>"$tmp/missing.err"; then fail "missing profile passed"; fi
+grep -q 'coverage profile not found' "$tmp/missing.err" || fail "missing profile error lacks explanation"
+
+echo ok-verify-cli-coverage
