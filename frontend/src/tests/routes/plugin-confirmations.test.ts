@@ -11,7 +11,8 @@ const mockApi = vi.hoisted(() => ({
 	uninstallPlugin: vi.fn(),
 	removePluginRegistry: vi.fn(),
 	listTenantPlugins: vi.fn(),
-	disableTenantPlugin: vi.fn()
+	disableTenantPlugin: vi.fn(),
+	enableTenantPlugin: vi.fn()
 }));
 vi.mock('#lib/api.ts', () => ({ api: mockApi }));
 
@@ -67,4 +68,47 @@ it('settings disable asks via AlertDialog and keeps the tenant guard before the 
 	await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 	await waitFor(() => expect(screen.queryByText('Are you sure you want to disable this plugin?')).toBeNull());
 	expect(mockApi.disableTenantPlugin).not.toHaveBeenCalled();
+});
+
+it('settings success flash is dismissed by its close button', async () => {
+	page.url = new URL('http://localhost/settings/plugins?tenant=t1');
+	mockApi.listTenantPlugins.mockResolvedValue([{ plugin_id: 'p1', is_enabled: false, plugin }]);
+	mockApi.getPluginPermissions.mockResolvedValue({});
+	mockApi.enableTenantPlugin.mockResolvedValue({ plugin_id: 'p1', is_enabled: true, plugin });
+	render(SettingsPlugins);
+
+	await fireEvent.click(await screen.findByRole('button', { name: 'Enable' }));
+	expect(await screen.findByText('Plugin enabled successfully')).toBeVisible();
+
+	await fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+	await waitFor(() => expect(screen.queryByText('Plugin enabled successfully')).toBeNull());
+});
+
+it('settings success flash keeps a newer message when an older timer would have fired', async () => {
+	vi.useFakeTimers({ shouldAdvanceTime: true });
+	try {
+		page.url = new URL('http://localhost/settings/plugins?tenant=t1');
+		mockApi.listTenantPlugins.mockResolvedValue([{ plugin_id: 'p1', is_enabled: false, plugin }]);
+		mockApi.getPluginPermissions.mockResolvedValue({});
+		mockApi.enableTenantPlugin.mockResolvedValue({ plugin_id: 'p1', is_enabled: true, plugin });
+		mockApi.disableTenantPlugin.mockResolvedValue({});
+		render(SettingsPlugins);
+
+		await fireEvent.click(await screen.findByRole('button', { name: 'Enable' }));
+		expect(await screen.findByText('Plugin enabled successfully')).toBeVisible();
+		await vi.advanceTimersByTimeAsync(2000);
+
+		mockApi.listTenantPlugins.mockResolvedValue([{ plugin_id: 'p1', is_enabled: true, plugin }]);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Disable' }));
+		const dialog = await screen.findByRole('alertdialog');
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Disable' }));
+		expect(await screen.findByText('Plugin disabled')).toBeVisible();
+
+		// The enable timer's deadline (3000ms) passes here; the disable message must survive it.
+		await vi.advanceTimersByTimeAsync(1500);
+		expect(screen.getByText('Plugin disabled')).toBeVisible();
+		expect(screen.queryByText('Plugin enabled successfully')).toBeNull();
+	} finally {
+		vi.useRealTimers();
+	}
 });
