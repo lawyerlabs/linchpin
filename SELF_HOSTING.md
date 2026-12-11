@@ -396,9 +396,10 @@ so pick a quiet time.
 The updater locks this installation until it exits. It checks Docker/Compose,
 required secrets, database readiness and at least 1 GiB free disk before downloading
 and pulling a staged release. Allow additional space for your database dump and
-images. A preflight failure changes nothing except the lock file and a new
-receipt in `receipts/`. A pull failure also leaves the installed release and
-settings alone.
+images. After the updater starts, a preflight failure leaves release settings
+and services unchanged; it may create a lock file and a receipt in `receipts/`.
+The download command above replaces `update.sh` before preflight begins. A pull
+failure also leaves the installed release and settings alone.
 
 **If the update stops with "Required secret ... is missing or empty":**
 
@@ -419,8 +420,11 @@ settings alone.
    All four names should appear. Confirm restored values match the original
    copy; this command checks presence, not identity or validity. Don't paste
    the file or its values into chat, tickets, or screenshots.
-5. **Retry the same update.** Preflight checks run before anything else changes.
-   If the key is still missing, stop and escalate.
+5. **Retry with the intended version pinned.** Run
+   `bash /opt/linchpin/update.sh VERSION` with the version you originally
+   intended to install (for example `0.2.0`). Without a version argument, the
+   updater selects the newest release again, which may have changed. If the
+   secret check still fails, stop and escalate.
 
 **If no original copy exists,** stop and escalate to your operator or support
 contact now. Give them only the message above, not the `.env` contents. Do not
@@ -456,7 +460,7 @@ those files as sanitized receipts.
 | Still not opening | Open the droplet **Console** and paste `cd /opt/linchpin && docker compose ps`. [Ask for help](#getting-help) and include a screenshot. |
 | A staff member can't open it | Check they accepted the Tailscale invite and their device shows in the Tailscale **Machines** list. |
 | Forgot your Linchpin password | Ask another owner or admin to reset it. If you are the only owner, [ask for help](#getting-help). |
-| Installer stopped with an error | Running the install command again is safe. If it fails again, [ask for help](#getting-help) and include a screenshot. |
+| Installer stopped with an error | Retry only if existing secrets are intact. If a secret was lost or is missing from an existing installation, follow [Updating](#updating) to restore its original value; do not rerun the installer. Otherwise retry, and [ask for help](#getting-help) if it fails again. Redact secrets from screenshots. |
 
 ### Getting help
 

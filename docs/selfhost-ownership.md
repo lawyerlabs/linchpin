@@ -107,7 +107,7 @@ The boundary below is a proposal for the Kamal pilot. Kamal ownership is not dec
 
 **Secret ownership**
 - Installer (`install.sh`, `ensure_secret` install:38-43, called from `ensure_secrets` install:137): sets `DB_PASSWORD`, `JWT_SECRET`, `CREDENTIALS_MASTER_KEY`, and `RESTIC_PASSWORD` only when missing or empty. It runs on every install and re-run, and never overwrites an existing value.
-- Updater (`update.sh`): defined by PR #145 (open against `dev`, branch `feat/selfhost-phase1-hardening`). It is not on `origin/dev` or this branch, so this part depends on #145 landing. #145's updater does not generate secrets. Its preflight requires all four to be present and non-empty in `.env`, and fails otherwise. That check runs after the deploy lock and receipt are created, and before the setup-file download, the pre-update backup, and the restart. A failure there changes no release files, backups, or running services. The receipt records the failed step.
+- Updater (`update.sh`): does not generate secrets. Its preflight requires all four to be present and non-empty in `.env`, and fails otherwise. That check runs after the deploy lock and receipt are created, and before the setup-file download, the pre-update backup, and the restart. A failure there changes no release files, backups, or running services. The receipt records the failed step.
 - Kamal must consume these values from `.env` and must not generate them.
 
 ## 8. Open questions (need a human decision)
