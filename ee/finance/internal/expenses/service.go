@@ -67,9 +67,12 @@ func (s *Service) Create(ctx context.Context, schema, tenantID, userID string, r
 			return nil, err
 		}
 	}
-	expenseDate := calendarDay(req.ExpenseDate)
+	expenseDate := req.ExpenseDate
+	if !expenseDate.IsZero() {
+		expenseDate = accounting.CalendarDay(expenseDate)
+	}
 	if expenseDate.IsZero() {
-		expenseDate = calendarDay(time.Now())
+		expenseDate = accounting.CalendarDay(time.Now())
 	}
 	number, err := s.generateNumber(ctx, schema, tenantID)
 	if err != nil {
@@ -431,14 +434,6 @@ func normalizeExchangeRate(v decimal.Decimal) (decimal.Decimal, error) {
 		return decimal.Zero, fmt.Errorf("%w: exchange_rate must be positive", accounting.ErrInvalidInput)
 	}
 	return v, nil
-}
-
-func calendarDay(t time.Time) time.Time {
-	if t.IsZero() {
-		return t
-	}
-	y, m, d := t.Date()
-	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 
 func trimPtr(v *string) *string {

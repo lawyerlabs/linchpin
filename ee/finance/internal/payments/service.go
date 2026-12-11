@@ -72,7 +72,7 @@ func (s *Service) Create(ctx context.Context, schema, tenantID, userID string, r
 	if req.PaymentDate.IsZero() {
 		req.PaymentDate = time.Now()
 	}
-	req.PaymentDate = calendarDay(req.PaymentDate)
+	req.PaymentDate = accounting.CalendarDay(req.PaymentDate)
 	total := decimal.Zero
 	seen := map[string]bool{}
 	for i := range req.Allocations {
@@ -278,7 +278,7 @@ func (s *Service) Allocate(ctx context.Context, schema, tenantID, userID, paymen
 		}
 	}
 	now := time.Now()
-	effective := calendarDay(now)
+	effective := accounting.CalendarDay(now)
 	if p.PaymentDate.After(effective) {
 		effective = p.PaymentDate
 	}
@@ -312,7 +312,7 @@ func (s *Service) Reverse(ctx context.Context, schema, tenantID, userID, payment
 	if date.IsZero() {
 		date = time.Now()
 	}
-	date = calendarDay(date)
+	date = accounting.CalendarDay(date)
 	if date.Before(original.PaymentDate) {
 		return nil, invalid("payment_date cannot be before the original payment date")
 	}
@@ -526,12 +526,6 @@ func (s *Service) nextNumber(ctx context.Context, schema, tenantID string, t Pay
 
 func (s *Service) table(ctx context.Context, schema, name string) (*gorm.DB, error) {
 	return database.TenantTable(s.db.WithContext(ctx), schema, name)
-}
-
-// calendarDay keeps the date as given and drops the time, so a date means the same day everywhere.
-func calendarDay(t time.Time) time.Time {
-	y, m, d := t.Date()
-	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 
 // BackfillMissing only posts unreversed payments whose allocations the actor can access.

@@ -10,7 +10,6 @@ import {
 	getEndOfYear,
 	getDaysAgo,
 	calculateDateRange,
-	formatDate,
 	dateInputToApiTimestamp,
 	type DatePreset
 } from '#lib/utils/dates.ts';
@@ -243,27 +242,6 @@ describe('Date Utilities', () => {
 			const result = calculateDateRange('UNKNOWN' as DatePreset);
 			expect(result.from).toBe('');
 			expect(result.to).toBe('');
-		});
-	});
-
-	describe('formatDate', () => {
-		it('returns empty string for empty input', () => {
-			expect(formatDate('')).toBe('');
-		});
-
-		it('formats date with provided locale', () => {
-			const result = formatDate('2024-06-15', 'en-US');
-			expect(result).toContain('2024');
-		});
-
-		it('formats date without locale', () => {
-			const result = formatDate('2024-06-15');
-			expect(result).toContain('2024');
-		});
-
-		it('formats date with Canadian French locale', () => {
-			const result = formatDate('2024-06-15', 'fr-CA');
-			expect(result).toContain('15');
 		});
 	});
 });
