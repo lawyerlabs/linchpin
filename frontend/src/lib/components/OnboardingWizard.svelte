@@ -49,11 +49,14 @@
 
 	let {
 		tenant,
-		oncomplete
+		oncomplete,
+		onlater
 	}: {
 		tenant: Tenant;
 		/** sampleMatterId is set when setup finished with the sample path. */
 		oncomplete: (updated: Tenant, notice?: string, sampleMatterId?: string) => void;
+		/** Called with the refreshed tenant when the user leaves setup open to finish later; what they typed is saved. */
+		onlater: (updated: Tenant) => void;
 	} = $props();
 
 	// §10: steps are you_firm | practice | (unlock) | sample
@@ -108,15 +111,19 @@
 	let province = $state(s?.province || 'ON');
 	let firmSize = $state(s?.firm_size || 'solo');
 	// Practice — areas + primary only (§10; description/clients moved to Settings)
+	// Saved areas first, then any default not saved yet, so a resumed setup can still pick every listed area.
 	let areas = $state<PracticeArea[]>(
-		(s?.practice_areas?.length ? s.practice_areas : DEFAULT_AREAS).map((a) => ({ ...a }))
+		(s?.practice_areas?.length
+			? [...s.practice_areas, ...DEFAULT_AREAS.filter((d) => !s.practice_areas!.some((a) => a.code === d.code))]
+			: DEFAULT_AREAS
+		).map((a) => ({ ...a }))
 	);
 	let primary = $state(s?.primary_practice_area || '10');
 	// Other areas: seed from saved areas when available, else all defaults except primary
 	let otherAreaCodes = $state<string[]>(
-		areas.length > 1
-			? areas.filter((a) => a.code !== primary).map((a) => a.code)
-			: DEFAULT_AREAS.filter((a) => a.code !== primary).map((a) => a.code)
+		(s?.practice_areas && s.practice_areas.length > 1 ? s.practice_areas : DEFAULT_AREAS)
+			.filter((a) => a.code !== primary)
+			.map((a) => a.code)
 	);
 	let starters = $state<StarterTemplate[]>([]);
 	let starterKey = $state('');
@@ -214,7 +221,7 @@
 
 	onMount(loadUnlock);
 
-	function next() {
+	async function next() {
 		error = '';
 		if (current === 'you_firm' && nextBlocked) return;
 		if (current === 'you_firm' && !aboutValid) {
@@ -226,7 +233,63 @@
 			return;
 		}
 		if (current === 'practice' && nextBlocked) return;
+		if (current === 'you_firm') {
+			// Save now so a reload or an interrupted setup does not lose this step.
+			busy = true;
+			try {
+				await saveYouAndFirm();
+			} catch (err) {
+				error = parseApiError(err);
+				return;
+			} finally {
+				busy = false;
+			}
+		}
 		go(1);
+	}
+
+	async function saveYouAndFirm() {
+		await saveProfile();
+		await api.updateTenant(tenant.id, {
+			name: workspaceName.trim(),
+			settings: { firm_type: firmType, province, firm_size: firmSize }
+		});
+	}
+
+	async function saveProfile() {
+		if (userLoaded) {
+			await api.updateCurrentUser({
+				name: fullName.trim(),
+				phone: phone.trim(),
+				jurisdiction,
+				license_type: licenseType,
+				...(licensed ? { license_number: licenseNumber.trim().toUpperCase() } : {})
+			});
+		}
+	}
+
+	function practiceSettings() {
+		return {
+			practice_areas: areas
+				.filter((a) => a.code === primary || otherAreaCodes.includes(a.code))
+				.map((a) => ({ code: a.code, name: a.name.trim() })),
+			primary_practice_area: primary
+		};
+	}
+
+	// Leaves setup open: saves what is valid so far, never installs, creates or completes anything.
+	async function later() {
+		busy = true;
+		error = '';
+		try {
+			if (aboutValid && workspaceValid) await saveYouAndFirm();
+			if (step >= stepIds.indexOf('practice')) await api.updateTenant(tenant.id, { settings: practiceSettings() });
+			onlater(await api.getTenant(tenant.id));
+		} catch (err) {
+			error = parseApiError(err);
+		} finally {
+			busy = false;
+		}
 	}
 
 	// Move focus to the new step's heading so keyboard and screen-reader users land on it.
@@ -236,44 +299,24 @@
 	}
 
 	// Order: save profile → install starter → create sample → complete → refresh tenant.
-	async function finish(mode: 'sample' | 'save' | 'skip') {
+	async function finish(mode: 'sample' | 'save') {
 		busy = true;
 		error = '';
 		try {
-			if (mode !== 'skip') {
-				if (userLoaded) {
-					await api.updateCurrentUser({
-						name: fullName.trim(),
-						phone: phone.trim(),
-						jurisdiction,
-						license_type: licenseType,
-						...(licensed ? { license_number: licenseNumber.trim().toUpperCase() } : {})
-					});
-				}
-				// Merge primary + other areas into final areas list
-				const finalAreas = areas.filter(
-					(a) => a.code === primary || otherAreaCodes.includes(a.code)
-				);
-				await api.updateTenant(tenant.id, {
-					name: workspaceName.trim(),
-					settings: {
-						firm_type: firmType,
-						province,
-						firm_size: firmSize,
-						practice_areas: finalAreas.map((a) => ({ code: a.code, name: a.name.trim() })),
-						primary_practice_area: primary
-					}
-				});
-				if (installedKey || !starterKey) {
+			await saveProfile();
+			await api.updateTenant(tenant.id, {
+				name: workspaceName.trim(),
+				settings: { firm_type: firmType, province, firm_size: firmSize, ...practiceSettings() }
+			});
+			if (installedKey || !starterKey) {
+				starterFailed = false;
+			} else {
+				try {
+					installedTemplateId = (await api.installStarterTemplate(tenant.id, starterKey)).template.id;
+					installedKey = starterKey;
 					starterFailed = false;
-				} else {
-					try {
-						installedTemplateId = (await api.installStarterTemplate(tenant.id, starterKey)).template.id;
-						installedKey = starterKey;
-						starterFailed = false;
-					} catch {
-						starterFailed = true;
-					}
+				} catch {
+					starterFailed = true;
 				}
 			}
 			if (mode !== 'sample') {
@@ -310,7 +353,7 @@
 	<h2 id="onboarding-title" class="mb-1 text-2xl font-semibold">{m.practiceOnboarding_title()}</h2>
 	<p class="mb-4 text-sm text-muted-foreground">{m.onb_framing()}</p>
 
-	<ol class="mb-6 flex flex-wrap gap-4" role="list" aria-label={m.practiceOnboarding_steps()}>
+	<ol class="mb-6 flex list-none flex-wrap gap-4" role="list" aria-label={m.practiceOnboarding_steps()}>
 		{#each stepIds as id, i (id)}
 			<li role="listitem" aria-current={step === i ? 'step' : undefined} class={step === i ? 'font-semibold' : 'text-muted-foreground'}>
 				{i + 1}. {STEP_LABELS[id]()}
@@ -327,7 +370,7 @@
 	{#if current === 'you_firm'}
 		<div class="grid gap-6">
 			<!-- About you fieldset -->
-			<fieldset class="grid gap-4">
+			<fieldset class="grid min-w-0 gap-4 border-0">
 				<legend class="mb-1 text-sm font-semibold">{m.onb_youFieldset()}</legend>
 				{#if profile === 'loading'}
 					<div class="grid gap-2" role="status">
@@ -383,7 +426,7 @@
 			</fieldset>
 
 			<!-- Your firm fieldset -->
-			<fieldset class="grid gap-4">
+			<fieldset class="grid min-w-0 gap-4 border-0">
 				<legend class="mb-1 text-sm font-semibold">{m.onb_firmFieldset()}</legend>
 				<div class="grid gap-2">
 					<Label for="onboarding-workspace-name">{m.practiceOnboarding_workspaceName()}</Label>
@@ -427,7 +470,7 @@
 				</NativeSelect>
 				<p class="text-xs text-muted-foreground">{m.onb_primaryAreaHelp()}</p>
 			</div>
-			<fieldset class="grid gap-2">
+			<fieldset class="grid min-w-0 gap-2 border-0">
 				<legend class="mb-1 text-sm font-medium">{m.onb_otherAreas()}</legend>
 				{#each DEFAULT_AREAS.filter((a) => a.code !== primary) as area (area.code)}
 					<label class="flex items-center gap-2 text-sm">
@@ -446,7 +489,7 @@
 				{/each}
 			</fieldset>
 
-			<fieldset class="grid gap-2">
+			<fieldset class="grid min-w-0 gap-2 border-0">
 				<legend class="mb-1 text-sm font-medium">{m.onb_starterHeading()}</legend>
 				<p class="text-sm text-muted-foreground">{m.onb_starterBody()}</p>
 				{#if startersState === 'loading'}
@@ -504,7 +547,7 @@
 	<!-- Footer: ghost first (tab order), then back, then next/finish -->
 	<div class="mt-6 flex flex-wrap items-center gap-2">
 		<!-- ghost "I'll finish this later" — mr-auto floats it left; DOM-first so tab reaches it first -->
-		<Button class="mr-auto" variant="ghost" disabled={busy} onclick={() => finish('skip')}>{m.onb_skipLater()}</Button>
+		<Button class="mr-auto" variant="ghost" disabled={busy} onclick={later}>{m.onb_skipLater()}</Button>
 
 		{#if step > 0}
 			<Button variant="outline" disabled={busy} onclick={() => ((error = ''), go(-1))}>{m.onboarding_back()}</Button>

@@ -47,6 +47,9 @@ function tenant(overrides: Partial<Tenant> = {}): Tenant {
 
 async function next() {
 	await fireEvent.click(screen.getByRole('button', { name: m.onboarding_continue() }));
+	// Continue on You and your firm saves first; let the mocked save settle.
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	await tick();
 }
 
 // Advances from You and your firm to the final sample step (you_firm → practice → sample).
@@ -81,7 +84,7 @@ describe('OnboardingWizard', () => {
 	});
 
 	it('shows the four practice steps in order, starting with About you', () => {
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn() } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn(), onlater: vi.fn() } });
 
 		expect(screen.getByRole('heading', { name: m.practiceOnboarding_title() })).toBeInTheDocument();
 		const steps = screen.getAllByRole('listitem').map((li) => li.textContent?.trim());
@@ -96,7 +99,7 @@ describe('OnboardingWizard', () => {
 
 	it('shows the licence number only for licensed users and saves the profile first', async () => {
 		const oncomplete = vi.fn();
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete, onlater: vi.fn() } });
 		await screen.findByDisplayValue('Synthetic User');
 
 		expect(screen.queryByLabelText(m.practiceOnboarding_licenseNumber())).not.toBeInTheDocument();
@@ -116,13 +119,13 @@ describe('OnboardingWizard', () => {
 
 	it('saves exact practice values, completes, then refreshes the tenant', async () => {
 		const oncomplete = vi.fn();
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete, onlater: vi.fn() } });
 
 		await goToLastStep();
 		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
 
 		await waitFor(() => expect(oncomplete).toHaveBeenCalledWith(expect.objectContaining({ onboarding_completed: true }), undefined, undefined));
-		const [id, body] = apiMock.updateTenant.mock.calls[0];
+		const [id, body] = apiMock.updateTenant.mock.calls.at(-1)!;
 		expect(id).toBe('tenant-1');
 		expect(body.settings.practice_areas[0]).toEqual({ code: '00', name: 'Firm / Internal' });
 		expect(body.settings.practice_areas.map((a: { code: string }) => a.code)).toEqual(['00', '10', '15', '20', '30', '40', '50', '60', '70']);
@@ -134,7 +137,7 @@ describe('OnboardingWizard', () => {
 		expect(apiMock.completeOnboarding).toHaveBeenCalledWith('tenant-1');
 		expect(apiMock.createSampleMatter).not.toHaveBeenCalled();
 		// Profile save must finish before completion is requested.
-		expect(apiMock.updateTenant.mock.invocationCallOrder[0]).toBeLessThan(
+		expect(apiMock.updateTenant.mock.invocationCallOrder.at(-1)).toBeLessThan(
 			apiMock.completeOnboarding.mock.invocationCallOrder[0]
 		);
 	});
@@ -148,7 +151,8 @@ describe('OnboardingWizard', () => {
 		render(OnboardingWizard, {
 			props: {
 				tenant: tenant({ settings: { ...tenant().settings, practice_areas: saved, primary_practice_area: '10' } }),
-				oncomplete
+				oncomplete,
+				onlater: vi.fn()
 			}
 		});
 
@@ -156,25 +160,97 @@ describe('OnboardingWizard', () => {
 		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
 
 		await waitFor(() => expect(oncomplete).toHaveBeenCalled());
-		const codes = apiMock.updateTenant.mock.calls[0][1].settings.practice_areas.map((a: { code: string }) => a.code);
+		const codes = apiMock.updateTenant.mock.calls.at(-1)![1].settings.practice_areas.map((a: { code: string }) => a.code);
 		expect(codes).toEqual(['10', '99']);
 	});
 
-	it('shows an error and lets the user retry when skipping fails to complete', async () => {
-		apiMock.completeOnboarding.mockRejectedValueOnce(new Error('down'));
+	it('resumed setup can pick a primary area outside the saved list', async () => {
+		const saved = [
+			{ code: '10', name: 'Corporate & Commercial' },
+			{ code: '50', name: 'Wills, Estates & Elder Law' }
+		];
 		const oncomplete = vi.fn();
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
+		render(OnboardingWizard, {
+			props: { tenant: tenant({ settings: { ...tenant().settings, practice_areas: saved, primary_practice_area: '10' } }), oncomplete, onlater: vi.fn() }
+		});
+		await screen.findByDisplayValue('Synthetic User');
+		await next();
+		await fireEvent.change(screen.getByLabelText(m.onb_primaryArea()), { target: { value: '40' } });
+		await next();
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
 
-		await fireEvent.click(screen.getByRole('button', { name: m.onb_skipLater() }));
-		expect(await screen.findByRole('alert')).toBeInTheDocument();
-		expect(oncomplete).not.toHaveBeenCalled();
-
-		await fireEvent.click(screen.getByRole('button', { name: m.onb_skipLater() }));
 		await waitFor(() => expect(oncomplete).toHaveBeenCalled());
+		const settings = apiMock.updateTenant.mock.calls.at(-1)![1].settings;
+		expect(settings.primary_practice_area).toBe('40');
+		expect(settings.practice_areas.map((a: { code: string }) => a.code)).toEqual(['50', '40']);
+	});
+
+	it('finish later saves typed values and leaves setup open, without completing', async () => {
+		const oncomplete = vi.fn();
+		const onlater = vi.fn();
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete, onlater } });
+		await screen.findByDisplayValue('Synthetic User');
+		await fireEvent.change(screen.getByLabelText(m.practiceOnboarding_firmType()), { target: { value: 'consulting' } });
+
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_skipLater() }));
+
+		await waitFor(() => expect(onlater).toHaveBeenCalled());
+		expect(apiMock.updateCurrentUser).toHaveBeenCalledWith(expect.objectContaining({ name: 'Synthetic User' }));
+		expect(apiMock.updateTenant).toHaveBeenCalledWith('tenant-1', {
+			name: 'Synthetic Firm',
+			settings: { firm_type: 'consulting', province: 'ON', firm_size: 'solo' }
+		});
+		expect(apiMock.completeOnboarding).not.toHaveBeenCalled();
+		expect(oncomplete).not.toHaveBeenCalled();
+	});
+
+	it('finish later from the practice step also keeps the chosen practice areas', async () => {
+		const onlater = vi.fn();
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn(), onlater } });
+		await screen.findByDisplayValue('Synthetic User');
+		await next();
+		await fireEvent.change(screen.getByLabelText(m.onb_primaryArea()), { target: { value: '50' } });
+
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_skipLater() }));
+
+		await waitFor(() => expect(onlater).toHaveBeenCalled());
+		const settings = apiMock.updateTenant.mock.calls.at(-1)![1].settings;
+		expect(settings.primary_practice_area).toBe('50');
+		expect(settings.practice_areas.map((a: { code: string }) => a.code)).toContain('50');
+		expect(apiMock.installStarterTemplate).not.toHaveBeenCalled();
+		expect(apiMock.createSampleMatter).not.toHaveBeenCalled();
+		expect(apiMock.completeOnboarding).not.toHaveBeenCalled();
+	});
+
+	it('finish later with blank required fields leaves without saving them', async () => {
+		const onlater = vi.fn();
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn(), onlater } });
+		const name = await screen.findByDisplayValue('Synthetic User');
+		await fireEvent.input(name, { target: { value: ' ' } });
+
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_skipLater() }));
+
+		await waitFor(() => expect(onlater).toHaveBeenCalled());
+		expect(apiMock.updateCurrentUser).not.toHaveBeenCalled();
+		expect(apiMock.updateTenant).not.toHaveBeenCalled();
+	});
+
+	it('shows an error and stays open when finish later cannot save', async () => {
+		apiMock.updateTenant.mockRejectedValueOnce(new Error('down'));
+		const onlater = vi.fn();
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn(), onlater } });
+		await screen.findByDisplayValue('Synthetic User');
+
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_skipLater() }));
+		expect(await screen.findByRole('alert')).toHaveTextContent('down');
+		expect(onlater).not.toHaveBeenCalled();
+
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_skipLater() }));
+		await waitFor(() => expect(onlater).toHaveBeenCalled());
 	});
 
 	it('moves focus to the step heading on Continue and Back', async () => {
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn() } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn(), onlater: vi.fn() } });
 		await screen.findByDisplayValue('Synthetic User');
 
 		await next();
@@ -184,7 +260,7 @@ describe('OnboardingWizard', () => {
 	});
 
 	it('keeps the typed name when navigating back from the practice step', async () => {
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn() } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn(), onlater: vi.fn() } });
 		const name = await screen.findByDisplayValue('Synthetic User');
 		await fireEvent.input(name, { target: { value: 'Edited Name' } });
 
@@ -194,10 +270,42 @@ describe('OnboardingWizard', () => {
 		expect(screen.getByLabelText(m.practiceOnboarding_fullName())).toHaveValue('Edited Name');
 	});
 
+	it('saves You and your firm on Continue, so a reload or interruption keeps them', async () => {
+		const oncomplete = vi.fn();
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete, onlater: vi.fn() } });
+		await screen.findByDisplayValue('Synthetic User');
+		await fireEvent.input(screen.getByLabelText(m.practiceOnboarding_phone()), { target: { value: '416-555-0100' } });
+		await fireEvent.change(screen.getByLabelText(m.practiceOnboarding_firmType()), { target: { value: 'paralegal' } });
+
+		await next();
+
+		await waitFor(() => expect(screen.getByRole('heading', { name: m.practiceOnboarding_practice() })).toBeInTheDocument());
+		expect(apiMock.updateCurrentUser).toHaveBeenCalledWith(expect.objectContaining({ name: 'Synthetic User', phone: '416-555-0100' }));
+		expect(apiMock.updateTenant).toHaveBeenCalledWith('tenant-1', {
+			name: 'Synthetic Firm',
+			settings: { firm_type: 'paralegal', province: 'ON', firm_size: 'solo' }
+		});
+		expect(apiMock.completeOnboarding).not.toHaveBeenCalled();
+		expect(oncomplete).not.toHaveBeenCalled();
+	});
+
+	it('stays on You and your firm with an error when saving it on Continue fails', async () => {
+		apiMock.updateTenant.mockRejectedValueOnce(new Error('Settings are invalid'));
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn(), onlater: vi.fn() } });
+		await screen.findByDisplayValue('Synthetic User');
+
+		await next();
+
+		expect(await screen.findByRole('alert')).toHaveTextContent('Settings are invalid');
+		expect(screen.getByRole('heading', { name: m.onb_youAndFirm() })).toBeInTheDocument();
+		await next();
+		await waitFor(() => expect(screen.getByRole('heading', { name: m.practiceOnboarding_practice() })).toBeInTheDocument());
+	});
+
 	it('creates the sample matter when asked and still completes if it fails', async () => {
 		apiMock.createSampleMatter.mockRejectedValue(new Error('boom'));
 		const oncomplete = vi.fn();
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete, onlater: vi.fn() } });
 
 		await goToLastStep();
 		await fireEvent.click(screen.getByRole('button', { name: m.onb_openSample() }));
@@ -209,7 +317,7 @@ describe('OnboardingWizard', () => {
 
 	it('installs the starter matching the primary area, then builds the sample from it', async () => {
 		const oncomplete = vi.fn();
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete, onlater: vi.fn() } });
 
 		await goToLastStep();
 		await fireEvent.click(screen.getByRole('button', { name: m.onb_openSample() }));
@@ -224,7 +332,7 @@ describe('OnboardingWizard', () => {
 
 	it('installs nothing when Start blank is chosen', async () => {
 		const oncomplete = vi.fn();
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete, onlater: vi.fn() } });
 
 		await screen.findByDisplayValue('Synthetic User');
 		await next();
@@ -239,7 +347,7 @@ describe('OnboardingWizard', () => {
 	it('starter install failure is non-blocking: completes and shows a notice', async () => {
 		apiMock.installStarterTemplate.mockRejectedValue(new Error('409'));
 		const oncomplete = vi.fn();
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete, onlater: vi.fn() } });
 
 		await goToLastStep();
 		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
@@ -249,22 +357,10 @@ describe('OnboardingWizard', () => {
 		expect(screen.getByRole('status')).toHaveTextContent(m.practiceOnboarding_starterFailed());
 	});
 
-	it('skip completes without saving draft values', async () => {
-		const oncomplete = vi.fn();
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
-
-		await fireEvent.click(screen.getByRole('button', { name: m.onb_skipLater() }));
-
-		await waitFor(() => expect(oncomplete).toHaveBeenCalled());
-		expect(apiMock.updateTenant).not.toHaveBeenCalled();
-		expect(apiMock.updateCurrentUser).not.toHaveBeenCalled();
-		expect(apiMock.completeOnboarding).toHaveBeenCalledWith('tenant-1');
-	});
-
 	it('keeps the draft and does not complete when the profile save fails', async () => {
-		apiMock.updateTenant.mockRejectedValue(new Error('Settings are invalid'));
+		apiMock.updateTenant.mockResolvedValueOnce(tenant()).mockRejectedValue(new Error('Settings are invalid'));
 		const oncomplete = vi.fn();
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete, onlater: vi.fn() } });
 
 		await goToLastStep();
 		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
@@ -281,7 +377,7 @@ describe('OnboardingWizard', () => {
 	it('does not repeat a successful starter install when retrying after a failed completion', async () => {
 		apiMock.completeOnboarding.mockRejectedValueOnce(new Error('down'));
 		const oncomplete = vi.fn();
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete, onlater: vi.fn() } });
 
 		await goToLastStep();
 		await fireEvent.click(screen.getByRole('button', { name: m.onb_openSample() }));
@@ -296,7 +392,7 @@ describe('OnboardingWizard', () => {
 	it('shows an error and does not complete when completion fails', async () => {
 		apiMock.completeOnboarding.mockRejectedValue(new Error('down'));
 		const oncomplete = vi.fn();
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete, onlater: vi.fn() } });
 
 		await goToLastStep();
 		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
@@ -308,7 +404,7 @@ describe('OnboardingWizard', () => {
 	it('blocks Continue while starters are still loading on the practice step', async () => {
 		let resolveStarters!: (v: unknown) => void;
 		apiMock.listStarterTemplates.mockReturnValue(new Promise((r) => (resolveStarters = r)));
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn() } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn(), onlater: vi.fn() } });
 
 		await screen.findByDisplayValue('Synthetic User');
 		await next();
@@ -322,7 +418,7 @@ describe('OnboardingWizard', () => {
 	});
 
 	it('blocks Continue when the name is blank on About you', async () => {
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn() } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn(), onlater: vi.fn() } });
 
 		const name = await screen.findByDisplayValue('Synthetic User');
 		await fireEvent.input(name, { target: { value: ' ' } });
@@ -334,7 +430,7 @@ describe('OnboardingWizard', () => {
 	it('keeps About you unavailable until the profile loads, so a late response never overwrites typing', async () => {
 		let resolveUser!: (u: unknown) => void;
 		apiMock.getCurrentUser.mockReturnValue(new Promise((r) => (resolveUser = r)));
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn() } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn(), onlater: vi.fn() } });
 
 		expect(screen.getByRole('status')).toHaveTextContent(m.practiceOnboarding_profileLoading());
 		expect(screen.queryByLabelText(m.practiceOnboarding_fullName())).not.toBeInTheDocument();
@@ -348,7 +444,7 @@ describe('OnboardingWizard', () => {
 	it('on profile load failure offers retry, or an explicit skip that never saves the profile', async () => {
 		apiMock.getCurrentUser.mockRejectedValueOnce(new Error('down'));
 		const oncomplete = vi.fn();
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete, onlater: vi.fn() } });
 
 		expect(await screen.findByRole('alert')).toHaveTextContent(m.practiceOnboarding_profileFailed());
 		expect(screen.getByRole('button', { name: m.onb_loadingProfile() })).toBeDisabled();
@@ -357,7 +453,7 @@ describe('OnboardingWizard', () => {
 
 		cleanup();
 		apiMock.getCurrentUser.mockRejectedValueOnce(new Error('down'));
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete, onlater: vi.fn() } });
 		await fireEvent.click(await screen.findByRole('button', { name: m.practiceOnboarding_profileSkip() }));
 		expect(screen.getByText(`1. ${m.onb_youAndFirm()}`)).toHaveAttribute('aria-current', 'step');
 		await next(); // you_firm → practice
@@ -373,7 +469,7 @@ describe('OnboardingWizard', () => {
 		let resolveStarters!: (v: unknown) => void;
 		apiMock.listStarterTemplates.mockReturnValue(new Promise((r) => (resolveStarters = r)));
 		const oncomplete = vi.fn();
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete, onlater: vi.fn() } });
 
 		await screen.findByDisplayValue('Synthetic User');
 		await next();
@@ -392,7 +488,7 @@ describe('OnboardingWizard', () => {
 
 	it('never sends clients_served or practice_description (moved to Settings)', async () => {
 		const oncomplete = vi.fn();
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete, onlater: vi.fn() } });
 
 		await goToLastStep();
 		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
@@ -406,7 +502,7 @@ describe('OnboardingWizard', () => {
 	it('hands a starter failure notice to the caller so it survives the wizard closing', async () => {
 		apiMock.installStarterTemplate.mockRejectedValue(new Error('409'));
 		const oncomplete = vi.fn();
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete, onlater: vi.fn() } });
 
 		await goToLastStep();
 		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
@@ -419,7 +515,7 @@ describe('OnboardingWizard', () => {
 	it('cannot leave the practice step while starters are still loading', async () => {
 		let resolveStarters!: (v: unknown) => void;
 		apiMock.listStarterTemplates.mockReturnValue(new Promise((r) => (resolveStarters = r)));
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn() } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn(), onlater: vi.fn() } });
 
 		await screen.findByDisplayValue('Synthetic User');
 		await next(); // you_firm → practice (not blocked by starters on you_firm)
@@ -440,7 +536,7 @@ describe('OnboardingWizard', () => {
 		apiMock.installStarterTemplate.mockRejectedValueOnce(new Error('down'));
 		apiMock.completeOnboarding.mockRejectedValueOnce(new Error('down'));
 		const oncomplete = vi.fn();
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete, onlater: vi.fn() } });
 
 		await goToLastStep();
 		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
@@ -456,7 +552,7 @@ describe('OnboardingWizard', () => {
 		apiMock.installStarterTemplate.mockRejectedValue(new Error('down'));
 		apiMock.completeOnboarding.mockRejectedValueOnce(new Error('down'));
 		const oncomplete = vi.fn();
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete, onlater: vi.fn() } });
 
 		await goToLastStep();
 		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
@@ -469,7 +565,7 @@ describe('OnboardingWizard', () => {
 	it('never installs a second starter after one succeeded, and locks the choice', async () => {
 		apiMock.completeOnboarding.mockRejectedValueOnce(new Error('down'));
 		const oncomplete = vi.fn();
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete, onlater: vi.fn() } });
 
 		await goToLastStep();
 		await fireEvent.click(screen.getByRole('button', { name: m.onb_finishWithoutSample() }));
@@ -487,7 +583,7 @@ describe('OnboardingWizard', () => {
 		apiMock.installStarterTemplate.mockRejectedValueOnce(new Error('down'));
 		apiMock.completeOnboarding.mockRejectedValueOnce(new Error('down'));
 		const oncomplete = vi.fn();
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete, onlater: vi.fn() } });
 
 		await goToLastStep();
 		await fireEvent.click(screen.getByRole('button', { name: m.onb_openSample() }));
@@ -510,7 +606,7 @@ describe('OnboardingWizard', () => {
 		apiMock.completeOnboarding.mockRejectedValueOnce(new Error('down'));
 		apiMock.applyTaskTemplate.mockRejectedValue(new Error('down'));
 		const oncomplete = vi.fn();
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete, onlater: vi.fn() } });
 
 		await goToLastStep();
 		await fireEvent.click(screen.getByRole('button', { name: m.onb_openSample() }));
@@ -529,7 +625,7 @@ describe('OnboardingWizard', () => {
 		// The server may have committed the tasks; the client only sees a failure.
 		apiMock.applyTaskTemplate.mockRejectedValue(new Error('network'));
 		const oncomplete = vi.fn();
-		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete } });
+		render(OnboardingWizard, { props: { tenant: tenant(), oncomplete, onlater: vi.fn() } });
 
 		await goToLastStep();
 		const createSample = () => fireEvent.click(screen.getByRole('button', { name: m.onb_openSample() }));
@@ -564,7 +660,7 @@ describe('OnboardingWizard', () => {
 
 		async function renderEligible(oncomplete = vi.fn(), props: Partial<Tenant> = {}) {
 			apiMock.listModules.mockResolvedValue([assistant(true)]);
-			render(OnboardingWizard, { props: { tenant: tenant(props), oncomplete } });
+			render(OnboardingWizard, { props: { tenant: tenant(props), oncomplete, onlater: vi.fn() } });
 			await waitFor(() => expect(labels()).toEqual(withStep));
 			await screen.findByDisplayValue('Synthetic User');
 		}
@@ -607,7 +703,7 @@ describe('OnboardingWizard', () => {
 		])('is left out when %s, and onboarding still completes', async (_name, setup, overrides) => {
 			setup();
 			const oncomplete = vi.fn();
-			render(OnboardingWizard, { props: { tenant: tenant(overrides), oncomplete } });
+			render(OnboardingWizard, { props: { tenant: tenant(overrides), oncomplete, onlater: vi.fn() } });
 			await screen.findByDisplayValue('Synthetic User');
 			await waitFor(() => expect(apiMock.listModules).toHaveBeenCalled());
 			// Let the module check fully settle so a late (wrong) insert would be caught below.
@@ -629,7 +725,7 @@ describe('OnboardingWizard', () => {
 		it('adds the step when the module check settles late, keeping aria-current on the same step', async () => {
 			let resolve!: (v: unknown[]) => void;
 			apiMock.listModules.mockReturnValue(new Promise((res) => (resolve = res)));
-			render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn() } });
+			render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn(), onlater: vi.fn() } });
 			await screen.findByDisplayValue('Synthetic User');
 			await next();
 			expect(labels()).toHaveLength(3);
@@ -643,7 +739,7 @@ describe('OnboardingWizard', () => {
 		it('does not insert the step once the user has reached the sample step', async () => {
 			let resolve!: (v: unknown[]) => void;
 			apiMock.listModules.mockReturnValue(new Promise((res) => (resolve = res)));
-			render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn() } });
+			render(OnboardingWizard, { props: { tenant: tenant(), oncomplete: vi.fn(), onlater: vi.fn() } });
 			await screen.findByDisplayValue('Synthetic User');
 			await toUnlockStep();
 			expect(screen.getByText(`3. ${m.practiceOnboarding_sample()}`)).toHaveAttribute('aria-current', 'step');

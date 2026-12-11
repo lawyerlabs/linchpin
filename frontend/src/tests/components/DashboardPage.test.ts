@@ -19,6 +19,7 @@ const { apiMock } = vi.hoisted(() => ({
 		listWorkspaceMatters: vi.fn(),
 		createTenant: vi.fn(),
 		getCurrentUser: vi.fn(),
+		updateCurrentUser: vi.fn(),
 		completeOnboarding: vi.fn(),
 		getTenant: vi.fn(),
 		updateTenant: vi.fn(),
@@ -70,6 +71,8 @@ describe('DashboardPage states', () => {
 	beforeEach(() => {
 		setLocale(baseLocale, { reload: false });
 		vi.clearAllMocks();
+		localStorage.clear();
+		sessionStorage.clear();
 		switchFirm('tenant-1');
 		apiMock.listDeadlines.mockResolvedValue({ items: [], total: 0, limit: 5, offset: 0 });
 		apiMock.listTasks.mockResolvedValue({ items: [], total: 0, limit: 5, offset: 0 });
@@ -202,8 +205,11 @@ describe('DashboardPage states', () => {
 		apiMock.getTenant.mockResolvedValue({ ...membership.tenant, onboarding_completed: true });
 
 		render(DashboardPage);
-		await screen.findByRole('heading', { name: m.practiceOnboarding_title() });
-		await fireEvent.click(screen.getByRole('button', { name: m.onb_skipLater() }));
+		await screen.findByDisplayValue('Synthetic User');
+		await fireEvent.click(screen.getByRole('button', { name: m.onboarding_continue() }));
+		await screen.findByRole('heading', { name: m.practiceOnboarding_practice() });
+		await fireEvent.click(screen.getByRole('button', { name: m.onboarding_continue() }));
+		await fireEvent.click(await screen.findByRole('button', { name: m.onb_finishWithoutSample() }));
 		await waitFor(() => expect(apiMock.completeOnboarding).toHaveBeenCalled());
 
 		switchFirm('tenant-2');
@@ -223,5 +229,36 @@ describe('DashboardPage states', () => {
 		switchFirm('tenant-1');
 		await waitFor(() => expect(screen.getByRole('region', { name: 'Due & overdue' })).toBeVisible());
 		expect(screen.queryByRole('heading', { name: m.practiceOnboarding_title() })).not.toBeInTheDocument();
+	});
+
+	it('welcomes invited staff even when the owner has not finished firm setup', async () => {
+		apiMock.getMyTenants.mockResolvedValue([
+			{ ...membership, role: 'viewer', tenant: { ...membership.tenant, onboarding_completed: false } }
+		]);
+
+		render(DashboardPage);
+
+		expect(await screen.findByRole('region', { name: 'Firm welcome' })).toBeVisible();
+	});
+
+	it('finish later sets the wizard aside for this session and offers Resume setup', async () => {
+		const unfinished = { ...membership.tenant, onboarding_completed: false };
+		apiMock.getMyTenants.mockResolvedValue([{ ...membership, tenant: unfinished }]);
+		apiMock.getTenant.mockResolvedValue(unfinished);
+
+		render(DashboardPage);
+		await screen.findByDisplayValue('Synthetic User');
+		await fireEvent.click(screen.getByRole('button', { name: m.onb_skipLater() }));
+
+		expect(await screen.findByRole('button', { name: m.onb_resumeSetup() })).toBeVisible();
+		expect(screen.queryByRole('heading', { name: m.practiceOnboarding_title() })).not.toBeInTheDocument();
+		expect(apiMock.completeOnboarding).not.toHaveBeenCalled();
+
+		// A reload in the same session keeps setup set aside.
+		cleanup();
+		render(DashboardPage);
+		await fireEvent.click(await screen.findByRole('button', { name: m.onb_resumeSetup() }));
+		expect(await screen.findByRole('heading', { name: m.practiceOnboarding_title() })).toBeVisible();
+		expect(screen.queryByRole('button', { name: m.onb_resumeSetup() })).not.toBeInTheDocument();
 	});
 });
