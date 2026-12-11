@@ -105,10 +105,26 @@ other tRPC procedure.
    phase 4.
 3. **Branding.** Signing emails carry "This document was sent using Documenso" with Documenso Inc.'s postal address.
    The signing page shows the Documenso logo. With signup disabled, the "Create your account" prompt on the completion
-   page is gone. Removing the footer and logo is a paid feature or a modified image; the ADR says unmodified. Firms
-   must accept this, or we revisit.
+   page is gone. **Resolved without a paid licence or a fork** (follow-up check below).
 4. **Account setup has no API, and signup must be disabled after it** (see above). Phase 6 scripts steps 1–5, then
    restarts Documenso with signup disabled.
+
+## Follow-up: branding check
+
+Run on the same v2.22.0 image, self-host (billing disabled), no licence:
+
+1. `team.settings.update` (tRPC, session cookie, `x-team-id`) with `brandingEnabled: true`, `brandingUrl`,
+   `brandingCompanyDetails`: accepted.
+2. `team.settings.updateBrandingLogo` (multipart, PNG): accepted. The claim check on logos only runs when billing is on.
+3. With branding on, Documenso's emails showed the firm logo and company details and dropped Documenso Inc.'s address,
+   but still said "This document was sent using Documenso".
+4. Setting `{"hidePoweredBy": true}` in the organisation's `OrganisationClaim.flags` (SQL; the admin Claims page also
+   works) removed that line. Emails then had no Documenso mention.
+5. The signing page (phone and desktop, Playwright) showed the firm logo from `/api/branding/logo/team/<id>`, no
+   Documenso text and no "Powered by".
+
+Phase 6 adds steps 1, 2 and 4 to account setup, before signup is disabled. Linchpin still sends the signing email
+itself; this only matters if a firm turns Documenso's emails back on.
 
 ## Other notes
 

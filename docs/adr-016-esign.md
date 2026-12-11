@@ -66,8 +66,9 @@ core.
 3. Linchpin distributes the envelope with `distributionMethod: NONE`, takes each signer's signing URL from the
    response, and emails it through the firm's email settings. Documenso's own emails are switched off per envelope
    (all nine `meta.emailSettings` flags false; verified, see the spike note), so clients get no "sent using
-   Documenso" footer. Documenso's logo still shows on the
-   signing page; v1 accepts that. Signing is by link only. Embedded signing is out: clients do not use Linchpin, and
+   Documenso" footer. The signing page shows the firm's logo, not Documenso's: the installer sets team branding
+   (logo, company details) and the `hidePoweredBy` claim flag on the unmodified image (verified, see the spike note).
+   Signing is by link only. Embedded signing is out: clients do not use Linchpin, and
    Documenso places embedding on paid plans.
 4. Every 5 minutes, the poll job checks envelopes that are not finished. On completion it saves the signed PDF and the
    audit certificate to the same matter's Files as new files, linked to the original.
