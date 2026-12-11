@@ -30,16 +30,15 @@ func lockPeriod(tx *gorm.DB, schemaName, tenantID string, entryDate time.Time) e
 	if err != nil {
 		return err
 	}
-	if lock.PeriodLockDate != nil && !calendarDay(entryDate).After(*lock.PeriodLockDate) {
+	if lock.PeriodLockDate != nil && !CalendarDay(entryDate).After(*lock.PeriodLockDate) {
 		return fmt.Errorf("%w: %s is on or before lock date %s", ErrPeriodLocked,
 			entryDate.Format("2006-01-02"), lock.PeriodLockDate.Format("2006-01-02"))
 	}
 	return nil
 }
 
-// calendarDay drops the time of day so comparisons match the SQL date columns, which read back as
-// midnight UTC. The day is taken in the value's own location, as the date column stores it.
-func calendarDay(t time.Time) time.Time {
+// CalendarDay preserves the date in the value's location and returns midnight UTC, matching SQL date columns.
+func CalendarDay(t time.Time) time.Time {
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
 }
 
