@@ -3,8 +3,6 @@
  * All dates use ISO 8601 format (YYYY-MM-DD).
  */
 
-import { calendarDateZone } from './formatting';
-
 export type DatePreset =
 	| 'TODAY'
 	| 'LAST_7_DAYS'
@@ -127,12 +125,4 @@ export function calculateDateRange(preset: DatePreset): { from: string; to: stri
 		default:
 			return { from: '', to: '' };
 	}
-}
-
-/**
- * Format a date string for display using user's locale
- */
-export function formatDate(dateStr: string, locale?: string): string {
-	if (!dateStr) return '';
-	return new Date(dateStr).toLocaleDateString(locale, calendarDateZone(dateStr));
 }

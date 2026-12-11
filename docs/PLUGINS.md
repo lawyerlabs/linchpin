@@ -23,7 +23,7 @@ Building a third-party plugin? Start with the [Plugin Builder Guide](./PLUGIN_BU
 
 1. **Open Source Only**: Plugins must be publicly available on GitHub or GitLab
 2. **Git-Based Distribution**: Plugins are cloned from repositories, no package registry
-3. **Two-Level Enablement**: Installed instance-wide by admins, enabled per-tenant by users
+3. **Two-Level Enablement**: Installed instance-wide by instance operators (`INSTANCE_OPERATOR_USER_IDS`), enabled per-tenant by users
 4. **Permission-Based Security**: Plugins declare required permissions, users approve them
 5. **Full-Stack Manifest Support**: Plugins can declare backend, frontend, and database components. The host does not run declared database migrations; see [Database Migrations](#database-migrations). Backend hooks and routes can run through loopback HTTP runtimes or supervised package runtimes. Frontend slots support safe declarative cards, links, actions, and operator-bundled registered components.
 
@@ -312,9 +312,9 @@ Current limitation: package runtimes are supervised for startup, proxying, shutd
 
 ### Permission Approval Flow
 
-1. Admin installs plugin from repository
+1. Instance operator installs plugin from repository
 2. System displays required permissions with risk levels
-3. Admin reviews and approves specific permissions
+3. Instance operator reviews and approves specific permissions
 4. Plugin is enabled with granted permissions
 5. Tenants can enable plugin for their organization
 
@@ -578,7 +578,7 @@ GET    /api/v1/admin/plugins/:id/runtime   # Inspect backend runtime status
 POST   /api/v1/admin/plugins/:id/runtime/restart # Restart package runtime
 ```
 
-Admin plugin and registry endpoints require a tenant-scoped token whose current tenant membership is `owner` or `admin`; membership is rechecked when the request runs.
+All registry and plugin endpoints except `GET /admin/plugins/permissions` require the caller's user ID to be listed in the instance's `INSTANCE_OPERATOR_USER_IDS` setting. A firm role never grants this, and an empty setting denies everyone. `GET /admin/plugins/permissions` also accepts a caller whose current tenant membership is `owner` or `admin`, identified by `X-Tenant-ID` or the token's tenant context; membership is rechecked when the request runs. `GET /admin/backup-status` remains available to a current tenant owner or admin.
 
 ### Tenant Endpoints
 
@@ -635,7 +635,7 @@ Response:
 
 1. **Repository Validation**: Only public GitHub/GitLab repos accepted
 2. **License Required**: OSI-approved license file mandatory
-3. **Permission Review**: Admins must approve each permission
+3. **Permission Review**: Instance operators must approve each permission for instance-wide enablement
 4. **Risk Warnings**: High-risk permissions highlighted in UI
 5. **Tenant Isolation**: The host passes an authoritative tenant ID on every route and hook; the plugin must scope its own storage to it
 6. **Runtime Boundaries**: HTTP runtimes must be loopback-only. All runtime requests (health probes, hooks, and routes) carry a host-generated per-runtime bearer secret via `Authorization: Bearer <secret>` (injected into package runtimes via `LINCHPIN_RUNTIME_SECRET` and never exposed in status, logs, or API JSON). Caller `Authorization` and `X-Linchpin-*` headers are stripped, route request/response bodies are bounded to 1 MiB (`413` on oversized input), and compatibility gates (`sdk_contract_version`, `min_host_version`) fail closed before process or network startup. Package runtimes must declare safe plugin-relative package and executable paths, expose the assigned loopback health endpoint before use, run with an allowlisted process environment instead of inheriting API process secrets, report crash/backoff status, restart automatically after unexpected exits, and are stopped on unload. OS-level sandboxing remains outside the built-in supervisor.

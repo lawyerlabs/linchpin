@@ -50,8 +50,25 @@
 	$effect(() => {
 		if (selectedTenant) firmWelcomeHidden = firmWelcomeDismissed(selectedTenant.id);
 	});
+	// "I'll finish this later": setup stays open but is set aside for this browser session.
+	function setupSetAside(tenantId: string): boolean {
+		try { return !!sessionStorage.getItem(`onboarding-later-${tenantId}`); } catch { return false; }
+	}
+	function setSetupAside(tenantId: string, aside: boolean) {
+		try {
+			if (aside) sessionStorage.setItem(`onboarding-later-${tenantId}`, '1');
+			else sessionStorage.removeItem(`onboarding-later-${tenantId}`);
+		} catch { /* private/incognito */ }
+		// A firm switch during the save must not set aside the firm now on screen.
+		if (selectedTenant?.id === tenantId) setupAside = aside;
+	}
+	let setupAside = $state(false);
+	$effect(() => {
+		if (selectedTenant) setupAside = setupSetAside(selectedTenant.id);
+	});
+
 	const showFirmWelcome = $derived(
-		!!selectedTenant && !!selectedTenant.onboarding_completed && !canSetUp && !firmWelcomeHidden
+		!!selectedTenant && !canSetUp && !firmWelcomeHidden
 	);
 
 	// Last unknown ?tenant= id we already reloaded the list for, so a bad id falls back instead of looping.
@@ -110,10 +127,14 @@
 			action={{ label: m.dashboard_createOrganization(), onclick: () => openCreateOrg.set(true) }}
 		/>
 	{:else}
-		{#if selectedTenant && !selectedTenant.onboarding_completed && canSetUp}
+		{#if selectedTenant && !selectedTenant.onboarding_completed && canSetUp && !setupAside}
 			{#key selectedTenant.id}
 				<OnboardingWizard
 					tenant={selectedTenant}
+					onlater={(updated) => {
+						tenants = tenants.map((t) => (t.tenant.id === updated.id ? { ...t, tenant: updated } : t));
+						setSetupAside(updated.id, true);
+					}}
 					oncomplete={(updated, notice, sampleMatterId) => {
 						tenants = tenants.map((t) => (t.tenant.id === updated.id ? { ...t, tenant: updated } : t));
 						if (selectedTenant?.id !== updated.id) return;
@@ -125,6 +146,12 @@
 				/>
 			{/key}
 		{:else if selectedTenant}
+			{#if !selectedTenant.onboarding_completed && canSetUp}
+				<Alert.Root role="status" class="mb-4 flex flex-wrap items-center justify-between gap-2">
+					<span>{m.onb_laterNotice()}</span>
+					<Button size="sm" onclick={() => setSetupAside(selectedTenant!.id, false)}>{m.onb_resumeSetup()}</Button>
+				</Alert.Root>
+			{/if}
 			{#if showFirmWelcome}
 				<div class="mb-6 flex items-start gap-4 rounded-lg border p-4" role="region" aria-label="Firm welcome">
 					<Users2 aria-hidden="true" class="mt-1 size-5 shrink-0 text-primary" />

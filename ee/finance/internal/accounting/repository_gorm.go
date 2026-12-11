@@ -637,7 +637,7 @@ func (r *GORMRepository) CreateJournalEntryTx(ctx context.Context, tx *gorm.DB, 
 	if err := txWithCtx.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", lockKey).Error; err != nil {
 		return fmt.Errorf("acquire journal entry number lock: %w", err)
 	}
-	je.EntryDate = calendarDay(je.EntryDate) // persist exactly the day the period check saw
+	je.EntryDate = CalendarDay(je.EntryDate) // persist exactly the day the period check saw
 	if err := lockPeriod(txWithCtx, schemaName, je.TenantID, je.EntryDate); err != nil {
 		return err
 	}

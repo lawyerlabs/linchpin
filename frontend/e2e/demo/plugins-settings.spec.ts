@@ -26,6 +26,8 @@ const demoPluginSlug = 'demo-contacts-sync';
 const demoInstallPluginName = 'Demo Admin Install';
 const demoInstallPluginSlug = 'demo-admin-install';
 const demoInstallRepositoryUrl = 'https://github.com/lawyerlabs/linchpin-demo-admin-plugin';
+const expectInstanceOperator = process.env.EXPECT_INSTANCE_OPERATOR === 'true';
+const operatorDeniedMessage = 'Instance operator access required';
 
 function responsePath(responseUrl: string) {
 	return new URL(responseUrl).pathname;
@@ -53,30 +55,27 @@ async function openPluginsPage(page: Page, testInfo: TestInfo): Promise<TenantPl
 	return (await tenantPluginsResponse.json()) as TenantPluginPayload[];
 }
 
-async function openAdminPluginsPage(page: Page, testInfo: TestInfo): Promise<PluginPayload[]> {
+async function openAdminPluginsPage(page: Page, testInfo: TestInfo) {
 	const pluginsLoaded = page.waitForResponse(
 		(response) =>
 			response.request().method() === 'GET' &&
-			new URL(response.url()).pathname === '/api/v1/admin/plugins' &&
-			response.status() === 200
+			new URL(response.url()).pathname === '/api/v1/admin/plugins'
 	);
 	const registriesLoaded = page.waitForResponse(
 		(response) =>
 			response.request().method() === 'GET' &&
-			new URL(response.url()).pathname === '/api/v1/admin/plugin-registries' &&
-			response.status() === 200
+			new URL(response.url()).pathname === '/api/v1/admin/plugin-registries'
 	);
 	const permissionsLoaded = page.waitForResponse(
 		(response) =>
 			response.request().method() === 'GET' &&
-			new URL(response.url()).pathname === '/api/v1/admin/plugins/permissions' &&
-			response.status() === 200
+			new URL(response.url()).pathname === '/api/v1/admin/plugins/permissions'
 	);
 
 	await navigateTo(page, '/admin/plugins', testInfo, { waitForNetworkIdle: false });
-	const [pluginsResponse] = await Promise.all([pluginsLoaded, registriesLoaded, permissionsLoaded]);
+	const [plugins, registries, permissions] = await Promise.all([pluginsLoaded, registriesLoaded, permissionsLoaded]);
 	await waitForRouteReady(page, 'main h1, main .plugins-grid, main .plugin-card, main .empty-state, main [data-slot=alert][data-variant=destructive]');
-	return (await pluginsResponse.json()) as PluginPayload[];
+	return { plugins, registries, permissions };
 }
 
 test.describe('Plugins Settings View', () => {
@@ -131,7 +130,21 @@ test.describe('Plugins Settings View', () => {
 		expect(disabledPlugin.status).toBe('disabled');
 		await expect(pluginCard.locator('[data-slot=badge]')).toContainText(/disabled|keelatud/i);
 
-		const adminPlugins = await openAdminPluginsPage(page, testInfo);
+		const responses = await openAdminPluginsPage(page, testInfo);
+		expect(responses.permissions.status()).toBe(200);
+		if (!expectInstanceOperator) {
+			expect(responses.plugins.status()).toBe(403);
+			expect(responses.registries.status()).toBe(403);
+			expect(await responses.plugins.text()).toContain(operatorDeniedMessage);
+			expect(await responses.registries.text()).toContain(operatorDeniedMessage);
+			await expect(page.locator('main [data-slot=alert][data-variant=destructive]'))
+				.toContainText(operatorDeniedMessage);
+			return;
+		}
+
+		expect(responses.plugins.status()).toBe(200);
+		expect(responses.registries.status()).toBe(200);
+		const adminPlugins = (await responses.plugins.json()) as PluginPayload[];
 		expect(
 			adminPlugins.find((plugin) => plugin.repository_url === demoInstallRepositoryUrl),
 			`${demoInstallPluginSlug} should be cleaned by demo reset before install workflow`
