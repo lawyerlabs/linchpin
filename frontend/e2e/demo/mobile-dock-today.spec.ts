@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { ensureAuthenticated, getDemoCredentials, navigateTo } from './utils';
 
-test('mobile dock exposes Board and keeps the workspace across navigation', async ({ page, request, baseURL }, testInfo) => {
+test('mobile dock exposes Workflows and keeps the workspace across navigation', async ({ page, request, baseURL }, testInfo) => {
 	const apiURL = process.env.PUBLIC_API_URL;
 	const loopback = (url: string) => ['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname);
 	test.skip(!baseURL || !apiURL || !loopback(baseURL) || !loopback(apiURL), 'Provisions a second workspace on the disposable local API');
@@ -13,9 +13,9 @@ test('mobile dock exposes Board and keeps the workspace across navigation', asyn
 	const { tenantId } = getDemoCredentials(testInfo);
 	const dock = page.getByRole('navigation', { name: 'Mobile navigation' });
 	await expect(dock.getByRole('link', { name: 'Today' })).toHaveAttribute('aria-current', 'page');
-	await dock.getByRole('link', { name: 'Board' }).click();
+	await dock.getByRole('link', { name: 'Workflows' }).click();
 	await expect(page).toHaveURL(new RegExp(`/boards\\?tenant=${tenantId}`));
-	await expect(dock.getByRole('link', { name: 'Board' })).toHaveAttribute('aria-current', 'page');
+	await expect(dock.getByRole('link', { name: 'Workflows' })).toHaveAttribute('aria-current', 'page');
 
 	const trigger = dock.getByRole('button', { name: 'Open navigation' });
 	await trigger.press('Enter');
@@ -44,7 +44,7 @@ test('mobile dock exposes Board and keeps the workspace across navigation', asyn
 	await page.getByRole('menuitem', { name: new RegExp(tenantName) }).click();
 	await expect(menu).toBeHidden();
 	await expect(page).toHaveURL(new RegExp(`tenant=${switchedId}`));
-	await dock.getByRole('link', { name: 'Board' }).click();
+	await dock.getByRole('link', { name: 'Workflows' }).click();
 	await expect(page).toHaveURL(new RegExp(`/boards\\?tenant=${switchedId}`));
 });
 

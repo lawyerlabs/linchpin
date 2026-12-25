@@ -21,7 +21,7 @@ test.describe('Mobile Navigation', () => {
 		const drawer = await openMobileDrawer(page);
 		// Today and Workflows sit in the dock; the drawer holds the other practice sections.
 		const dock = page.getByRole('navigation', { name: 'Mobile navigation' });
-		for (const name of ['Today', 'Board']) {
+		for (const name of ['Today', 'Workflows']) {
 			await expect(dock.getByRole('link', { name, exact: true })).toBeVisible();
 		}
 		for (const name of ['Matters', 'Contacts', 'Files']) {
