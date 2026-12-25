@@ -24,7 +24,7 @@ root commit. Treat it as a standalone product: there are no upstream fixes to pu
 
 1. Branch from current `origin/dev`. One logical change per branch.
 2. Open feature PRs with `gh pr create --base dev`. Keep dependent PRs stacked on their prerequisites until those merge.
-3. The owner reviews the change. Use `scripts/merge-checked PR_NUMBER` after the relevant local-CI checks pass. If dev advances, update the feature branch and recheck.
+3. The owner reviews the change. Use `scripts/merge-checked PR_NUMBER` after the relevant CI checks pass. If dev advances, update the feature branch and recheck.
 4. Reserve `main` for a release PR from a branch fixed to the demo-tested candidate.
 
 ### Batching ready PRs
@@ -80,9 +80,9 @@ Adding an API route needs: the route documented in `docs/API.md`, Swagger regene
 | `security.yml` | weekly, and when `go.mod`, `go.sum`, `frontend/package.json` or `frontend/bun.lock` changes | `govulncheck` and `bun audit --prod`. Informational: it reports and does not fail a change. |
 | `e2e.yml` | by hand | Playwright suites against the seeded demo. The suites run separately from blocking CI. |
 | `coverage.yml` | by hand | backend and frontend coverage report. It reports coverage; it does not gate changes. |
-| `release.yml` | a `v*` tag is pushed | waits for a maintainer to approve the run in the `release` environment, then builds release archives and publishes Linux AMD64 and ARM64 images on the dedicated `local-release` runner, which is registered to this repository only and kept out of the shared `local-ci` pool. Release tags such as `v0.1.0-rc.3` publish prereleases and leave the `latest` image tag alone. A stable tag then runs the `fleet` job, which updates the owner's servers in `LINCHPIN_FLEET` one at a time and stops at the first failure ([deploy/fleet](deploy/fleet/README.md)). |
+| `release.yml` | a `v*` tag is pushed | waits for a maintainer to approve the run in the `release` environment, then builds release archives and publishes Linux AMD64 and ARM64 images on a GitHub-hosted runner. Release tags such as `v0.1.0-rc.3` publish prereleases and leave the `latest` image tag alone. A stable tag then runs the `fleet` job, which updates the owner's servers in `LINCHPIN_FLEET` one at a time and stops at the first failure ([deploy/fleet](deploy/fleet/README.md)). |
 
-The checked merge command verifies the executed CI jobs against the three organization runners in `~/sites/shared/gh-runner/pool.conf` (`local-ci-1` through `local-ci-3`). It also requires the promotion check for a production PR. The candidate and stable tag gates apply the same runner verification to push CI. The checked merge command is an operator gate. GitHub-side enforcement requires branch protection or rulesets on dev and main. A direct merge through GitHub can bypass the command while those features are unavailable.
+This repository is public, so a pull request can choose the runner that executes its code. It uses GitHub-hosted runners only, and the organization's own runners accept private repositories only. The checked merge command verifies that GitHub-hosted runners executed the CI jobs. It also requires the promotion check for a production PR. The candidate and stable tag gates apply the same runner verification to push CI. The checked merge command is an operator gate. GitHub-side enforcement requires branch protection or rulesets on dev and main. A direct merge through GitHub can bypass the command while those features are unavailable.
 
 ### Promote a tested commit
 

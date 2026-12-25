@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   backend:
-    runs-on: [self-hosted, linux, local-ci]
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
 
     steps:
@@ -42,7 +42,7 @@ jobs:
           path: coverage.out
 
   frontend:
-    runs-on: [self-hosted, linux, local-ci]
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
 
     steps:

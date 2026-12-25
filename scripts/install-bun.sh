@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install a pinned Bun into the runner's tool cache and put it on PATH (GitHub Actions only).
 #
-# The local-ci runner VM and the Playwright image have no unzip, which both Bun's install script
+# The Playwright image has no unzip, which both Bun's install script
 # and oven-sh/setup-bun need, so extract the release zip with Python instead.
 #
 # Usage: scripts/install-bun.sh <version>

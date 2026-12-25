@@ -26,10 +26,10 @@ cat >curl <<'MOCK'
 #!/usr/bin/env bash
 case "${!#}" in
   */runs\?*) jq -n --arg c "$RESULT" '{workflow_runs:[{id:1,conclusion:$c}]}' ;;
-  */jobs\?*) jq -n --arg runner "${RUNNER_NAME:-local-ci-2}" '
+  */jobs\?*) jq -n --argjson group "${RUNNER_GROUP:-0}" '
     ["contributor-attribution","backend","lint","frontend","docker",
      "integration-test (1, 4)","integration-test (2, 4)","integration-test (3, 4)","integration-test (4, 4)"] |
-    {total_count:length, jobs:map({name:.,runner_name:$runner,steps:[{name:"Verify contributor attribution against base-sha",conclusion:"success"}],status:"completed",conclusion:"success",labels:["self-hosted","Linux","local-ci"]})}' ;;
+    {total_count:length, jobs:map({name:.,runner_group_id:$group,steps:[{name:"Verify contributor attribution against base-sha",conclusion:"success"}],status:"completed",conclusion:"success",labels:["ubuntu-24.04"]})}' ;;
   */pulls) jq -n --arg sha "$MERGED_SHA" --arg head "$HEAD_SHA" --arg rc "$RC" \
     '[{merged_at:"today",merge_commit_sha:$sha,base:{ref:"main"},head:{repo:{full_name:"lawyerlabs/linchpin"},ref:("release/"+$rc),sha:$head}}]' ;;
   */status\?*) jq -n --arg ctx "linchpin/demo/$RC" --arg proof "$PROOF" '{statuses:[{context:$ctx,state:"success",description:$proof}]}' ;;
@@ -40,7 +40,7 @@ chmod +x curl
 export PATH="$tmp:$PATH"
 source "$scripts/release-policy"
 [[ $("$scripts/promotion-source" v1.2.3 "$MERGED_SHA") == "$RC" ]]
-if RUNNER_NAME=other "$scripts/promotion-source" v1.2.3 "$MERGED_SHA"; then exit 1; fi
+if RUNNER_GROUP=1 "$scripts/promotion-source" v1.2.3 "$MERGED_SHA"; then exit 1; fi
 shared_ci_jobs 1 false base-sha
 if shared_ci_jobs 1 false stale-base; then exit 1; fi
 if shared_ci_jobs 1 true; then exit 1; fi
