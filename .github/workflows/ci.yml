@@ -24,7 +24,7 @@ permissions:
 jobs:
   promotion:
     if: github.event_name == 'pull_request' && github.base_ref == 'main'
-    runs-on: [self-hosted, linux, local-ci]
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       statuses: read
@@ -48,7 +48,7 @@ jobs:
             jq -e --arg ctx "linchpin/demo/$rc" 'any(.statuses[]; .context == $ctx and .state == "success")'
 
   contributor-attribution:
-    runs-on: [self-hosted, linux, local-ci]
+    runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
       - uses: actions/checkout@v6
@@ -78,7 +78,7 @@ jobs:
         run: scripts/verify-contributor-attribution.sh
 
   backend:
-    runs-on: [self-hosted, linux, local-ci]
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
@@ -109,7 +109,7 @@ jobs:
         run: go test -race ./...
 
   integration-test:
-    runs-on: [self-hosted, linux, local-ci]
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -156,7 +156,7 @@ jobs:
         run: make test-integration-coverage
 
   lint:
-    runs-on: [self-hosted, linux, local-ci]
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
@@ -174,11 +174,10 @@ jobs:
         uses: golangci/golangci-lint-action@v9
         with:
           version: v2.15.0  # pinned: a new release can fail every PR without any code change (v2.16.0 added false-positive gosec G602)
-          # The pool keeps its own Go caches; the Actions cache round trip is slower here.
           skip-cache: true
 
   frontend:
-    runs-on: [self-hosted, linux, local-ci]
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
@@ -234,7 +233,7 @@ jobs:
           test -f build/client/_app/version.json
 
   design-guard:
-    runs-on: [self-hosted, linux, local-ci]
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
@@ -249,7 +248,7 @@ jobs:
         run: node scripts/design-guard.mjs
 
   docker:
-    runs-on: [self-hosted, linux, local-ci]
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
@@ -270,9 +269,6 @@ jobs:
             echo "No Dockerfile, dependency or workflow changes; skipping the image builds."
           fi
 
-      # The local-ci VM's Docker has no buildx plugin, and neither Dockerfile needs BuildKit.
-      # Tag per run and remove the images afterwards: the pool VM shares one Docker daemon and
-      # disk, and images left from each run filled it within hours.
       - name: Build API image
         if: steps.changes.outputs.build == 'true'
         run: docker build -t linchpin/api:ci-${{ github.run_id }}-${{ github.run_attempt }} .
@@ -301,12 +297,3 @@ jobs:
             echo "::error::The frontend image contains Bun. The server runs under Node; keep Bun in the build stages of frontend/Dockerfile."
             exit 1
           fi
-
-      - name: Remove built images
-        if: always() && steps.changes.outputs.build == 'true'
-        run: >-
-          docker rmi --force
-          linchpin/api:ci-${{ github.run_id }}-${{ github.run_attempt }}
-          linchpin/frontend:ci-${{ github.run_id }}-${{ github.run_attempt }}
-          linchpin/licensing:ci-${{ github.run_id }}-${{ github.run_attempt }}
-          || true

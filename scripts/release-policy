@@ -22,9 +22,9 @@ shared_ci_jobs() {
           "integration-test (3, 4)", "integration-test (4, 4)"]
           + (if $promotion then ["promotion"] else [] end) - map(.name) | length == 0) and
         all(.[]; .status == "completed" and .conclusion == "success" and
-          ((.runner_name // "") | test("^local-ci-[123]$")) and
-          (.labels | map(ascii_downcase) | contains(["self-hosted", "linux", "local-ci"]))))
-    ' >/dev/null || { echo "Missing successful shared local-ci jobs for run $run_id" >&2; return 1; }
+          # GitHub gives its own hosted runners group 0. No self-hosted runner can be in it.
+          .runner_group_id == 0 and .labels == ["ubuntu-24.04"]))
+    ' >/dev/null || { echo "Missing successful GitHub-hosted CI jobs for run $run_id" >&2; return 1; }
 }
 green_push() {
   local run_id

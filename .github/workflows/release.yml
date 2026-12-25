@@ -12,13 +12,12 @@ env:
 
 jobs:
   release:
-    # A dedicated runner registered to this repository only, in its own VM, off the org-shared local-ci pool. It
-    # carries no default labels, so nothing lands on it unless it asks for local-release.
-    runs-on: [local-release]
+    runs-on: ubuntu-24.04
     # A maintainer approves each run in the release environment before it builds, publishes images or reads its
     # secrets. The environment only accepts v* tags.
     environment: release
-    timeout-minutes: 90
+    # The ARM64 images build under emulation.
+    timeout-minutes: 180
     permissions:
       pull-requests: read
       actions: read
@@ -294,7 +293,7 @@ jobs:
   fleet:
     needs: release
     if: ${{ !contains(github.ref_name, '-') && vars.LINCHPIN_FLEET != '' }}
-    runs-on: [self-hosted, linux, local-ci]
+    runs-on: ubuntu-24.04
     environment: fleet
     concurrency:
       group: linchpin-fleet
@@ -348,7 +347,6 @@ jobs:
             esac
           done <<< "$FLEET"
 
-      # The runners are shared by every repository in the organization: never leave one on the tailnet.
       - name: Leave the tailnet
         if: always()
         run: sudo tailscale logout || true

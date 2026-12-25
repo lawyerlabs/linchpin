@@ -23,14 +23,12 @@ defaults:
 jobs:
   # E2E tests run against local database with seeded demo data
   e2e-smoke:
-    runs-on: [self-hosted, linux, local-ci]
-    # The shared local-ci VM has no sudo, browser libraries or fonts. Playwright's image has all
-    # three, and its own network keeps parallel shards off each other's ports. Run as the runner's
-    # uid so files in the workspace stay removable by the next job. Keep the tag on the lockfile's
-    # Playwright version.
+    runs-on: ubuntu-24.04
+    # Playwright's image has the browser libraries and fonts. Run as the runner's uid, which owns
+    # the workspace. Keep the tag on the lockfile's Playwright version.
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble
-      options: --user 1000:1001
+      options: --user 1001
     timeout-minutes: 12
 
     services:
@@ -148,11 +146,11 @@ jobs:
   # This local seeded suite is a required PR gate; only the remote hosted-demo
   # suite below remains optional.
   e2e:
-    runs-on: [self-hosted, linux, local-ci]
+    runs-on: ubuntu-24.04
     # Container: see e2e-smoke.
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble
-      options: --user 1000:1001
+      options: --user 1001
     timeout-minutes: 20
 
     strategy:
@@ -278,11 +276,11 @@ jobs:
   # Remote demo E2E tests are optional and only run when explicitly configured.
   # This keeps main green when no hosted demo environment exists.
   e2e-demo:
-    runs-on: [self-hosted, linux, local-ci]
+    runs-on: ubuntu-24.04
     # Container: see e2e-smoke.
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble
-      options: --user 1000:1001
+      options: --user 1001
     timeout-minutes: 35
     needs: [e2e-smoke]
     continue-on-error: true # Demo tests are informational - don't block deployment

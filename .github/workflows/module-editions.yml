@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: [self-hosted, linux, local-ci]
+    runs-on: ubuntu-24.04
     env:
       BUN_VERSION: "1.3.5"
     steps:
@@ -16,7 +16,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      # The self-hosted runner has no node; the edition link test needs it.
+      # The edition link test needs node.
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
