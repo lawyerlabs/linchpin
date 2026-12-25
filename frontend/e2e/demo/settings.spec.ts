@@ -96,10 +96,15 @@ test.describe("Demo Settings", () => {
     // Workspace groups first, then the person's own settings (#234).
     const expectedTargets = [
       "/settings/company",
+      "/settings/modules",
       "/settings/users",
       "/settings/audit",
       "/settings/email",
       "/settings/plugins",
+      // Only instance operators see plugin administration.
+      ...(process.env.EXPECT_INSTANCE_OPERATOR === "true"
+        ? ["/admin/plugins"]
+        : []),
       "/settings/security",
       "/settings/api-access",
     ];
